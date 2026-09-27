@@ -107,7 +107,12 @@ function audit(root, { syntax = true, complete = true } = {}) {
     for (const file of files) if (/^macos-companion\/(?:runtime|assets)\//.test(file.path) && file.path !== 'macos-companion/assets/manifest.json' && !declared.has(file.path)) fail(file.path,'untracked/stale bundled resource');
   }
   for (const runtime of ['windows-companion/quota-bridge.js','macos-companion/runtime/quota-bridge.js']) {
-    if (texts.has(runtime) && (!texts.get(runtime).includes("version: '"+version+"'") || !texts.get(runtime).includes("bridgeVersion: '"+version+"'"))) fail(runtime,'bridge version mismatch');
+    if (texts.has(runtime)) {
+      const bridge=texts.get(runtime);
+      const declaresVersion=bridge.includes("const BRIDGE_VERSION = '"+version+"'");
+      const usesVersion=bridge.includes('version: BRIDGE_VERSION') && bridge.includes('bridgeVersion: BRIDGE_VERSION');
+      if (!declaresVersion || !usesVersion) fail(runtime,'bridge version mismatch');
+    }
   }
   if (texts.has('codex-native/bjut-yanxiaobei/pet.json') && json('codex-native/bjut-yanxiaobei/pet.json')?.spriteVersionNumber !== 2) fail('codex-native/bjut-yanxiaobei/pet.json','expected v2 sprite format');
   return { version, fileCount: files.length, excluded, errors, files, note: 'Static checks and per-file hashes; not a security certification or Mac hardware test.' };

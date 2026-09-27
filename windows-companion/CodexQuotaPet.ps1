@@ -111,6 +111,13 @@ function Get-Bitmap([string]$path) {
     }
     return $bitmapCache[$path]
 }
+# Decode every small animation frame once during startup. State transitions then
+# only swap frozen in-memory bitmaps and never stall on the first loop.
+foreach ($stateName in $requiredStates) {
+    if ($frameSets.ContainsKey($stateName)) {
+        foreach ($framePath in @($frameSets[$stateName])) { $null = Get-Bitmap $framePath }
+    }
+}
 
 $script:basePetState = 'idle'
 $script:displayPetState = 'idle'
@@ -281,8 +288,15 @@ $quotaState = [ordered]@{
     ResetCreditExpiresAt = $null
 }
 
+$script:brushCache = @{}
 function Brush([string]$color) {
-    return [Windows.Media.BrushConverter]::new().ConvertFromString($color)
+    if ($null -eq $script:brushCache) { $script:brushCache = @{} }
+    if (-not $script:brushCache.ContainsKey($color)) {
+        $brush = [Windows.Media.BrushConverter]::new().ConvertFromString($color)
+        if ($brush.CanFreeze) { $brush.Freeze() }
+        $script:brushCache[$color] = $brush
+    }
+    return $script:brushCache[$color]
 }
 function Get-TaskVisual([string]$state) {
     switch ($state) {
@@ -448,7 +462,16 @@ function Update-TaskSummary([int]$total, [int]$running, [int]$waiting, [int]$rea
     $taskSummary.ToolTip = $summary
     [Windows.Automation.AutomationProperties]::SetName($taskSummary, $summary)
 }
+$script:lastPetVisualKey = $null
+$script:activityOffline = $false
 function Apply-PetSnapshot($data) {
+    $script:activityOffline = $false
+    $visualKey = ConvertTo-Json -Compress -Depth 6 -InputObject ([ordered]@{
+        petState = $data.petState; label = $data.label; counts = $data.counts
+        tasks = @($data.tasks | Select-Object id,title,state,label,kindLabel)
+    })
+    if ($visualKey -eq $script:lastPetVisualKey) { return }
+    $script:lastPetVisualKey = $visualKey
     $taskTrayEmpty.Text = '暂时没有活动任务'
     $script:basePetState = [string]$data.petState
     if (-not $script:isDragging) { Set-PetState $script:basePetState }
@@ -474,6 +497,9 @@ function Test-PetSnapshotFresh($pet, [bool]$bridgeExited, [double]$nowSeconds) {
     return ($age -ge -5 -and $age -le 15)
 }
 function Set-ActivityOffline {
+    if ($script:activityOffline) { return }
+    $script:activityOffline = $true
+    $script:lastPetVisualKey = $null
     $script:basePetState = 'idle'
     if (-not $script:isDragging) { Set-PetState 'idle' }
     $stateLabel.Text = ' · 状态暂不可用'
@@ -506,12 +532,17 @@ $bridge.StartInfo = $startInfo
 $null = $bridge.Start()
 
 $uiTimer = [Windows.Threading.DispatcherTimer]::new()
-$uiTimer.Interval = [TimeSpan]::FromMilliseconds(500)
+$uiTimer.Interval = [TimeSpan]::FromMilliseconds(250)
 $script:lastStateFileWriteUtc = [datetime]::MinValue
 $script:lastPetSnapshot = $null
 $script:lastQuotaSnapshotKey = $null
+$script:lastForegroundProbeUtc = [datetime]::MinValue
 $uiTimer.add_Tick({
-    Remember-CodexForegroundWindow
+    $nowUtc = [datetime]::UtcNow
+    if (($nowUtc - $script:lastForegroundProbeUtc).TotalMilliseconds -ge 500) {
+        Remember-CodexForegroundWindow
+        $script:lastForegroundProbeUtc = $nowUtc
+    }
     if (Test-Path -LiteralPath $stateFile) {
         try {
             $stateFileInfo = Get-Item -LiteralPath $stateFile

@@ -5,7 +5,9 @@ test('current project versions agree without changing native sprite format',()=>
   const version=fs.readFileSync(path.join(repo,'VERSION.txt'),'utf8').trim();
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'))),lock=JSON.parse(fs.readFileSync(path.join(root,'package-lock.json')));
   assert.equal(pkg.version,version);assert.equal(lock.version,version);assert.equal(lock.packages[''].version,version);
-  assert.ok(fs.readFileSync(path.join(root,'runtime/quota-bridge.js'),'utf8').includes("version: '"+version+"'"));
+  const bridge=fs.readFileSync(path.join(root,'runtime/quota-bridge.js'),'utf8');
+  assert.ok(bridge.includes("const BRIDGE_VERSION = '"+version+"'"));
+  assert.ok(bridge.includes('version: BRIDGE_VERSION'));
   const native=path.join(repo,'codex-native/bjut-yanxiaobei/pet.json');
   if(fs.existsSync(native))assert.equal(JSON.parse(fs.readFileSync(native)).spriteVersionNumber,2);
 });

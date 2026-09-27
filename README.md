@@ -6,9 +6,11 @@
 
 原生素材版 · Windows 增强版 · macOS 增强版（实验性）
 
-当前版本 **0.2.6**。不会安装？先看 [零基础安装步骤](docs/BEGINNER.md)；下载解压后双击 **START-HERE.html**，直接用浏览器阅读，无需开发工具。
+当前版本 **0.2.7**。不会安装？先看 [零基础安装步骤](docs/BEGINNER.md)；下载解压后双击 **START-HERE.html**，直接用浏览器阅读，无需开发工具。
 
-0.2.6 将 Codex App Server 的运行时状态作为任务探测主信号，修复全新电脑、不同安装渠道和不同数据目录下始终显示空闲的问题；Windows 增加可双击的原目录更新程序和可选保留数据的卸载程序，并在 Codex 关闭后自动结束桌宠。任务活动仍只跟踪 Codex，不读取普通 ChatGPT 聊天状态。请确认下载包内 VERSION.txt 为 0.2.6，不要混用旧文件。
+0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
+
+本版还加入数据桥自动重连、来源健康诊断和原子状态缓存；会话索引改为增量读取，动画帧预加载并跳过无变化的界面重绘，降低日常磁盘访问和状态切换延迟。Windows 继续提供可双击的原目录更新程序和可选保留数据的卸载程序，并在 Codex 关闭后自动结束桌宠。任务活动仍只跟踪 Codex，不读取普通 ChatGPT 聊天状态。请确认下载包内 VERSION.txt 为 0.2.7，不要混用旧文件。
 
 [安装指南](docs/INSTALL.md) · [Mac 专用指南](docs/MACOS.md) · [效果展示](docs/PREVIEW.md) · [常见问题](docs/FAQ.md)
 
@@ -33,7 +35,7 @@
 
 三种版本互不依赖。只想留一只宠物，可隐藏 Codex 原生桌宠，再运行对应系统的增强版。Windows 文件不能直接在 Mac 运行，Mac 请使用新增目录。
 
-> 当前 0.2.6 提供 Mac **源码运行包与 .app 构建流程**，不是已经签名、公证、实机验收的 Mac 安装包。没有 Linux 增强版；Windows 可原目录自动更新，Mac 源码包仍提醒并打开 GitHub Release。
+> 当前 0.2.7 提供 Mac **源码运行包与 .app 构建流程**，不是已经签名、公证、实机验收的 Mac 安装包。没有 Linux 增强版；Windows 可原目录自动更新，Mac 源码包仍提醒并打开 GitHub Release。
 
 ## 快速开始
 
@@ -125,17 +127,3 @@ bjut-yanxiaobei-codex-pet/
 ├── tests/                       # Windows 与共享逻辑测试
 └── .github/workflows/           # 手动 Mac 构建，不自动发布
 ```
-
-## 开发与发布
-
-Windows 回归：`powershell -NoProfile -ExecutionPolicy Bypass -STA -File .\scripts\Test.ps1`。
-
-Mac 开发：在 `macos-companion` 运行 `npm ci`、`npm run prepare-assets`、`npm test`。离线演示用 `npm run demo`。共享资源改动后必须重新同步，不能只改 Mac 副本。
-
-源码打包：在 Windows 根目录运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Package.ps1`，生成完整仓库、原生版、Windows 版、Mac 源码版四个 ZIP。
-
-打包后运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Audit-Release.ps1 -ReleaseDirectory .\dist`，逐文件比较四个 ZIP 与当前源码，并验证 SHA256SUMS.txt。源码静态检查可运行 `node scripts/Audit-Source.cjs`；结果不等于 Mac 实机验收或绝对无漏洞保证。
-
-上传 GitHub 时，让 README.md 位于仓库根目录；只上传本项目的源码、素材与文档，不上传 `.test-output/`、`node_modules/`、运行配置、日志或备份。可先将完整项目 ZIP 解压到新文件夹再上传其内容。Release 标签使用 `v0.2.6`，附件放四个 ZIP 和 SHA256SUMS.txt；Mac 附件明确标注“实验性源码包”。本项目不会自动上传 GitHub 或触发云端构建。
-
-仍需注意：Mac 实机、签名/公证与预编译安装包待完成；Windows 需要 Node.js，并非独立 EXE 安装器。素材使用遵守本项目 FAQ，MIT 不覆盖角色图像。原生素材的 `spriteVersionNumber: 2` 是格式号，不是项目版本号；旧私人版和旧 ZIP 不属于当前发布，不要一起上传。

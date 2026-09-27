@@ -39,7 +39,7 @@ function Receive-File([string]$url, [string]$destination, [int]$seconds=45) {
     }
     $client = [Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromSeconds($seconds)
-    $client.DefaultRequestHeaders.UserAgent.ParseAdd('BJUT-YanXiaoBei-Updater/0.2.6')
+    $client.DefaultRequestHeaders.UserAgent.ParseAdd('BJUT-YanXiaoBei-Updater/0.2.7')
     try {
         $response = $client.GetAsync($url).GetAwaiter().GetResult()
         if (-not $response.IsSuccessStatusCode) { throw ('下载失败：HTTP ' + [int]$response.StatusCode) }

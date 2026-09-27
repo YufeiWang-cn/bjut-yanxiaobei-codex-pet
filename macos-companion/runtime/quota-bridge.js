@@ -1,7 +1,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { ActivityLedger, SessionActivityReader } = require(path.join(__dirname, 'activity-state.js'));
+const { ActivityLedger, SessionActivityReader, SessionIndexReader } = require(path.join(__dirname, 'activity-state.js'));
 const { dataDirectory, codexProfileRoots, macCodexCandidates, desktopLogDirectories } = require(path.join(__dirname, 'platform-paths.js'));
 
 let nextId = 10;
@@ -20,6 +20,14 @@ let lastStatePayload = '';
 let currentLogPath = null;
 let currentLogOffset = 0;
 let logCarry = '';
+let lastLogDiscoveryAt = 0;
+let cachedLogDirectories = [];
+let logDirectoriesExpireAt = 0;
+let lastRecentSessionSweepAt = 0;
+let activityTimer = null;
+let appServerRestartTimer = null;
+let appServerRestartAttempts = 0;
+let resolvedCodexExecutable = null;
 
 const pending = new Map();
 const quotaRequestRevisions = new Map();
@@ -38,15 +46,27 @@ const runtimeStatusByThread = new Map();
 const observedThreads = new Set();
 const monitorStartedAt = Date.now();
 const threadMetadata = new Map();
+const BRIDGE_VERSION = '0.2.7';
 const READY_TTL_MS = 10 * 60 * 1000;
 const ACTIVE_STALE_MS = 12 * 60 * 60 * 1000;
 const LOG_SCAN_BYTES = 4 * 1024 * 1024;
+const ACTIVE_POLL_MS = 200;
+const IDLE_POLL_MS = 500;
+const RECENT_SESSION_SCAN_MS = 3000;
+const LOG_DISCOVERY_MS = 1000;
+const LOG_DIRECTORY_CACHE_MS = 30 * 1000;
 const dataRoot = dataDirectory();
 const stateFile = path.join(dataRoot, 'bridge-state.json');
-const combinedState = { pet: null, quota: null, error: null, updatedAt: 0 };
+const combinedState = { pet: null, quota: null, error: null, diagnostics: null, updatedAt: 0 };
 const profileRoots = codexProfileRoots();
+const sourceHealth = {
+  appServer: { available: false, lastSuccessAt: 0, lastErrorAt: 0, error: null },
+  session: { available: false, lastSuccessAt: 0, lastErrorAt: 0, error: null },
+  desktopLog: { available: false, lastSuccessAt: 0, lastErrorAt: 0, error: null },
+};
 const sessionReader = new SessionActivityReader(profileRoots.map(root => path.join(root, 'sessions')), ledger, fs,
   (id, event) => event.promptType === 'input' || manualWaitingThreads.has(id) || reviewerByThread.get(id) === 'user');
+const sessionIndexReader = new SessionIndexReader(profileRoots, rememberSessionTitle, fs);
 let sessionSourceAvailable = false;
 let lastHeartbeatAt = 0;
 
@@ -72,6 +92,53 @@ function findCodexExecutable() {
   return 'codex';
 }
 
+function sourceSucceeded(name, available = true) {
+  const item = sourceHealth[name];
+  if (!item) return;
+  item.available = available;
+  if (available) item.lastSuccessAt = Date.now();
+  item.error = null;
+}
+function sourceFailed(name, error) {
+  const item = sourceHealth[name];
+  if (!item) return;
+  item.available = false;
+  item.lastErrorAt = Date.now();
+  item.error = String(error?.message || error || 'unknown').slice(0, 240);
+}
+function diagnosticsSnapshot() {
+  return {
+    bridgeVersion: BRIDGE_VERSION,
+    platform: process.platform,
+    codexExecutable: resolvedCodexExecutable,
+    profileRoots: [...profileRoots],
+    currentLogPath,
+    sources: JSON.parse(JSON.stringify(sourceHealth)),
+    polling: {
+      activeMs: ACTIVE_POLL_MS,
+      idleMs: IDLE_POLL_MS,
+      recentSessionScanMs: RECENT_SESSION_SCAN_MS,
+      session: { ...sessionReader.lastPoll },
+      sessionIndex: { ...sessionIndexReader.lastPoll },
+    },
+  };
+}
+function writeCombinedState() {
+  fs.mkdirSync(dataRoot, { recursive: true });
+  combinedState.diagnostics = diagnosticsSnapshot();
+  const json = JSON.stringify(combinedState);
+  // The UI must never observe a half-written JSON document. Tests and very old
+  // embedded runtimes may provide only writeFileSync, so keep a direct fallback.
+  if (typeof fs.renameSync !== 'function') { fs.writeFileSync(stateFile, json, 'utf8'); return; }
+  const temporary = stateFile + '.tmp-' + String(process.pid || 'bridge');
+  try {
+    fs.writeFileSync(temporary, json, 'utf8');
+    fs.renameSync(temporary, stateFile);
+  } catch (error) {
+    try { if (typeof fs.unlinkSync === 'function') fs.unlinkSync(temporary); } catch {}
+    fs.writeFileSync(stateFile, json, 'utf8');
+  }
+}
 function persist(payload) {
   if (payload.type === 'pet-state') {
     combinedState.pet = payload;
@@ -83,10 +150,7 @@ function persist(payload) {
   }
   else if (payload.type === 'error') combinedState.error = payload;
   combinedState.updatedAt = Date.now();
-  try {
-    fs.mkdirSync(dataRoot, { recursive: true });
-    fs.writeFileSync(stateFile, JSON.stringify(combinedState), 'utf8');
-  } catch {}
+  try { writeCombinedState(); } catch {}
   if (process.parentPort) process.parentPort.postMessage(payload);
   else process.stdout.write(JSON.stringify(payload) + '\n');
 }
@@ -117,7 +181,9 @@ function readThreads() {
   request('thread/list', {
     limit: 100,
     archived: false,
-    sourceKinds: ['cli', 'vscode'],
+    // Explicitly include every documented top-level producer. Child sources
+    // are still rejected by threadScope/session metadata before display.
+    sourceKinds: ['cli', 'vscode', 'exec', 'appServer'],
     sortKey: 'updated_at',
     sortDirection: 'desc',
   }, 'threads');
@@ -226,25 +292,17 @@ function rememberThreads(result) {
     applyRuntimeStatus(thread.id, thread.status, Date.now());
   }
 }
-function readSessionIndexTitles() {
-  for (const root of profileRoots) {
-    const indexPath = path.join(root, 'session_index.jsonl');
-    try {
-      const lines = fs.readFileSync(indexPath, 'utf8').split(/\r?\n/);
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        const entry = JSON.parse(line);
-        if (!entry.id || !cleanTitle(entry.thread_name)) continue;
-        const updatedAt = Date.parse(entry.updated_at || '') || 0;
-        const previous = threadMetadata.get(entry.id);
-        if (!previous || updatedAt >= previous.updatedAt) {
-          threadMetadata.set(entry.id, { title: cleanTitle(entry.thread_name), updatedAt, kind: previous?.kind || 'codex' });
-        }
-      } catch {}
-      }
-    } catch {}
+function rememberSessionTitle(entry) {
+  if (!entry?.id || !cleanTitle(entry.thread_name)) return;
+  const updatedAt = Date.parse(entry.updated_at || '') || 0;
+  const previous = threadMetadata.get(entry.id);
+  if (!previous || updatedAt >= previous.updatedAt) {
+    threadMetadata.set(entry.id, { title: cleanTitle(entry.thread_name), updatedAt, kind: previous?.kind || 'codex' });
   }
+}
+function readSessionIndexTitles() {
+  try { sessionIndexReader.poll(); }
+  catch (error) { sourceFailed('session', error); }
 }
 
 function applyRuntimeStatus(threadId, status, timestamp = Date.now()) {
@@ -348,8 +406,12 @@ function processLogLine(line) {
   }
 }
 
-function logDirectories() {
-  return desktopLogDirectories();
+function logDirectories(now = Date.now()) {
+  if (!cachedLogDirectories.length || now >= logDirectoriesExpireAt) {
+    cachedLogDirectories = desktopLogDirectories();
+    logDirectoriesExpireAt = now + LOG_DIRECTORY_CACHE_MS;
+  }
+  return cachedLogDirectories;
 }
 function latestDesktopLog() {
   const preferred = [];
@@ -474,13 +536,14 @@ function emitPetState() {
   else if (active > 0) { petState = 'running'; label = '思考中'; }
 
   const payload = {
-    type: 'pet-state', bridgeVersion: '0.2.6', petState, label,
+    type: 'pet-state', bridgeVersion: BRIDGE_VERSION, bridgeConnected: initialized, petState, label,
     counts: { total: tasks.length, active: active + waiting, running: active, waiting, ready, failed },
     tasks,
     source: runtimeStatusByThread.size ? 'app-server-status+session-events' : sessionSourceAvailable ? 'session-events+desktop-log' : currentLogPath ? 'desktop-log' : 'unavailable',
+    sources: { appServer: initialized, session: sessionSourceAvailable, desktopLog: !!currentLogPath },
     fetchedAt: Math.floor(Date.now() / 1000),
   };
-  const semantic = JSON.stringify({ petState, label, counts: payload.counts, tasks, source: payload.source });
+  const semantic = JSON.stringify({ petState, label, counts: payload.counts, tasks, source: payload.source, sources: payload.sources });
   if (semantic !== lastStatePayload || Date.now() - lastHeartbeatAt >= 5000) {
     lastStatePayload = semantic;
     lastHeartbeatAt = Date.now();
@@ -488,28 +551,64 @@ function emitPetState() {
   }
 }
 function pollDesktopActivity() {
+  const now = Date.now();
+  let activityError = null;
   try {
-    const filePath = latestDesktopLog();
+    let filePath = currentLogPath;
+    if (!filePath || now - lastLogDiscoveryAt >= LOG_DISCOVERY_MS) {
+      const discovered = latestDesktopLog();
+      lastLogDiscoveryAt = now;
+      if (discovered) filePath = discovered;
+      else if (filePath && !fs.existsSync(filePath)) filePath = null;
+    }
     if (filePath) {
       if (filePath !== currentLogPath) loadLog(filePath);
       else readLogAppend(filePath);
+      sourceSucceeded('desktopLog');
+    } else {
+      currentLogPath = null;
+      sourceHealth.desktopLog.available = false;
     }
-    const sessionIds = new Set([...observedThreads, ...ledger.latest.keys(),
-      ...sessionReader.recentIds(Date.now(), ACTIVE_STALE_MS)]);
-    sessionSourceAvailable = sessionReader.poll(sessionIds) > 0;
-    emitPetState();
   } catch (error) {
-    persist({ type: 'error', scope: 'activity', message: '无法读取 Codex 活动记录: ' + error.message });
+    currentLogPath = null;
+    sourceFailed('desktopLog', error);
+    activityError = error;
+  }
+  try {
+    const sessionIds = new Set([...observedThreads, ...ledger.latest.keys()]);
+    if (now - lastRecentSessionSweepAt >= RECENT_SESSION_SCAN_MS) {
+      for (const id of sessionReader.recentIds(now, ACTIVE_STALE_MS)) sessionIds.add(id);
+      lastRecentSessionSweepAt = now;
+    }
+    const available = sessionReader.poll(sessionIds, now);
+    if (available > 0 || sessionReader.files.size > 0) {
+      sessionSourceAvailable = true;
+      sourceSucceeded('session');
+    } else if (!sessionReader.files.size) {
+      sessionSourceAvailable = false;
+      sourceHealth.session.available = false;
+    }
+  } catch (error) {
+    sourceFailed('session', error);
+    activityError = activityError || error;
+  }
+  emitPetState();
+  if (activityError && !currentLogPath && !sessionSourceAvailable) {
+    persist({ type: 'error', scope: 'activity', message: '无法读取 Codex 活动记录: ' + activityError.message });
   }
 }
 
 function handleMessage(message) {
   if (message.id === 1 && message.result) {
     initialized = true;
+    appServerRestartAttempts = 0;
+    sourceSucceeded('appServer');
+    if (combinedState.error?.scope === 'bridge') combinedState.error = null;
     if (message.result.codexHome) {
       const root = path.resolve(message.result.codexHome);
       if (!profileRoots.includes(root)) profileRoots.push(root);
       sessionReader.addRoot(path.join(root, 'sessions'));
+      sessionIndexReader.addRoot(root);
     }
     send({ method: 'initialized' });
     readRateLimits();
@@ -530,6 +629,7 @@ function handleMessage(message) {
     }
     if (kind === 'threads') threadsInFlight = false;
     if (message.error) {
+      if (kind === 'threads') sourceFailed('appServer', message.error.message || 'thread/list failed');
       persist({ type: 'error', scope: kind, message: message.error.message || 'Codex 返回了未知错误' });
       return;
     }
@@ -537,6 +637,7 @@ function handleMessage(message) {
       persist(normalizeQuota(message.result));
     }
     if (kind === 'threads' && message.result) {
+      sourceSucceeded('appServer');
       rememberThreads(message.result);
       readSessionIndexTitles();
       lastStatePayload = '';
@@ -559,8 +660,28 @@ function handleMessage(message) {
   }
 }
 
+function resetAppServerConnection() {
+  initialized = false;
+  quotaInFlight = false;
+  quotaRefreshQueued = false;
+  threadsInFlight = false;
+  pending.clear();
+  quotaRequestRevisions.clear();
+  runtimeStatusByThread.clear();
+}
+function scheduleAppServerRestart() {
+  if (shuttingDown || appServerRestartTimer) return;
+  const delay = Math.min(30_000, 1000 * (2 ** Math.min(appServerRestartAttempts, 5)));
+  appServerRestartAttempts++;
+  appServerRestartTimer = setTimeout(() => {
+    appServerRestartTimer = null;
+    if (!shuttingDown) startAppServer();
+  }, delay);
+}
 function startAppServer() {
-  appServer = spawn(findCodexExecutable(), ['app-server', '--stdio'], {
+  resetAppServerConnection();
+  resolvedCodexExecutable = findCodexExecutable();
+  appServer = spawn(resolvedCodexExecutable, ['app-server', '--stdio'], {
     stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
   });
   appServer.stdout.setEncoding('utf8');
@@ -577,14 +698,25 @@ function startAppServer() {
   appServer.stderr.setEncoding('utf8');
   // Drain diagnostics without copying account or conversation details into the UI.
   appServer.stderr.on('data', () => {});
-  appServer.on('error', (error) => persist({ type: 'error', scope: 'bridge', message: error.message }));
+  appServer.on('error', (error) => {
+    sourceFailed('appServer', error);
+    persist({ type: 'error', scope: 'bridge', message: error.message });
+    scheduleAppServerRestart();
+  });
   appServer.on('exit', (code) => {
-    if (!shuttingDown) persist({ type: 'error', scope: 'bridge', message: 'Codex 额度桥已退出 (' + (code == null ? 'unknown' : code) + ')' });
+    resetAppServerConnection();
+    sourceFailed('appServer', 'exit ' + (code == null ? 'unknown' : code));
+    lastStatePayload = '';
+    emitPetState();
+    if (!shuttingDown) {
+      persist({ type: 'error', scope: 'bridge', message: 'Codex 数据服务已退出，燕小北正在自动重连 (' + (code == null ? 'unknown' : code) + ')' });
+      scheduleAppServerRestart();
+    }
   });
   send({
     id: 1, method: 'initialize',
     params: {
-      clientInfo: { name: 'bjut-yanxiaobei-codex-pet', title: 'BJUT YanXiaoBei Codex Pet', version: '0.2.6' },
+      clientInfo: { name: 'bjut-yanxiaobei-codex-pet', title: 'BJUT YanXiaoBei Codex Pet', version: BRIDGE_VERSION },
       capabilities: { experimentalApi: true, requestAttestation: false, optOutNotificationMethods: [] },
     },
   });
@@ -614,7 +746,8 @@ function shutdown() {
   shuttingDown = true;
   clearInterval(quotaTimer);
   if (quotaAfterTurnTimer) clearTimeout(quotaAfterTurnTimer);
-  clearInterval(activityTimer);
+  if (activityTimer) clearTimeout(activityTimer);
+  if (appServerRestartTimer) clearTimeout(appServerRestartTimer);
   clearInterval(threadTimer);
   try { if (appServer && appServer.stdin) appServer.stdin.end(); } catch {}
   setTimeout(() => {
@@ -634,7 +767,16 @@ const quotaTimer = setInterval(() => {
   const active = [...activity.values()].some(item => item.state === 'active' || item.state === 'waiting');
   if (Date.now() - lastQuotaRequestAt >= (active ? 20_000 : 60_000)) readRateLimits();
 }, 5000);
-const activityTimer = setInterval(pollDesktopActivity, 1_000);
+function scheduleActivityPoll() {
+  if (shuttingDown) return;
+  const busy = [...activity.values()].some(item => item.state === 'active' || item.state === 'waiting');
+  activityTimer = setTimeout(() => {
+    activityTimer = null;
+    pollDesktopActivity();
+    scheduleActivityPoll();
+  }, busy ? ACTIVE_POLL_MS : IDLE_POLL_MS);
+}
+scheduleActivityPoll();
 const threadTimer = setInterval(() => {
   readSessionIndexTitles();
   readThreads();

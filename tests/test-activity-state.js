@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
-const { ActivityLedger, SessionActivityReader, sessionEvent } = require('../windows-companion/activity-state');
+const { ActivityLedger, SessionActivityReader, SessionIndexReader, sessionEvent } = require('../windows-companion/activity-state');
 let cases = 0;
 function test(name, run) { run(); cases++; console.log('PASS: ' + name); }
 function setup() { const map = new Map(); return { map, ledger: new ActivityLedger(map) }; }
@@ -188,6 +188,25 @@ try {
     assert.equal(map.get('missing').state, 'active');
   });
 } finally { fs.rmSync(temp, {recursive:true, force:true}); }
+
+test('session title index is incremental and skips unchanged files', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'yanxiaobei-index-test-'));
+  try {
+    const file = path.join(folder, 'session_index.jsonl');
+    fs.writeFileSync(file, JSON.stringify({id:'one',thread_name:'第一项'})+'\n');
+    let reads = 0; const entries = [];
+    const io = {
+      statSync: fs.statSync.bind(fs), openSync: fs.openSync.bind(fs), closeSync: fs.closeSync.bind(fs),
+      readSync(...args) { reads++; return fs.readSync(...args); },
+    };
+    const reader = new SessionIndexReader(folder, entry => entries.push(entry), io);
+    assert.equal(reader.poll(), 1); assert.equal(reads, 1);
+    assert.equal(reader.poll(), 0); assert.equal(reads, 1, 'unchanged index must not be read twice');
+    fs.appendFileSync(file, JSON.stringify({id:'two',thread_name:'第二项'})+'\n');
+    assert.equal(reader.poll(), 1); assert.equal(reads, 2);
+    assert.deepEqual(entries.map(entry => entry.id), ['one','two']);
+  } finally { fs.rmSync(folder, {recursive:true, force:true}); }
+});
 
 const appRoot = path.join(__dirname, '../windows-companion');
 const source = fs.readFileSync(path.join(appRoot, 'quota-bridge.js'), 'utf8').split("process.stdin.setEncoding('utf8');")[0];

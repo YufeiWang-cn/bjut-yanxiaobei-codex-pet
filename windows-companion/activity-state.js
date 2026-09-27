@@ -140,6 +140,8 @@ class SessionActivityReader {
     this.startedAt = Date.now();
     this.scopes = new Map(); this.metadataCache = new Map();
     this.recentCache = []; this.recentCacheAt = 0;
+    this.discoveryIntervalMs = 3000;
+    this.lastPoll = { at: 0, requested: 0, available: 0, errors: 0 };
   }
   addRoot(root) {
     if (!root || this.roots.includes(root)) return false;
@@ -178,7 +180,7 @@ class SessionActivityReader {
     } catch { return 'unknown'; }
   }
   discover(now) {
-    if (!this.root || (this.scannedAt && now - this.scannedAt < 20000)) return;
+    if (!this.root || (this.scannedAt && now - this.scannedAt < this.discoveryIntervalMs)) return;
     this.scannedAt = now;
     const found = new Map();
     const visit = directory => {
@@ -200,7 +202,7 @@ class SessionActivityReader {
   }
   recentIds(now = Date.now(), maxAgeMs = 12 * 60 * 60 * 1000, limit = 64) {
     this.discover(now);
-    if (this.recentCacheAt && now - this.recentCacheAt < 20000) return this.recentCache.slice(0, limit);
+    if (this.recentCacheAt && now - this.recentCacheAt < this.discoveryIntervalMs) return this.recentCache.slice(0, limit);
     const recent = [];
     for (const [id, files] of this.files) {
       let mtime = 0;
@@ -263,8 +265,9 @@ class SessionActivityReader {
   }
   poll(ids, now = Date.now()) {
     this.discover(now);
-    let available = 0;
+    let available = 0, errors = 0, requested = 0;
     for (const id of ids) {
+      requested++;
       // Only read sessions already observed in desktop activity, not every task.
       const candidates = [];
       for (const file of this.files.get(id) || []) {
@@ -277,10 +280,58 @@ class SessionActivityReader {
         const scope = this.readScope(candidates[0].file, id);
         if (scope !== 'root') continue;
         this.read(candidates[0].file, id); available++;
-      } catch { /* Log fallback remains usable for independently known roots. */ }
+      } catch { errors++; /* Log fallback remains usable for independently known roots. */ }
     }
+    this.lastPoll = { at: now, requested, available, errors };
     return available;
   }
 }
 
-module.exports = { ActivityLedger, SessionActivityReader, sessionEvent, threadScope };
+// session_index.jsonl normally grows by appending one small record. Keeping an
+// offset avoids reparsing the complete title history on every metadata refresh.
+class SessionIndexReader {
+  constructor(roots, onEntry, io = fs) {
+    this.roots = [...new Set((Array.isArray(roots) ? roots : [roots]).filter(Boolean))];
+    this.onEntry = onEntry; this.io = io; this.cursors = new Map();
+    this.lastPoll = { at: 0, changed: 0, errors: 0 };
+  }
+  addRoot(root) {
+    if (!root || this.roots.includes(root)) return false;
+    this.roots.push(root); return true;
+  }
+  poll(now = Date.now()) {
+    let changed = 0, errors = 0;
+    for (const root of this.roots) {
+      const file = path.join(root, 'session_index.jsonl');
+      try {
+        const stat = this.io.statSync(file);
+        let cursor = this.cursors.get(file);
+        if (cursor && cursor.size === stat.size && cursor.mtimeMs === stat.mtimeMs) continue;
+        if (!cursor || stat.size < cursor.size || (stat.size === cursor.size && stat.mtimeMs !== cursor.mtimeMs)) {
+          cursor = { size: 0, mtimeMs: 0, carry: '', decoder: new StringDecoder('utf8') };
+          this.cursors.set(file, cursor);
+        }
+        const length = stat.size - cursor.size;
+        if (length <= 0) { cursor.mtimeMs = stat.mtimeMs; continue; }
+        const bytes = Buffer.alloc(length);
+        const fd = this.io.openSync(file, 'r');
+        let read;
+        try { read = this.io.readSync(fd, bytes, 0, length, cursor.size); }
+        finally { this.io.closeSync(fd); }
+        cursor.size += read; cursor.mtimeMs = stat.mtimeMs;
+        const lines = (cursor.carry + cursor.decoder.write(bytes.subarray(0, read))).split(/\r?\n/);
+        cursor.carry = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try { this.onEntry(JSON.parse(line)); changed++; } catch { errors++; }
+        }
+      } catch {
+        this.cursors.delete(file);
+      }
+    }
+    this.lastPoll = { at: now, changed, errors };
+    return changed;
+  }
+}
+
+module.exports = { ActivityLedger, SessionActivityReader, SessionIndexReader, sessionEvent, threadScope };

@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const durations={};let displayed='idle',frame=0,timer,lastPacket=null,taskKey='',dragging=false,pendingDrag=null,dragFrame=0;
+const durations={};const warmedFrames=[];let displayed='idle',frame=0,timer,lastPacket=null,taskKey='',viewKey='',dragging=false,pendingDrag=null,dragFrame=0;
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const colors={running:'#5ed1e6',waiting:'#f5cf78',failed:'#fa898f',review:'#b5a4ff',idle:'#8ce4be'};
 function paintFrame(){
@@ -9,6 +9,9 @@ function paintFrame(){
   if(!reduceMotion.matches)timer=setTimeout(()=>{frame=(frame+1)%times.length;paintFrame();},times[frame%times.length]);
 }
 function animate(name){if(!durations[name])name='idle';if(displayed===name&&timer)return;displayed=name;frame=0;paintFrame();}
+function warmFrames(){for(const [name,times] of Object.entries(durations))for(let index=0;index<times.length;index++){
+ const image=new Image();image.decoding='async';image.src=`assets/frames/${name}/${String(index).padStart(2,'0')}.png`;warmedFrames.push(image);
+}}
 reduceMotion.addEventListener('change',()=>{frame=0;paintFrame();});
 function remaining(value){return Number.isFinite(value)?Math.round(Math.max(0,Math.min(100,100-value))):null;}
 function countdown(seconds){if(!Number.isFinite(seconds))return '时间未知';const left=Math.max(0,seconds-Date.now()/1000);if(!left)return '待刷新';const minutes=Math.ceil(left/60);return minutes>=1440?`${Math.floor(minutes/1440)}天${Math.floor(minutes%1440/60)}小时`:`${Math.floor(minutes/60)}小时${minutes%60}分`;}
@@ -27,6 +30,8 @@ function renderTasks(tasks,known){const key=JSON.stringify([known,tasks.map(t=>[
   row.addEventListener('click',()=>window.pet.openTask(task.id));list.append(row);
  }list.scrollTop=scroll;$('empty').hidden=tasks.length>0;$('empty').textContent=known?'暂时没有活动任务':'状态暂不可用，连接后更新';}
 function update(packet){lastPacket=packet;const pet=packet.pet,p=packet.preferences;
+ const nextViewKey=JSON.stringify([pet.petState,pet.label,pet.counts,(pet.tasks||[]).map(t=>[t.id,t.title,t.state,t.label,t.kindLabel]),p,packet.dragState,packet.toast?.text,packet.toast?.until]);
+ if(nextViewKey===viewKey){quota();return;}viewKey=nextViewKey;
  $('quota').hidden=!p.quotaVisible;$('tasks').hidden=!p.tasksVisible;$('panels').hidden=!p.quotaVisible&&!p.tasksVisible;
  $('shell').classList.toggle('pet-only',!p.quotaVisible&&!p.tasksVisible);$('arrow').textContent=p.tasksVisible?'▴':'▾';
  $('caption').textContent=pet.label;$('state-label').textContent=pet.label;$('dot').style.backgroundColor=colors[pet.petState]||colors.idle;
@@ -46,6 +51,6 @@ for(const element of document.querySelectorAll('[data-drag]')){
  element.addEventListener('pointerup',end);element.addEventListener('pointercancel',end);element.addEventListener('lostpointercapture',end);
 }
 fetch('assets/animation-timing.json').then(r=>r.json()).then(profile=>{
- Object.assign(durations,profile.companion);paintFrame();window.pet.onState(update);return window.pet.getState();
+ Object.assign(durations,profile.companion);warmFrames();paintFrame();window.pet.onState(update);return window.pet.getState();
 }).then(update).catch(()=>{$('caption').textContent='资源加载失败';$('state-label').textContent='请完整解压';});
 setInterval(quota,1000);

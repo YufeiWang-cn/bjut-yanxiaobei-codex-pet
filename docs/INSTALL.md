@@ -108,7 +108,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 
 | 文件 | 用途 |
 | --- | --- |
-| `bridge-state.json` | 额度及任务状态缓存，可能含任务标题 / ID |
+| `bridge-state.json` | 原子更新的额度、任务状态及来源诊断缓存，可能含任务标题 / ID、本机路径和错误摘要 |
 | `badge-position.json` | 桌宠位置 |
 | `ui-settings.json` | 气泡与任务面板显示偏好 |
 | `autostart-enabled.flag` | 是否主动开启跟随启动 |

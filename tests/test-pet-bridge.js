@@ -5,6 +5,7 @@ const assert = require('assert/strict');
 const appRoot = path.join(__dirname, '..', 'windows-companion');
 const source = fs.readFileSync(path.join(appRoot, 'quota-bridge.js'), 'utf8');
 assert.doesNotMatch(source,/useStateDbOnly\s*:\s*true/,'Thread discovery must allow app-server to repair metadata from session logs');
+for (const kind of ['cli','vscode','exec','appServer']) assert.match(source,new RegExp("sourceKinds:[^\\n]+\\b"+kind+"\\b"),'Missing top-level source '+kind);
 const scheduled=[];
 const context = vm.createContext({
   require: name => name === 'fs' ? {mkdirSync() {}, writeFileSync() {}} : require(name),
@@ -32,6 +33,11 @@ assert.equal(pet.petState, 'waiting');
 assert.deepEqual(pet.tasks.map(t => t.state), ['waiting','failed','ready','active']);
 assert.deepEqual(pet.counts, {total:4,active:2,running:1,waiting:1,ready:1,failed:1});
 assert.equal(pet.tasks[3].title, '桌宠制作');
+const diagnostics=JSON.parse(evaluate('JSON.stringify(combinedState.diagnostics)'));
+assert.equal(diagnostics.bridgeVersion,'0.2.7');
+assert.equal(diagnostics.polling.activeMs,200);
+assert.equal(diagnostics.polling.idleMs,500);
+assert.deepEqual(pet.sources,{appServer:false,session:false,desktopLog:true});
 evaluate("activity.delete('waiting'); emitPetState()");
 assert.equal(evaluate('combinedState.pet.petState'), 'failed');
 evaluate("activity.delete('failed'); emitPetState()");

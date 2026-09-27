@@ -9,12 +9,12 @@ const root=__dirname;
 const dataRoot=process.env.YANXIAOBEI_DATA_DIR || path.join(os.homedir(),'Library','Application Support','BJUT-YanXiaoBei');
 app.setPath('userData',dataRoot);
 protocol.registerSchemesAsPrivileged([{scheme:'pet',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
-let win,tray,bridge,heartbeat,watcher,demoTimer,drag=null,quitting=false,watching=false,codexWasRunning=null;
+let win,tray,bridge,heartbeat,watcher,demoTimer,bridgeRestartTimer,drag=null,quitting=false,watching=false,codexWasRunning=null;
 let state={pet:null,quota:null,error:null},prefs=preferences(),toast=null;
 const entry='pet://app/index.html';
 const settingsFile=path.join(dataRoot,'mac-settings.json');
 const updatePreferencesFile=path.join(dataRoot,'update-preferences.json');
-let updateCheckPromise=null,manualUpdateRequested=false,manualQuotaRefreshPending=false,autoUpdateAttempts=0;
+let updateCheckPromise=null,manualUpdateRequested=false,manualQuotaRefreshPending=false,autoUpdateAttempts=0,bridgeRestartAttempts=0;
 function checkUpdates(manual=false) {
   if(manual){manualUpdateRequested=true;notice('正在检查 GitHub 更新…');}
   else autoUpdateAttempts++;
@@ -55,8 +55,9 @@ function save() { fs.mkdirSync(dataRoot,{recursive:true}); fs.writeFileSync(sett
 function packet() { return {pet:safeSnapshot(state.pet,Date.now(),demo||!!bridge),quota:state.quota,error:state.error,
   preferences:{quotaVisible:prefs.quotaVisible,tasksVisible:prefs.tasksVisible},toast:toast&&toast.until>Date.now()?toast:null,demo}; }
 function broadcast() {
-  if(win&&!win.isDestroyed()) win.webContents.send('pet:state',packet());
-  if(tray) { const q=remaining(state.quota?.primary); tray.setToolTip('燕小北 · '+packet().pet.label+(q==null?'':` · 5H 剩余 ${q}%`)); }
+  const current=packet();
+  if(win&&!win.isDestroyed()) win.webContents.send('pet:state',current);
+  if(tray) { const q=remaining(state.quota?.primary); tray.setToolTip('燕小北 · '+current.pet.label+(q==null?'':` · 5H 剩余 ${q}%`)); }
 }
 function notice(text) { toast={text:String(text).slice(0,160),until:Date.now()+7000}; broadcast(); }
 function boundsFor(size) {
@@ -152,11 +153,12 @@ function command(value) {
 }
 function receive(payload) {
   if(!payload||typeof payload!=='object')return;
+  bridgeRestartAttempts=0;
   if(payload.type==='pet-state') {
     const previous=new Map((state.pet?.tasks||[]).map(task=>[task.id,task.state]));
     const completed=(payload.tasks||[]).find(task=>task.state==='ready'&&previous.get(task.id)&&previous.get(task.id)!=='ready');
     state.pet=payload;
-    if(state.error?.scope==='activity') state.error=null;
+    if(state.error?.scope==='activity'||(payload.bridgeConnected&&state.error?.scope==='bridge')) state.error=null;
     if(completed) {
       notice('已完成 · '+completed.title);
       if(prefs.notify&&Notification.isSupported())new Notification({title:'燕小北 · 任务完成',body:String(completed.title).slice(0,100),silent:true}).show();
@@ -171,6 +173,11 @@ function receive(payload) {
   }
   broadcast();
 }
+function scheduleBridgeRestart() {
+  if(demo||quitting||bridgeRestartTimer)return;
+  const delay=Math.min(30000,1000*(2**Math.min(bridgeRestartAttempts++,5)));
+  bridgeRestartTimer=setTimeout(()=>{bridgeRestartTimer=null;if(!bridge&&!quitting)startBridge();},delay);
+}
 function startBridge() {
   const env={...process.env,YANXIAOBEI_DATA_DIR:dataRoot};
   for(const [setting,key] of [['codexExecutable','CODEX_EXE'],['codexApp','CODEX_APP_PATH'],['codexHome','CODEX_HOME'],['logRoot','CODEX_LOG_DIR']]) if(prefs[setting])env[key]=prefs[setting];
@@ -179,9 +186,10 @@ function startBridge() {
   const child=utilityProcess.fork(path.join(runtime,'quota-bridge.js'),[],{env,cwd:runtime,stdio:'ignore',serviceName:'燕小北数据桥'});
   bridge=child; state.error=null;state.pet=null;
   child.on('message',payload=>{if(bridge===child)receive(payload);});
-  child.on('exit',()=>{if(bridge===child){bridge=null;state.error={scope:'bridge',message:'数据桥已退出，请从菜单重新连接'};broadcast();}});
+  child.on('exit',()=>{if(bridge===child){bridge=null;state.error={scope:'bridge',message:'数据桥已退出，正在自动重连'};broadcast();scheduleBridgeRestart();}});
 }
 async function stopBridge() {
+  if(bridgeRestartTimer){clearTimeout(bridgeRestartTimer);bridgeRestartTimer=null;}
   const child=bridge;bridge=null;if(!child)return;
   await new Promise(resolve=>{const timer=setTimeout(()=>{child.kill();resolve();},1800); child.once('exit',()=>{clearTimeout(timer);resolve();});try{child.postMessage('shutdown');}catch{clearTimeout(timer);resolve();}});
 }
@@ -335,7 +343,7 @@ else {
   app.on('window-all-closed',()=>app.quit());
   app.on('before-quit',event=>{
     if(quitting)return;
-    quitting=true;event.preventDefault();clearInterval(heartbeat);clearInterval(watcher);clearInterval(demoTimer);
+    quitting=true;event.preventDefault();clearInterval(heartbeat);clearInterval(watcher);clearInterval(demoTimer);clearTimeout(bridgeRestartTimer);
     try{savePosition();}catch{}
     stopBridge().finally(()=>app.quit());
   });

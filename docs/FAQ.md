@@ -54,7 +54,7 @@ Windows 和 Mac 增强版共用同一额度读取逻辑：Codex 发来额度变�
 
 ### 明明有任务在执行，为什么不是思考动作？
 
-0.2.6 不再把固定日志路径当作主信号，而是优先使用 Codex App Server 返回的运行时 `status` 和 `thread/status/changed`；`thread/list` 只查询交互式任务，本地会话与桌面日志用于兼容回退。它还会采用 App Server 返回的真实 `codexHome`，兼容 `thread_source` 与 Microsoft Store / MSIX 日志目录。完全隔离的新用户目录测试已覆盖“没有旧缓存、没有桌面日志但存在运行任务”的情况；明确的 sub-agent、guardian、内部和临时会话仍会排除。旧客户端若完全不提供运行时状态、会话生命周期或日志，仍无法凭空判断。
+0.2.7 在 0.2.6 的 App Server 主信号基础上，将 `thread/list` 扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务，本地会话与桌面日志用于兼容回退。它会采用 App Server 返回的真实 `codexHome`，兼容 `thread_source` 与 Microsoft Store / MSIX 日志目录。完全隔离的新用户目录测试已覆盖“没有旧缓存、没有桌面日志但存在运行任务”的情况；明确的 sub-agent、guardian、内部和临时会话仍会排除。数据桥异常退出后会自动重连；如果仍长期空闲，可在本机 `bridge-state.json` 的 `diagnostics` 中查看各数据来源、实际 CLI 路径和最近错误，但不要公开上传该文件。旧客户端若完全不提供运行时状态、会话生命周期或日志，仍无法凭空判断。
 
 ### 更新提醒里的三个按钮分别做什么？
 

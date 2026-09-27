@@ -1,10 +1,10 @@
 # BJUT 燕小北 · Windows 独立增强版
 
-当前源码 **0.2.6**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
+当前源码 **0.2.7**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
 一个带额度气泡和任务活动面板的独立桌宠。无需安装原生素材版；需要 Windows、已登录的 Codex 桌面客户端和 Node.js。
 
-当前版本 0.2.6 优先使用 Codex App Server 的运行时状态，兼容全新用户目录、MSIX 安装、不同会话字段与 App Server 返回的数据路径。任务活动只跟踪 Codex，普通 ChatGPT 聊天不读取、不展示；任务行保留 `Codex` 来源标识。更新可从右键“检查更新”点击“立即更新”，也可双击根目录 `Update.vbs`；卸载只通过根目录 `Uninstall.vbs` 进入，可选择保留或清除设置。Codex 退出后桌宠会在约 1 秒内自动关闭。详见 docs/INSTALL.md。
+当前版本 0.2.7 优先使用 Codex App Server 的运行时状态，覆盖顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务，兼容全新用户目录、MSIX 安装、不同会话字段与 App Server 返回的数据路径。数据桥支持自动重连、来源诊断和原子状态缓存；会话索引增量读取，动画帧预加载并避免无变化重绘。任务活动只跟踪 Codex，普通 ChatGPT 聊天不读取、不展示；任务行保留 `Codex` 来源标识。更新可从右键“检查更新”点击“立即更新”，也可双击根目录 `Update.vbs`；卸载只通过根目录 `Uninstall.vbs` 进入，可选择保留或清除设置。Codex 退出后桌宠会在约 1 秒内自动关闭。详见 docs/INSTALL.md。
 
 ## 快速开始
 
