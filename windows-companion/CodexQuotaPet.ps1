@@ -392,8 +392,13 @@ function Format-Countdown($epoch) {
     if ($span.TotalDays -ge 1) { return ('{0}天{1}小时' -f [math]::Floor($span.TotalDays), $span.Hours) }
     return ('{0}小时{1}分' -f [math]::Floor($span.TotalHours), $span.Minutes)
 }
-function Set-QuotaBar($valueControl, $barControl, [double]$remaining) {
-    $remaining = [math]::Max(0, [math]::Min(100, $remaining))
+function Set-QuotaBar($valueControl, $barControl, $remaining) {
+    if ($null -eq $remaining) {
+        $valueControl.Text = '--% 剩余'
+        $barControl.Width = 0
+        return
+    }
+    $remaining = [math]::Max(0.0, [math]::Min(100.0, [double]$remaining))
     $valueControl.Text = ('{0:0}% 剩余' -f $remaining)
     $trackWidth = [double]$barControl.Parent.ActualWidth
     if ($trackWidth -le 0) { $trackWidth = 165 }
@@ -406,26 +411,27 @@ function Update-Countdowns {
     if ($null -ne $quotaState.FiveHourResetAt) {
         $target = [DateTimeOffset]::FromUnixTimeSeconds([int64]$quotaState.FiveHourResetAt).ToLocalTime()
         $fiveHourReset.ToolTip = ('5 小时额度于 {0:yyyy-MM-dd HH:mm} 重置' -f $target)
-    }
+    } else { $fiveHourReset.ToolTip = $null }
     if ($null -ne $quotaState.WeeklyResetAt) {
         $target = [DateTimeOffset]::FromUnixTimeSeconds([int64]$quotaState.WeeklyResetAt).ToLocalTime()
         $weeklyReset.ToolTip = ('每周额度于 {0:yyyy-MM-dd HH:mm} 重置' -f $target)
-    }
+    } else { $weeklyReset.ToolTip = $null }
     if ($null -ne $quotaState.ResetCreditExpiresAt) {
         $expiry = [DateTimeOffset]::FromUnixTimeSeconds([int64]$quotaState.ResetCreditExpiresAt).ToLocalTime()
         $resetCreditValue.ToolTip = ('最近一张 {0:yyyy-MM-dd HH:mm} 到期' -f $expiry)
     }
 }
 function Apply-Snapshot($data) {
+    # Older bridges stored the server's positional slots, which can be weekly
+    # first. Wait for the first normalized snapshot instead of showing stale labels.
+    if ($data.windowLayout -ne '5h-7d') { return }
     $script:lastQuotaSnapshot = $data
-    if ($null -ne $data.primary) {
-        $quotaState.FiveHourResetAt = $data.primary.resetsAt
-        Set-QuotaBar $fiveHourValue $fiveHourBar (100 - [double]$data.primary.usedPercent)
-    }
-    if ($null -ne $data.secondary) {
-        $quotaState.WeeklyResetAt = $data.secondary.resetsAt
-        Set-QuotaBar $weeklyValue $weeklyBar (100 - [double]$data.secondary.usedPercent)
-    }
+    $quotaState.FiveHourResetAt = $data.primary.resetsAt
+    $quotaState.WeeklyResetAt = $data.secondary.resetsAt
+    $fiveRemaining = if ($null -ne $data.primary.usedPercent) { 100 - [double]$data.primary.usedPercent }
+    $weekRemaining = if ($null -ne $data.secondary.usedPercent) { 100 - [double]$data.secondary.usedPercent }
+    Set-QuotaBar $fiveHourValue $fiveHourBar $fiveRemaining
+    Set-QuotaBar $weeklyValue $weeklyBar $weekRemaining
     if ($null -ne $data.resetCredits) {
         $resetCreditValue.Text = ('重置 ×{0}' -f [int]$data.resetCredits.availableCount)
         $resetCreditValue.ToolTip = '可用重置次数（只读显示，不会执行重置）'
@@ -527,9 +533,16 @@ $startInfo.RedirectStandardOutput = $false
 $startInfo.RedirectStandardError = $false
 $startInfo.RedirectStandardInput = $true
 
-$bridge = [System.Diagnostics.Process]::new()
-$bridge.StartInfo = $startInfo
-$null = $bridge.Start()
+. (Join-Path $appRoot 'BridgeSupervisor.ps1')
+$script:bridgeSupervisor = New-BridgeSupervisor
+$script:startBridge = {
+    $process = [System.Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+    try { $null = $process.Start(); return $process } catch { $process.Dispose(); throw }
+}
+$null = Update-BridgeSupervisor $script:bridgeSupervisor $script:startBridge
+$script:bridge = $script:bridgeSupervisor.Process
+$script:bridgeSnapshotFloorUtc = [datetime]::UtcNow
 
 $uiTimer = [Windows.Threading.DispatcherTimer]::new()
 $uiTimer.Interval = [TimeSpan]::FromMilliseconds(250)
@@ -539,6 +552,14 @@ $script:lastQuotaSnapshotKey = $null
 $script:lastForegroundProbeUtc = [datetime]::MinValue
 $uiTimer.add_Tick({
     $nowUtc = [datetime]::UtcNow
+    if (Update-BridgeSupervisor $script:bridgeSupervisor $script:startBridge $nowUtc) {
+        $script:bridgeSnapshotFloorUtc = $nowUtc
+        $script:lastStateFileWriteUtc = [datetime]::MinValue
+        $script:lastPetSnapshot = $null
+        $script:lastQuotaSnapshotKey = $null
+    }
+    $script:bridge = $script:bridgeSupervisor.Process
+    $bridgeExited = $null -eq $script:bridge -or $script:bridge.HasExited
     if (($nowUtc - $script:lastForegroundProbeUtc).TotalMilliseconds -ge 500) {
         Remember-CodexForegroundWindow
         $script:lastForegroundProbeUtc = $nowUtc
@@ -548,9 +569,13 @@ $uiTimer.add_Tick({
             $stateFileInfo = Get-Item -LiteralPath $stateFile
             if ($stateFileInfo.LastWriteTimeUtc -ne $script:lastStateFileWriteUtc) {
                 $data = Get-Content -Raw -Encoding UTF8 -LiteralPath $stateFile | ConvertFrom-Json
-                $script:lastPetSnapshot = $data.pet
+                # Cached activity from before this process started is not live.
+                $script:lastPetSnapshot = if ($stateFileInfo.LastWriteTimeUtc -ge $script:bridgeSnapshotFloorUtc) { $data.pet } else { $null }
                 $nowSeconds = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-                if (Test-PetSnapshotFresh $data.pet $bridge.HasExited $nowSeconds) { Apply-PetSnapshot $data.pet }
+                if (Test-PetSnapshotFresh $script:lastPetSnapshot $bridgeExited $nowSeconds) {
+                    Apply-PetSnapshot $script:lastPetSnapshot
+                    if ($statusText.Text -match '正在自动重连') { $statusText.Text = '数据桥已恢复，等待额度更新…' }
+                }
                 if ($null -ne $data.quota) {
                     $quotaKey = ConvertTo-Json -InputObject $data.quota -Compress -Depth 8
                     if ($quotaKey -ne $script:lastQuotaSnapshotKey) {
@@ -569,10 +594,10 @@ $uiTimer.add_Tick({
             # The bridge may be between two small file writes; retry on the next tick.
         }
     }
-    if (-not (Test-PetSnapshotFresh $script:lastPetSnapshot $bridge.HasExited ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()))) {
+    if (-not (Test-PetSnapshotFresh $script:lastPetSnapshot $bridgeExited ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()))) {
         Set-ActivityOffline
     }
-    if ($bridge.HasExited -and $statusText.Text -notmatch '退出') { $statusText.Text = 'Codex 数据桥已退出' }
+    if ($bridgeExited) { $statusText.Text = 'Codex 数据桥暂不可用，正在自动重连…' }
 })
 $uiTimer.Start()
 
@@ -598,9 +623,8 @@ $codexLifecycleTimer.add_Tick({
 $codexLifecycleTimer.Start()
 
 function Send-BridgeCommand([string]$command) {
-    if (-not $bridge.HasExited) {
-        $bridge.StandardInput.WriteLine($command)
-        $bridge.StandardInput.Flush()
+    if ($null -ne $script:bridge -and -not $script:bridge.HasExited) {
+        try { $script:bridge.StandardInput.WriteLine($command); $script:bridge.StandardInput.Flush() } catch { }
     }
 }
 function Initialize-PanelActions {
@@ -663,6 +687,14 @@ function Start-UpdateProgram($result) {
     if ($version -notmatch '^\d+\.\d+\.\d+$' -or
         $url -ne "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v$version/bjut-yanxiaobei-windows.zip") {
         throw '更新包地址无效，请使用 GitHub 发布页手动下载。'
+    }
+    $installRoot = Split-Path -Parent $appRoot
+    foreach ($marker in @('.git','macos-companion','codex-native')) {
+        if (Test-Path -LiteralPath (Join-Path $installRoot $marker)) {
+            $null = [Windows.MessageBox]::Show('当前从源码或多平台目录运行。请通过 Git 更新源码，或把 Windows 发布包解压到独立目录。将打开发布页。', '燕小北更新')
+            Open-ReleasePage "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v$version"
+            return
+        }
     }
     $launcher = Join-Path $appRoot 'Update.vbs'
     if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw '更新程序缺失，请重新下载完整 Windows 压缩包。' }
@@ -917,6 +949,7 @@ $window.add_Loaded({
 })
 
 $window.add_Closed({
+    $script:bridgeSupervisor.Stopping = $true
     Save-Position
     Save-UiSettings
     $uiTimer.Stop()
@@ -926,11 +959,7 @@ $window.add_Closed({
     $countdownTimer.Stop()
     $codexLifecycleTimer.Stop()
     $animationTimer.Stop()
-    if (-not $bridge.HasExited) {
-        try { $bridge.StandardInput.Close() } catch {}
-        if (-not $bridge.WaitForExit(1500)) { try { $bridge.Kill() } catch {} }
-    }
-    $bridge.Dispose()
+    Stop-BridgeSupervisor $script:bridgeSupervisor
     try { $singleInstance.ReleaseMutex() } catch {}
     $singleInstance.Dispose()
 })

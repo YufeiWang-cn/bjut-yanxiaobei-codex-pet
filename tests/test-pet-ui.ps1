@@ -9,6 +9,7 @@ $tokens=$null; $parseErrors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $AppRoot 'CodexQuotaPet.ps1'),[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw ($parseErrors | Out-String)}
 $functions=@('Brush','Get-TaskVisual','Update-TaskList','Apply-PetSnapshot','Test-PetSnapshotFresh','Set-ActivityOffline','Format-TaskCount','Update-TaskSummary','Set-WindowPositionClamped','Set-TaskTrayExpanded','Update-PetLayout','Set-QuotaVisible','Save-UiSettings','Get-CodexThreadUri','Initialize-PetMenu','Initialize-PanelActions','Is-ButtonOrigin')
+$functions+=@('RemainingColor','Format-Countdown','Set-QuotaBar','Update-Countdowns','Apply-Snapshot')
 foreach($name in $functions){
     $definition=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     if(!$definition){throw "Missing function: $name"}
@@ -130,6 +131,25 @@ Apply-PetSnapshot $snapshot
 Assert ($script:testPetState -eq 'waiting' -and $window.FindName('TaskTotalValue').Text -eq '4' -and $taskListPanel.Children.Count -eq 4) 'Reconnection failed to restore current tasks'
 Assert ($taskTrayEmpty.Text -eq '暂时没有活动任务') 'Offline placeholder survived reconnection'
 Set-TaskTrayExpanded $true
+foreach($name in @('FiveHourValue','FiveHourReset','FiveHourBar','WeeklyValue','WeeklyReset','WeeklyBar','ResetCreditValue')){
+    Set-Variable -Name $name -Value $window.FindName($name)
+}
+$quotaState=@{FiveHourResetAt=$null;WeeklyResetAt=$null;ResetCreditExpiresAt=$null}
+$soon=[DateTimeOffset]::UtcNow.AddHours(3).ToUnixTimeSeconds()
+$later=[DateTimeOffset]::UtcNow.AddDays(5).ToUnixTimeSeconds()
+Apply-Snapshot @{primary=@{windowDurationMins=10080;usedPercent=1}}
+Assert ($fiveHourValue.Text -eq '--% 剩余') 'Legacy unclassified cache flashed in 5H'
+Apply-Snapshot @{windowLayout='5h-7d';planType='plus';primary=@{usedPercent=0;resetsAt=$soon};secondary=@{usedPercent=100;resetsAt=$later}}
+Assert ($fiveHourValue.Text -eq '100% 剩余' -and $weeklyValue.Text -eq '0% 剩余') 'Full / exhausted windows were treated as unknown'
+Assert ($fiveHourBar.Width -gt 0 -and $weeklyBar.Width -eq 0 -and $null -ne $fiveHourReset.ToolTip) 'Quota controls not populated'
+Apply-Snapshot @{windowLayout='5h-7d';planType='prolite';primary=$null;secondary=@{usedPercent=77;resetsAt=$later}}
+Assert ($fiveHourValue.Text -eq '--% 剩余' -and $fiveHourBar.Width -eq 0 -and $fiveHourReset.Text -eq '时间未知' -and $null -eq $fiveHourReset.ToolTip) 'Old 5H quota survived plan change'
+Assert ($weeklyValue.Text -eq '23% 剩余' -and $weeklyBar.Width -gt 0 -and $weeklyReset.Text -match '天' -and $weeklyReset.ToolTip -match '每周') 'Weekly-only quota or reset missing'
+Apply-Snapshot @{windowLayout='5h-7d';primary=@{usedPercent=62;resetsAt=$soon};secondary=$null}
+Assert ($fiveHourValue.Text -eq '38% 剩余' -and $weeklyValue.Text -eq '--% 剩余' -and $weeklyBar.Width -eq 0 -and $null -eq $weeklyReset.ToolTip) 'Old weekly quota survived a 5H-only read'
+Apply-Snapshot @{windowLayout='5h-7d';primary=@{usedPercent=$null}}
+Assert ($fiveHourValue.Text -eq '--% 剩余' -and $fiveHourBar.Width -eq 0) 'Unknown usage became 100%'
+'PASS: WPF quota snapshots, old cache, plan transition, absent windows, reset tooltips and 0/100 percent'
 $window.FindName('FiveHourValue').Text='100% 剩余'
 $window.FindName('FiveHourReset').Text='4小时59分'
 $window.FindName('WeeklyValue').Text='100% 剩余'

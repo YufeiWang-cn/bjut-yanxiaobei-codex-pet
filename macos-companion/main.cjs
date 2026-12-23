@@ -2,7 +2,7 @@
 const {app,BrowserWindow,Menu,Tray,nativeImage,ipcMain,protocol,screen,utilityProcess,dialog,shell,Notification,net}=require('electron');
 const fs=require('fs'),path=require('path'),os=require('os');
 const {execFile}=require('child_process');
-const {preferences,sizeFor,clampBounds,threadURI,dragState,safeSnapshot,remaining}=require('./lib/model.cjs');
+const {preferences,sizeFor,clampBounds,threadURI,dragState,safeSnapshot,quotaTooltip}=require('./lib/model.cjs');
 const {checkWithFetch:checkRelease,RELEASES}=require(app.isPackaged?path.join(process.resourcesPath,'runtime','update-check.js'):path.join(__dirname,'runtime','update-check.js'));
 const demo=process.argv.includes('--demo'),smoke=process.argv.includes('--smoke-test');
 const root=__dirname;
@@ -57,7 +57,7 @@ function packet() { return {pet:safeSnapshot(state.pet,Date.now(),demo||!!bridge
 function broadcast() {
   const current=packet();
   if(win&&!win.isDestroyed()) win.webContents.send('pet:state',current);
-  if(tray) { const q=remaining(state.quota?.primary); tray.setToolTip('燕小北 · '+current.pet.label+(q==null?'':` · 5H 剩余 ${q}%`)); }
+  if(tray) tray.setToolTip('燕小北 · '+current.pet.label+quotaTooltip(state.quota));
 }
 function notice(text) { toast={text:String(text).slice(0,160),until:Date.now()+7000}; broadcast(); }
 function boundsFor(size) {

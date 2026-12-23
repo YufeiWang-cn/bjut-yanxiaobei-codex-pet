@@ -19,4 +19,8 @@ function fresh(pet, now=Date.now(), alive=true) { const age=now/1000-Number(pet?
 function remaining(window) { return Number.isFinite(window?.usedPercent) ? Math.round(Math.max(0,Math.min(100,100-window.usedPercent))) : null; }
 function dragState(dx,dy) { return Math.abs(dx)>4 && Math.abs(dx)>Math.abs(dy)*1.15 ? (dx>0?'running-right':'running-left') : null; }
 function safeSnapshot(pet, now, alive) { if(!fresh(pet,now,alive)) return {petState:'idle',label:'状态离线',counts:null,tasks:[]}; return {...pet,petState:STATES.has(pet.petState)?pet.petState:'idle'}; }
-module.exports={preferences,sizeFor,clampBounds,threadURI,fresh,remaining,dragState,safeSnapshot};
+function quotaTooltip(quota) {
+  const five=remaining(quota?.primary), week=remaining(quota?.secondary);
+  return (five==null?'':` · 5H 剩余 ${five}%`)+(week==null?'':` · 7D 剩余 ${week}%`);
+}
+module.exports={preferences,sizeFor,clampBounds,threadURI,fresh,remaining,quotaTooltip,dragState,safeSnapshot};

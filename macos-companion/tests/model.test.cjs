@@ -37,6 +37,11 @@ test('missing quota is unknown, distinct from exhausted and full quota',()=>{
   assert.equal(model.remaining(null),null);assert.equal(model.remaining({usedPercent:0}),100);
   assert.equal(model.remaining({usedPercent:100}),0);assert.equal(model.remaining({usedPercent:103}),0);assert.equal(model.remaining({usedPercent:-2}),100);
 });
+test('menu bar displays each supplied quota period, including weekly-only plans',()=>{
+  assert.equal(model.quotaTooltip(null),'');
+  assert.equal(model.quotaTooltip({primary:null,secondary:{usedPercent:77}}),' · 7D 剩余 23%');
+  assert.equal(model.quotaTooltip({primary:{usedPercent:100},secondary:{usedPercent:0}}),' · 5H 剩余 0% · 7D 剩余 100%');
+});
 test('heartbeat expiry and bridge exit clear thinking without inventing completion',()=>{
   const now=100000,pet={fetchedAt:99,petState:'running',label:'思考中',counts:{running:1},tasks:[{}]};
   assert.equal(model.safeSnapshot(pet,now,true).petState,'running');

@@ -12,6 +12,7 @@ let appServer = null;
 let quotaInFlight = false;
 let quotaRefreshQueued = false;
 let quotaEventRevision = 0;
+let initialQuotaRetryAvailable = true;
 let lastQuotaRequestAt = 0;
 let quotaAfterTurnTimer = null;
 let quotaTaskStatesInitialized = false;
@@ -46,7 +47,7 @@ const runtimeStatusByThread = new Map();
 const observedThreads = new Set();
 const monitorStartedAt = Date.now();
 const threadMetadata = new Map();
-const BRIDGE_VERSION = '0.2.7';
+const BRIDGE_VERSION = '0.2.9';
 const READY_TTL_MS = 10 * 60 * 1000;
 const ACTIVE_STALE_MS = 12 * 60 * 60 * 1000;
 const LOG_SCAN_BYTES = 4 * 1024 * 1024;
@@ -189,43 +190,93 @@ function readThreads() {
   }, 'threads');
 }
 
-function normalizeQuota(result) {
-  const snapshot = (result.rateLimitsByLimitId && result.rateLimitsByLimitId.codex) || result.rateLimits || {};
+// The server's primary slot may be weekly. Keep wire order in memory for
+// partial notifications without exposing it in the UI cache or IPC messages.
+const quotaSources = new WeakMap();
+const quotaSlots = ['primary', 'secondary'];
+function codexBucket(result) {
+  const bucket = result?.rateLimitsByLimitId?.codex ?? result?.rateLimits;
+  return bucket && (!bucket.limitId || bucket.limitId === 'codex') ? bucket : null;
+}
+function quotaSlot(window, fallback) {
+  if (window.windowDurationMins == null) return fallback; // Legacy clients.
+  switch (Number(window.windowDurationMins)) {
+    case 300: return 'primary';
+    case 10080: return 'secondary';
+    default: return null;
+  }
+}
+function quotaWindows(bucket, previous) {
+  const old = quotaSources.get(previous) || previous || {};
+  const sources = {};
+  const windows = { primary: null, secondary: null };
+  // Match by duration before merging, so a reordered window cannot inherit
+  // the other window's percentage or reset time.
+  for (const key of quotaSlots) {
+    const next = bucket[key];
+    if (next === undefined) { sources[key] = old[key] || null; continue; }
+    if (!next || typeof next !== 'object') { sources[key] = null; continue; }
+    const target = quotaSlot(next, null);
+    const base = next.windowDurationMins == null ? old[key] : target && previous?.[target];
+    sources[key] = { ...base, ...next };
+    if (next.windowDurationMins == null && base?.windowDurationMins != null) {
+      sources[key].windowDurationMins = base.windowDurationMins;
+    }
+  }
+  // An explicit duration wins over a positional guess. On a partial update
+  // prefer the changed slot if both slots now point at the same duration.
+  const owners = {};
+  for (const key of quotaSlots) {
+    const window = sources[key];
+    if (!window) continue;
+    const target = quotaSlot(window, key);
+    if (!target) continue;
+    const owner = owners[target];
+    if (owner) {
+      const preferNew = (window.windowDurationMins != null) !== (sources[owner].windowDurationMins != null)
+        ? window.windowDurationMins != null : bucket[owner] === undefined && bucket[key] !== undefined;
+      if (!preferNew) { sources[key] = null; continue; }
+      sources[owner] = null;
+    }
+    owners[target] = key;
+    windows[target] = {
+      ...window,
+      usedPercent: Number.isFinite(window.usedPercent) ? window.usedPercent : null,
+      resetsAt: Number.isSafeInteger(window.resetsAt) && window.resetsAt > 0 && window.resetsAt <= 253402300799
+        ? window.resetsAt : null,
+    };
+  }
+  return { sources, windows };
+}
+function normalizeQuota(result, previous = null) {
+  const bucket = codexBucket(result) || {};
+  if (bucket.planType && previous?.planType && bucket.planType !== previous.planType) previous = null;
+  const { sources, windows } = quotaWindows(bucket, previous);
   const resetSummary = result.rateLimitResetCredits || null;
   const credits = Array.isArray(resetSummary && resetSummary.credits) ? resetSummary.credits : [];
   const availableCredits = credits.filter((credit) => credit.status === 'available');
   const expirations = availableCredits.map((credit) => credit.expiresAt).filter(Number.isFinite);
-  return {
+  const snapshot = {
     type: 'snapshot',
+    windowLayout: '5h-7d',
     fetchedAt: Math.floor(Date.now() / 1000),
     fetchedAtMs: Date.now(),
-    planType: snapshot.planType || null,
-    primary: snapshot.primary || null,
-    secondary: snapshot.secondary || null,
+    // A partial push can temporarily omit the plan or report null. Retain the
+    // last known plan so the next real switch still invalidates inherited data.
+    planType: bucket.planType || previous?.planType || null,
+    ...windows,
     resetCredits: resetSummary ? {
       availableCount: resetSummary && Number.isFinite(resetSummary.availableCount)
         ? resetSummary.availableCount : availableCredits.length,
       expiresAt: expirations.length ? Math.min(...expirations) : null,
       titles: availableCredits.map((credit) => credit.title).filter(Boolean),
-    } : null,
+    } : result.rateLimitResetCredits === undefined ? previous?.resetCredits || null : null,
   };
+  quotaSources.set(snapshot, sources);
+  return snapshot;
 }
 function normalizeQuotaUpdate(params, previous) {
-  if (!params || typeof params !== 'object') return null;
-  const bucket = params.rateLimitsByLimitId?.codex ||
-    (params.rateLimits && (!params.rateLimits.limitId || params.rateLimits.limitId === 'codex') ? params.rateLimits : null);
-  if (!bucket) return null;
-  const mergeWindow = (oldValue, newValue) => newValue === undefined ? oldValue || null
-    : newValue === null ? null : { ...(oldValue || {}), ...newValue };
-  const fresh = normalizeQuota(params);
-  return {
-    type: 'snapshot', fetchedAt: fresh.fetchedAt, fetchedAtMs: fresh.fetchedAtMs,
-    planType: bucket.planType === undefined ? previous?.planType || null : bucket.planType,
-    primary: mergeWindow(previous?.primary, bucket.primary),
-    secondary: mergeWindow(previous?.secondary, bucket.secondary),
-    resetCredits: Object.prototype.hasOwnProperty.call(params, 'rateLimitResetCredits')
-      ? fresh.resetCredits : previous?.resetCredits || null,
-  };
+  return codexBucket(params) ? normalizeQuota(params, previous) : null;
 }
 function scheduleQuotaAfterTurn() {
   if (shuttingDown || quotaAfterTurnTimer) return;
@@ -622,10 +673,16 @@ function handleMessage(message) {
     quotaRequestRevisions.delete(message.id);
     if (kind === 'quota') {
       quotaInFlight = false;
+      const stale = quotaRequestRevision !== quotaEventRevision;
+      // One catch-up read per connection if a partial push beat the initial
+      // response. Never let a superseded error hide a newer notification.
+      if (stale && initialQuotaRetryAvailable) quotaRefreshQueued = true;
+      initialQuotaRetryAvailable = false;
       if (quotaRefreshQueued) {
         quotaRefreshQueued = false;
         setTimeout(readRateLimits, 0);
       }
+      if (stale) return;
     }
     if (kind === 'threads') threadsInFlight = false;
     if (message.error) {
@@ -633,8 +690,9 @@ function handleMessage(message) {
       persist({ type: 'error', scope: kind, message: message.error.message || 'Codex 返回了未知错误' });
       return;
     }
-    if (kind === 'quota' && message.result && quotaRequestRevision === quotaEventRevision) {
-      persist(normalizeQuota(message.result));
+    if (kind === 'quota') {
+      if (codexBucket(message.result)) persist(normalizeQuota(message.result));
+      else persist({ type: 'error', scope: 'quota', message: '本次查询未返回 Codex 额度' });
     }
     if (kind === 'threads' && message.result) {
       sourceSucceeded('appServer');
@@ -664,6 +722,7 @@ function resetAppServerConnection() {
   initialized = false;
   quotaInFlight = false;
   quotaRefreshQueued = false;
+  initialQuotaRetryAvailable = true;
   threadsInFlight = false;
   pending.clear();
   quotaRequestRevisions.clear();

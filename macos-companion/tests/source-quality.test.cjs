@@ -50,3 +50,42 @@ test('renderer isolation, CSP and restricted navigation stay enabled',()=>{
   assert.ok(html.includes("default-src 'none'"));assert.ok(!renderer.includes('innerHTML'));assert.ok(!html.includes('unsafe-inline'));
   assert.match(renderer,/task\.kindLabel\|\|'Codex'/,'Task rows must display the Codex source label');
 });
+
+test('guides do not reference removed README sections or nonexistent uninstall menus',()=>{
+  for(const name of ['docs/BEGINNER.md','docs/MACOS.md','START-HERE.html']){
+    assert.doesNotMatch(fs.readFileSync(path.join(repo,name),'utf8'),/开发与发布/);
+  }
+  assert.doesNotMatch(fs.readFileSync(path.join(repo,'docs/FAQ.md'),'utf8'),/Uninstall\.vbs` 或使用右键菜单/);
+  assert.doesNotMatch(fs.readFileSync(path.join(repo,'docs/MACOS.md'),'utf8'),/每 2 秒|取消勾选后不再跟随生命周期/);
+});
+
+test('Mac uninstall dry-run only targets Mac files and rejects Git repositories',()=>{
+  const cp=require('child_process'),os=require('os');
+  let shell='/bin/sh';
+  if(process.platform==='win32'){
+    const execPath=cp.execFileSync('git',['--exec-path'],{encoding:'utf8'}).trim();
+    shell=path.resolve(execPath,'../../../bin/bash.exe');
+    assert.ok(fs.existsSync(shell),'Git Bash is required for shell regression tests');
+  }
+  const fixture=fs.mkdtempSync(path.join(os.tmpdir(),'yanxiaobei-uninstall-'));
+  try{
+    fs.mkdirSync(path.join(fixture,'macos-companion'));fs.mkdirSync(path.join(fixture,'windows-companion'));
+    fs.writeFileSync(path.join(fixture,'VERSION.txt'),'0.2.8');fs.writeFileSync(path.join(fixture,'macos-companion/main.cjs'),'fixture');
+    fs.writeFileSync(path.join(fixture,'notes.txt'),'preserve');
+    const script=fs.readFileSync(path.join(root,'Uninstall.command'));
+    fs.writeFileSync(path.join(fixture,'macos-companion/Uninstall.command'),script);
+    const alias=path.join(fixture,'Uninstall.command');fs.writeFileSync(alias,script);
+    const run=()=>cp.spawnSync(shell,[alias.replace(/\\/g,'/'),'--dry-run'],{encoding:'utf8'});
+    let result=run();assert.equal(result.status,0,result.stderr);
+    let lines=result.stdout.trim().split('\n');assert.equal(lines.length,2);
+    assert.ok(lines[0].endsWith('/macos-companion'));assert.ok(lines[1].endsWith('/Uninstall.command'));
+    fs.writeFileSync(alias,'# unrelated root file');
+    result=cp.spawnSync(shell,[path.join(fixture,'macos-companion/Uninstall.command').replace(/\\/g,'/'),'--dry-run'],{encoding:'utf8'});
+    assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim().split('\n').length,1);
+    fs.writeFileSync(alias,script);
+    fs.writeFileSync(path.join(fixture,'.git'),'gitdir: fixture');assert.notEqual(run().status,0);
+    fs.unlinkSync(path.join(fixture,'.git'));fs.mkdirSync(path.join(fixture,'.git'));assert.notEqual(run().status,0);
+    assert.equal(fs.readFileSync(path.join(fixture,'notes.txt'),'utf8'),'preserve');
+    assert.ok(fs.existsSync(path.join(fixture,'windows-companion')));
+  }finally{fs.rmSync(fixture,{recursive:true,force:true});}
+});
