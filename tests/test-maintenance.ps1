@@ -16,6 +16,9 @@ function New-FakeInstall([string]$root,[string]$version){
     $null=New-Item -ItemType Directory -Path (Join-Path $root 'windows-companion') -Force
     [IO.File]::WriteAllText((Join-Path $root 'VERSION.txt'),$version)
     [IO.File]::WriteAllText((Join-Path $root 'windows-companion\CodexQuotaPet.ps1'),'# fixture')
+    foreach ($file in @('Start.vbs','Launch.ps1','MainWindow.xaml','Runtime.ps1','quota-bridge.js','Update.vbs','Updater.ps1')) {
+        [IO.File]::WriteAllText((Join-Path $root ('windows-companion\'+$file)),'fixture')
+    }
     [IO.File]::WriteAllText((Join-Path $root 'README.md'),'fixture')
 }
 try{
@@ -132,6 +135,18 @@ try{
     $failed=$false
     try{& (Join-Path $repoRoot 'windows-companion\Updater.ps1') -InstallRoot $invalidInstall -TargetVersion 0.2.6 -DownloadUrl $url -NonInteractive -NoRestart -PackagePath $zip -ChecksumPath $invalidSum | Out-Null}catch{$failed=$true}
     Assert $failed 'Updater accepted an invalid checksum'
+    $incomplete=Join-Path $testRoot 'missing-start.zip'
+    Copy-Item -LiteralPath $zip -Destination $incomplete
+    $archive=[IO.Compression.ZipFile]::Open($incomplete,[IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $startEntry=$archive.Entries | Where-Object { $_.FullName.Replace('\','/') -eq 'bjut-yanxiaobei-windows/windows-companion/Start.vbs' }
+        $startEntry.Delete()
+    } finally { $archive.Dispose() }
+    [IO.File]::WriteAllText($invalidSum,((Get-FileHash $incomplete).Hash+'  bjut-yanxiaobei-windows.zip'))
+    $failed=$false
+    try{& (Join-Path $repoRoot 'windows-companion\Updater.ps1') -InstallRoot $invalidInstall -TargetVersion 0.2.6 -DownloadUrl $url -NonInteractive -NoRestart -PackagePath $incomplete -ChecksumPath $invalidSum | Out-Null}
+    catch{$failed=$_.Exception.Message -match 'Start\.vbs'}
+    Assert $failed 'Missing Windows launcher was not rejected before installation'
     $unsafeZip=Join-Path $testRoot 'unsafe.zip';$archive=[IO.Compression.ZipFile]::Open($unsafeZip,[IO.Compression.ZipArchiveMode]::Create)
     try{$null=$archive.CreateEntry('../escaped-update.txt')}finally{$archive.Dispose()}
     [IO.File]::WriteAllText($invalidSum,((Get-FileHash $unsafeZip -Algorithm SHA256).Hash+'  bjut-yanxiaobei-windows.zip'))

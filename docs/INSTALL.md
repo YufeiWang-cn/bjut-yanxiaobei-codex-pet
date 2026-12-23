@@ -115,13 +115,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 | `autostart-configured.flag` | 记住已做过跟随开关选择，避免关闭后被下次启动重置 |
 | `update-preferences.json` | 被忽略的 GitHub Release 版本号 |
 
-Windows 0.2.6 起可直接使用右键“检查更新”或双击发布包根目录 `Update.vbs`。程序只接受本仓库固定 Release 下载地址，核对版本与 `SHA256SUMS.txt` 后关闭旧进程、在当前目录替换核心文件并重新启动；用户数据位于安装目录外，会保留位置、面板和更新偏好。若程序提示目录或校验异常，不要强行覆盖，重新下载完整发布包。
+使用 Windows 0.2.8 至 0.2.10 独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 发起后续更新时，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
+
+**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.11/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.11.zip)并完整解压到旧目录之外。保留内层 ZIP，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.2.11。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
 
 0.2.9 起，只有独立的 Windows 安装目录可以原地安装 Windows 更新。若从 Git 仓库或完整多平台源码包运行，桌宠仍会检查更新，点击“立即更新”会提示并打开发布页。请通过 Git 更新源码，或把 Windows ZIP 解压到独立目录。
 
 0.2.8 起不再删除整个核心目录，而是备份后逐文件原子替换，最后写入版本号；短暂占用会重试，替换或清理失败会回滚。更新前暂停当前安装的跟随观察器和后台进程，完成后恢复原有跟随行为，不改变跟随开关。若回滚也失败，错误提示会提供保留的备份位置，请保留备份、关闭占用文件的程序后手动恢复或重新下载。不要在更新进行中移动安装目录或修改核心文件。
 
-如果 0.2.6 / 0.2.7 提示 `windows-companion` “正在使用，无法删除”，请从[发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)下载最新版 Windows 包并完整解压到新文件夹。在旧桌宠右键关闭“跟随 Codex 启动”并退出旧桌宠，再运行新文件夹的 `windows-companion/Start.vbs`。若希望继续跟随，在新版右键重新开启即可。保留原有用户数据，无需清除设置或退出 Codex。
+若无法原地修复，请保留旧目录，将修复包内的 `bjut-yanxiaobei-windows.zip` 或[发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)的 Windows 独立包解压到新文件夹。若旧桌宠仍在运行，先关闭旧版的“跟随 Codex 启动”并退出旧桌宠，再运行新文件夹的 `windows-companion/Start.vbs`。需要跟随时，在新版右键重新开启。保留原有用户数据，无需清除设置或退出 Codex。
 
 增强版每次启动会联网检查 GitHub Release；启动检查失败会静默重试一次，右键燕小北 →“检查更新”可主动检查。先读取 GitHub 发布订阅，订阅不可用才尝试可能限流的 REST API，无需 GitHub 令牌。Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`；未开代理时尝试直连。Mac 版使用系统代理。发现更高版本后优先展示发布说明里的“新增 / 修复 / 优化”等条目；Windows 的长说明可换行、滚动阅读并点击“立即更新”。“忽略此版本”写入当前版本号，直到下一个更高版本才再提示；“暂时忽略”不写入偏好，下次启动仍会提醒。若作者尚未创建并填写新版 Release，本地改动不会凭空出现在更新提示中。原生素材版无法修改 Codex 宿主的右键菜单。
 

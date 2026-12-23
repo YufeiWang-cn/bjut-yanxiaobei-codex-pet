@@ -14,6 +14,7 @@ $macPackage = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'macos-companio
 if ($version -ne $macPackage.version) { throw 'VERSION.txt and Mac package version differ' }
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'START-HERE.html'))) { throw 'Generate START-HERE.html before packaging' }
 $archiveChecksums = [Collections.Generic.List[string]]::new()
+$archiveHashes = @{}
 
 # Do not publish a Mac runtime that drifted from the canonical source.
 $manifestPath = Join-Path $repoRoot 'macos-companion\assets\manifest.json'
@@ -66,6 +67,7 @@ function Write-ReleaseZip([string]$name, $entries) {
     try {
         if (-not ($archive.Entries.FullName -contains ($name + '/README.md'))) { throw "README missing: $destination" }
         $hash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+        $archiveHashes[$name] = $hash
         $archiveChecksums.Add($hash + '  ' + $name + '.zip')
         Write-Output ("{0}: {1} files, SHA256 {2}" -f $destination, $archive.Entries.Count, $hash)
     } finally { $archive.Dispose() }
@@ -88,4 +90,7 @@ $macos = @(Get-SourceFiles @('macos-companion','docs') @('LICENSE.md','CHANGELOG
 $macos += [pscustomobject]@{ Source=(Join-Path $repoRoot 'docs\releases\macos.md'); Relative='README.md' }
 $macos += [pscustomobject]@{ Source=(Join-Path $repoRoot 'macos-companion\Uninstall.command'); Relative='Uninstall.command' }
 Write-ReleaseZip 'bjut-yanxiaobei-macos' $macos
+$repair = & (Join-Path $PSScriptRoot 'Package-LegacyRepair.ps1') -Destination $OutputDirectory -WindowsSha256 $archiveHashes['bjut-yanxiaobei-windows']
+$archiveChecksums.Add($repair.Hash + '  ' + [IO.Path]::GetFileName($repair.Path))
+Write-Output ("{0}: offline Windows repair, SHA256 {1}" -f $repair.Path, $repair.Hash)
 [IO.File]::WriteAllLines((Join-Path $OutputDirectory 'SHA256SUMS.txt'), $archiveChecksums, [Text.UTF8Encoding]::new($false))

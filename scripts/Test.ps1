@@ -12,6 +12,7 @@ $cases = @(
     'tests\test-pet-watcher.ps1',
     'tests\test-package.ps1'
     'tests\test-update-check.ps1'
+    'tests\test-update-handoff.ps1'
     'tests\test-maintenance.ps1'
     'tests\test-maintenance-edge.ps1'
     'tests\test-bridge-supervisor.ps1'

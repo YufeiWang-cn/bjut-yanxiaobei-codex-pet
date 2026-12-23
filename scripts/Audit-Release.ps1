@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$ReleaseDirectory)
+﻿param([Parameter(Mandatory=$true)][string]$ReleaseDirectory)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo = Split-Path -Parent $PSScriptRoot
@@ -54,4 +54,39 @@ foreach ($spec in $specs) {
         Write-Output "PASS v${version}: $($spec.Name), $($seen.Count) entries, full source match and SHA256 verified"
     } finally { $zip.Dispose() }
 }
+$name = "bjut-yanxiaobei-repair-0.2.6-0.2.7-to-$version"
+$archive = Join-Path $release "$name.zip"
+$sha = (Get-FileHash -LiteralPath $archive).Hash
+if ($checksums.Count -ne ($specs.Count + 1) -or $checksums -notcontains "$sha  $name.zip") { throw 'Repair ZIP or checksum list mismatch' }
+$files = @{
+    'Repair.cmd' = Join-Path $repo 'scripts\Repair.cmd'
+    'Repair-Legacy.ps1' = Join-Path $repo 'scripts\Repair-Legacy.ps1'
+    'README.txt' = Join-Path $repo 'docs\releases\repair.txt'
+    'bjut-yanxiaobei-windows.zip' = Join-Path $release 'bjut-yanxiaobei-windows.zip'
+}
+$windowsHash = (Get-FileHash -LiteralPath $files['bjut-yanxiaobei-windows.zip']).Hash
+$updater = [IO.File]::ReadAllText((Join-Path $repo 'windows-companion\Updater.ps1')).Replace('__LEGACY_WINDOWS_SHA256__',$windowsHash)
+if (!$updater.Contains($windowsHash)) { throw 'Missing Windows digest in external updater' }
+$zip = [IO.Compression.ZipFile]::OpenRead($archive)
+try {
+    if ($zip.Entries.Count -ne 6) { throw 'Unexpected repair ZIP entry count' }
+    foreach ($file in (@($files.Keys) + @('Updater.ps1','SHA256SUMS.txt'))) {
+        $entry = $zip.GetEntry("$name/$file")
+        if (!$entry) { throw "Missing repair ZIP entry: $file" }
+        $stream = $entry.Open()
+        try {
+            if ($files.ContainsKey($file)) {
+                $hash = [Security.Cryptography.SHA256]::Create()
+                try { $actual = [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','') } finally { $hash.Dispose() }
+                if ($actual -ne (Get-FileHash -LiteralPath $files[$file]).Hash) { throw "Mismatched repair file: $file" }
+            } else {
+                $reader = [IO.StreamReader]::new($stream)
+                try { $text = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                if ($file -eq 'Updater.ps1' -and $text -cne $updater) { throw 'Stale repair updater' }
+                if ($file -eq 'SHA256SUMS.txt' -and $text.Trim() -cne "$windowsHash  bjut-yanxiaobei-windows.zip") { throw 'Wrong nested checksum' }
+            }
+        } finally { $stream.Dispose() }
+    }
+    Write-Output "PASS: $name, 6 entries including exact Windows ZIP and pinned SHA256"
+} finally { $zip.Dispose() }
 Write-Output 'Read-only audit complete. This checks release files, not running processes or Mac hardware.'

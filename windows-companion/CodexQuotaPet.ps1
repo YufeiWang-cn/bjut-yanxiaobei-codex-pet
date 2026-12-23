@@ -606,6 +606,7 @@ $uiTimer.add_Tick({
         Set-ActivityOffline
     }
     if ($bridgeExited) { $statusText.Text = 'Codex 数据桥暂不可用，正在自动重连…' }
+    if ($script:installProcess) { $statusText.Text = '正在下载并校验更新…' }
 })
 $uiTimer.Start()
 
@@ -666,6 +667,8 @@ function Open-UsageGuide {
 
 $updatePreferencePath = Join-Path $dataRoot 'update-preferences.json'
 $script:updateProcess = $null
+$script:installProcess = $null
+$script:installReady = $null
 $script:updateManual = $false
 $script:autoUpdateAttempts = 0
 $updateTimer = [Windows.Threading.DispatcherTimer]::new()
@@ -704,15 +707,49 @@ function Start-UpdateProgram($result) {
             return
         }
     }
-    $launcher = Join-Path $appRoot 'Update.vbs'
-    if (-not (Test-Path -LiteralPath $launcher -PathType Leaf)) { throw '更新程序缺失，请重新下载完整 Windows 压缩包。' }
-    $info = [Diagnostics.ProcessStartInfo]::new()
-    $info.FileName = Join-Path $env:SystemRoot 'System32\wscript.exe'
-    $info.Arguments = '"' + $launcher + '" "' + $version + '" "' + $url + '" "' + $PID + '"'
-    $info.UseShellExecute = $false
-    $info.CreateNoWindow = $true
-    $started = [Diagnostics.Process]::Start($info); $started.Dispose()
-    $window.Close()
+    if ($script:installProcess) { return }
+    # Keep the pet running until the detached installer has verified the entire package.
+    $id = [Guid]::NewGuid().ToString('N')
+    $temp = [IO.Path]::GetTempPath()
+    $copy = Join-Path $temp ("YanXiaoBei-Updater-$id.ps1")
+    $eventName = "Local\YanXiaoBei-Ready-$id"
+    [IO.File]::Copy((Join-Path $appRoot 'Updater.ps1'), $copy)
+    try {
+        $script:installReady = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $eventName)
+        $info = [Diagnostics.ProcessStartInfo]::new()
+        $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $copy + '" -InstallRoot "' + $installRoot +
+            '" -TargetVersion "' + $version + '" -DownloadUrl "' + $url + '" -ParentProcessId ' + $PID + ' -ReadyEvent "' + $eventName + '"'
+        $info.WorkingDirectory = $temp
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+        $info.EnvironmentVariables.Remove('PSModulePath')
+        $script:installProcess = [Diagnostics.Process]::Start($info)
+    } catch {
+        if ($script:installReady) { $script:installReady.Dispose(); $script:installReady = $null }
+        Remove-Item -LiteralPath $copy -ErrorAction SilentlyContinue
+        throw
+    }
+    $statusText.Text = '正在下载并校验更新…'
+    $updateTimer.Start()
+}
+function Update-InstallHandoff {
+    if ($script:installReady.WaitOne(0)) {
+        $updateTimer.Stop()
+        $window.Close()
+    } elseif ($script:installProcess.HasExited) {
+        $updateTimer.Stop()
+        $exitCode = $script:installProcess.ExitCode
+        $script:installProcess.Dispose()
+        $script:installReady.Dispose()
+        $script:installProcess = $null
+        $script:installReady = $null
+        $statusText.Text = '更新未安装，原版本继续运行'
+        if ($exitCode -ne 0) {
+            $null = [Windows.MessageBox]::Show("更新程序异常退出（$exitCode）。请在安装包根目录运行 Update.vbs。", '燕小北更新失败')
+        }
+    }
 }
 function New-ReleaseUpdateDialog($result) {
     $dialog = [Windows.Window]::new()
@@ -777,6 +814,7 @@ function Show-ReleaseUpdateDialog($result) {
     return [string]$dialog.Tag
 }
 function Start-UpdateCheck([bool]$manual) {
+    if ($script:installProcess) { $statusText.Text = '正在下载并校验更新…'; return }
     if ($null -ne $script:updateProcess) {
         if ($manual) { $script:updateManual = $true; $statusText.Text = '正在检查 GitHub 更新…' }
         return
@@ -802,6 +840,7 @@ function Start-UpdateCheck([bool]$manual) {
     }
 }
 $updateTimer.add_Tick({
+    if ($script:installProcess) { Update-InstallHandoff; return }
     if ($null -eq $script:updateProcess -or -not $script:updateProcess.HasExited) { return }
     $updateTimer.Stop()
     $process = $script:updateProcess
@@ -830,7 +869,10 @@ $updateTimer.add_Tick({
         try { $ignored = (Get-Content -Raw -Encoding UTF8 -LiteralPath $updatePreferencePath | ConvertFrom-Json).ignoredVersion } catch {}
         if (-not $script:updateManual -and $ignored -eq $result.latest) { return }
         $choice = Show-ReleaseUpdateDialog $result
-        if ($choice -eq 'install') { Start-UpdateProgram $result }
+        if ($choice -eq 'install') {
+            try { Start-UpdateProgram $result }
+            catch { $null = [Windows.MessageBox]::Show($_.Exception.Message, '无法启动更新程序') }
+        }
         elseif ($choice -eq 'ignore') {
             [IO.File]::WriteAllText($updatePreferencePath, ('{"ignoredVersion":"' + $result.latest + '"}'), [Text.UTF8Encoding]::new($false))
         }
@@ -963,6 +1005,8 @@ $window.add_Closed({
     $uiTimer.Stop()
     $updateTimer.Stop()
     $autoUpdateTimer.Stop()
+    if ($script:installReady) { $script:installReady.Dispose() }
+    if ($script:installProcess) { $script:installProcess.Dispose() }
     if ($null -ne $script:updateProcess) { try { if (-not $script:updateProcess.HasExited) { $script:updateProcess.Kill() } } catch {}; $script:updateProcess.Dispose() }
     $countdownTimer.Stop()
     $codexLifecycleTimer.Stop()

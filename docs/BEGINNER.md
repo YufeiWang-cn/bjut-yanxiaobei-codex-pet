@@ -7,7 +7,8 @@
 - Windows 电脑，想看额度和任务：下载 bjut-yanxiaobei-windows.zip。大多数 Windows 用户选它。
 - 只想给 Codex 自带桌宠换成燕小北，不要额外额度面板：下载 bjut-yanxiaobei-native.zip。Windows / 兼容的 Mac 宿主使用同一份素材。
 - Mac 电脑，想看额度和任务：下载 bjut-yanxiaobei-macos.zip。注意：目前是实验性源码包，首次仍需按下面步骤构建，尚无经过 Mac 实机验收的签名安装包。
-- 想改代码或上传 GitHub：才下载 bjut-yanxiaobei-codex-pet.zip。普通使用者不必下载全部四个包。
+- 想改代码时，下载 bjut-yanxiaobei-codex-pet.zip。
+- 电脑上已有 Windows 0.2.6 或 0.2.7 时，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.11/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.11.zip)，按第四步修复。新安装不需要这个包。
 
 这些包互不依赖。不要把旧的 CodexQuotaPet.zip、YanXiaoBeiPrivatePet.zip 当成最新版，也不要混合不同版本中的文件。
 
@@ -209,9 +210,19 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 只下载和解压不会自动运行。Windows 新安装第一次启动后默认开启“跟随 Codex 启动”，之后登录 Windows 时观察 Codex 桌面客户端；右键取消勾选即可关闭，再勾选可以重新开启。无论该开关是否开启，Codex 完全退出后桌宠都会在约 1 秒内自行关闭。已有本地设置者的关闭选择不会被覆盖。Mac 新安装默认开启“跟随 Codex 显示”；打包的 .app 首次运行还会尝试启用登录项，但源码运行不会设置登录项，未签名 .app 是否成功仍要在系统设置中检查。
 
-更新：增强版启动时会检查 GitHub Release；首次网络失败会在本次启动中静默重试一次，右键“检查更新”可主动检查。若作者填写了发布说明，会显示新增、修复和优化内容。Windows 点击“立即更新”会校验版本和 SHA256，关闭旧桌宠并在原目录替换核心文件，设置与缓存保留；也可直接双击解压根目录的 `Update.vbs`。“忽略此版本”会一直保持到出现更高版本，“暂时忽略”只影响本次运行，下次启动仍提醒。Mac 当前是实验性源码包，只打开发布页并按 Mac 指南重新构建。
+增强版启动时检查 GitHub Release。首次网络失败会在本次启动中静默重试一次，右键“检查更新”也可主动检查。“暂时忽略”只影响本次运行，“忽略此版本”会一直保持到出现更高版本。Mac 用户请从发布页下载新版源码，按 Mac 指南重新构建。
 
-Windows 0.2.8 起保留核心目录，先备份再逐文件替换，文件占用时重试、失败时恢复旧版本。若旧版提示 windows-companion “正在使用，无法删除”，先手动下载新版完整 ZIP 并解压到新文件夹，在旧版右键关闭“跟随 Codex 启动”并退出旧桌宠，再双击新文件夹里的 windows-companion/Start.vbs；需要跟随时在新版重新开启。不要全部清除卸载，原设置会保留，也不用退出 Codex。
+### Windows 旧版怎么升到 0.2.11？
+
+先看原安装目录里的 VERSION.txt。0.2.8 至 0.2.10 独立包用户可以右键“检查更新”并点“立即更新”，或双击根目录 Update.vbs。更新完成后请确认 VERSION.txt 为 0.2.11。以后从 0.2.11 点击“立即更新”，桌宠会等到新版下载完并通过校验后才退出。
+
+如果是 0.2.6 或 0.2.7，旧更新器可能会遇到“目录正在使用”。请按以下步骤操作。
+
+- 在旧版提示中点“暂时忽略”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.11/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.11.zip)，完整解压到旧安装目录之外的新文件夹。保留里面的 ZIP，不用再次解压。
+- 双击 Repair.cmd。选中旧版的 bjut-yanxiaobei-windows 文件夹，里面应有 VERSION.txt、Update.vbs 和 Uninstall.vbs。若自行修改过同名程序或文档，请先备份。
+- 核对路径和版本后点“是”。无需退出 Codex，个人设置会保留。成功后仍从原来的位置启动。
+
+如果修复工具无法识别旧目录，保留旧目录，将修复包内的 bjut-yanxiaobei-windows.zip 完整解压到另一个新文件夹。若旧桌宠仍能运行，先关闭它的“跟随 Codex 启动”并退出，再双击新目录的 windows-companion/Start.vbs。需要跟随时在新版重新开启。
 
 如果关闭新桌宠后，重开 Codex 又出现旧版，通常是旧观察器或旧快捷方式仍在。仅更新 ZIP 或从新版菜单关闭自启动，不一定能停掉旧私人版观察器；请先按旧版说明关闭它。没有把握时反馈作者，不要结束所有 Node / PowerShell 进程。
 

@@ -92,11 +92,18 @@ function audit(root, { syntax = true, complete = true } = {}) {
       'docs/MACOS.md': '当前源码 '+version+'。',
       'macos-companion/README.md': '当前源码 '+version+'。',
       'windows-companion/Updater.ps1': "'BJUT-YanXiaoBei-Updater/"+version+"'",
+      'scripts/Repair-Legacy.ps1': "-TargetVersion '"+version+"'",
+      'docs/releases/repair.txt': '离线修复至 '+version,
     };
     for (const platform of ['windows','macos','native']) markers['docs/releases/'+platform+'.md']='当前源码 **'+version+'**';
     for (const [file, marker] of Object.entries(markers)) {
       if (!texts.get(file)?.includes(marker)) fail(file, 'current version differs from VERSION.txt');
     }
+    const repairLink = '/releases/download/v'+version+'/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-'+version+'.zip';
+    for (const file of ['README.md','docs/INSTALL.md','docs/BEGINNER.md','docs/FAQ.md']) {
+      if (!texts.get(file)?.includes(repairLink)) fail(file,'legacy repair download link is stale');
+    }
+    if (!texts.get('windows-companion/Updater.ps1')?.includes("$TargetVersion -ne '"+version+"'")) fail('windows-companion/Updater.ps1','legacy repair target is stale');
     const latest = texts.get('CHANGELOG.md')?.match(/^## (\d+\.\d+\.\d+)\b/m)?.[1];
     if (latest !== version) fail('CHANGELOG.md', 'latest release differs from VERSION.txt');
   }
