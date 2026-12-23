@@ -81,6 +81,29 @@ const plus = readQuota({rateLimits:{planType:'plus',primary:five,secondary:week}
 assert.equal(plus.primary.usedPercent,0);
 assert.equal(plus.secondary.resetsAt,200);
 assert.equal(plus.planLabel,null);
+assert.equal(plus.proWeeklyOnly,false);
+for (const planType of ['prolite','pro','promax']) {
+  for (const usedPercent of [0,77,100]) {
+    const weekly = {...week,usedPercent};
+    for (const bucket of [{primary:weekly},{primary:null,secondary:weekly}]) {
+      const q = readQuota({rateLimits:{planType,...bucket}});
+      assert.equal(q.proWeeklyOnly,true);
+      assert.equal(q.secondary.usedPercent,usedPercent);
+      assert.equal(q.primary,null);
+    }
+  }
+}
+for (const bucket of [
+  {planType:'plus',primary:week}, {planType:'self_serve_business_prolite',primary:week},
+  {primary:week}, {planType:'pro'}, {planType:'pro',secondary:{usedPercent:42}},
+  ...[null,NaN,-1,101].map(usedPercent=>({...weeklyOnly,primary:{...week,usedPercent}})),
+  ...[five,week,{},{windowDurationMins:1440},'invalid'].map(secondary=>({...weeklyOnly,secondary})),
+]) assert.equal(readQuota({rateLimits:bucket}).proWeeklyOnly,false);
+assert.equal(pushQuota({rateLimits:weeklyOnly},null).proWeeklyOnly,false,'A push cannot establish a weekly-only plan');
+const confirmed=readQuota({rateLimits:weeklyOnly});
+for (const bucket of [{planType:'plus'},{planType:'promax'},{primary:null},{secondary:five},{secondary:week},{secondary:{windowDurationMins:60}}]) {
+  assert.equal(pushQuota({rateLimits:bucket},confirmed).proWeeklyOnly,false);
+}
 for (const [planType,label] of [['prolite','Pro 100'],['pro','Pro 200'],['promax','Pro 500'],['self_serve_business_prolite',null],['unknown',null]]) {
   const q = readQuota({rateLimits:{planType,primary:week}});
   assert.equal(q.planType,planType);
@@ -93,10 +116,12 @@ for (const [planType,label] of [['prolite','Pro 100'],['pro','Pro 200'],['promax
 for (const result of [{rateLimits:weeklyOnly},{rateLimitsByLimitId:{codex:weeklyOnly},rateLimits:{primary:five}}]) {
   const q = readQuota(result);
   assert.equal(q.windowLayout,'5h-7d');
+  assert.equal(q.proWeeklyOnly,true);
   assert.equal(q.primary,null);
   assert.equal(q.secondary.usedPercent,77);
   assert.equal(q.secondary.resetsAt,200);
   const changed = pushQuota({rateLimits:{primary:{usedPercent:100},secondary:null}},q);
+  assert.equal(changed.proWeeklyOnly,true);
   assert.equal(changed.primary,null);
   assert.equal(changed.secondary.usedPercent,100);
   assert.equal(changed.secondary.resetsAt,200);
@@ -163,10 +188,12 @@ const beforeRace = scheduled.length;
 evaluate("handleMessage({id:racingReadId,error:{message:'outdated'}})");
 assert.equal(evaluate('combinedState.error'),null);
 assert.equal(evaluate('combinedState.quota.secondary.usedPercent'),81);
+assert.equal(evaluate('combinedState.quota.proWeeklyOnly'),false);
 assert.equal(scheduled.length,beforeRace+1,'Catch up once when a push beats the initial read');
 scheduled.at(-1)();
 evaluate("handleMessage({id:nextId-1,result:{rateLimits:{planType:'pro',primary:{windowDurationMins:10080,usedPercent:81},secondary:null}}})");
 assert.equal(evaluate('combinedState.quota.primary'),null);
+assert.equal(evaluate('combinedState.quota.proWeeklyOnly'),true);
 const beforeTurn = scheduled.length;
 evaluate(`
   const eventTime=Date.now();

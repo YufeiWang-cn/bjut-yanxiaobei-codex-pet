@@ -15,7 +15,12 @@ function warmFrames(){for(const [name,times] of Object.entries(durations))for(le
 reduceMotion.addEventListener('change',()=>{frame=0;paintFrame();});
 function remaining(value){return Number.isFinite(value)?Math.round(Math.max(0,Math.min(100,100-value))):null;}
 function countdown(seconds){if(!Number.isFinite(seconds))return '时间未知';const left=Math.max(0,seconds-Date.now()/1000);if(!left)return '待刷新';const minutes=Math.ceil(left/60);return minutes>=1440?`${Math.floor(minutes/1440)}天${Math.floor(minutes%1440/60)}小时`:`${Math.floor(minutes/60)}小时${minutes%60}分`;}
-function quota(){const q=lastPacket?.quota;for(const [name,key] of [['five','primary'],['week','secondary']]){
+function quota(){
+ const q=lastPacket?.quota;
+ const weeklyOnly=q?.proWeeklyOnly===true&&q.primary==null;
+ $('five-meter').hidden=weeklyOnly;
+ $('pro-weekly-note').hidden=!weeklyOnly;
+ for(const [name,key] of [['five','primary'],['week','secondary']]){
   const percent=remaining(q?.[key]?.usedPercent);$(name+'-value').textContent=percent==null?'-- 剩余':percent+'% 剩余';$(name+'-bar').value=percent??0;$(name+'-time').textContent=countdown(q?.[key]?.resetsAt);
 }const credits=q?.resetCredits?.availableCount;$('reset').textContent=Number.isInteger(credits)&&credits>=0?'重置 ×'+credits:'重置 --';
  const age=q?Math.max(0,Math.floor((Date.now()/1000-q.fetchedAt)/60)):null;

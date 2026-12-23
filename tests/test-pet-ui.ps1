@@ -131,7 +131,7 @@ Apply-PetSnapshot $snapshot
 Assert ($script:testPetState -eq 'waiting' -and $window.FindName('TaskTotalValue').Text -eq '4' -and $taskListPanel.Children.Count -eq 4) 'Reconnection failed to restore current tasks'
 Assert ($taskTrayEmpty.Text -eq '暂时没有活动任务') 'Offline placeholder survived reconnection'
 Set-TaskTrayExpanded $true
-foreach($name in @('FiveHourValue','FiveHourReset','FiveHourBar','WeeklyValue','WeeklyReset','WeeklyBar','ResetCreditValue')){
+foreach($name in @('FiveHourMeter','ProWeeklyNote','FiveHourValue','FiveHourReset','FiveHourBar','WeeklyValue','WeeklyReset','WeeklyBar','ResetCreditValue')){
     Set-Variable -Name $name -Value $window.FindName($name)
 }
 $quotaState=@{FiveHourResetAt=$null;WeeklyResetAt=$null;ResetCreditExpiresAt=$null}
@@ -143,14 +143,25 @@ Apply-Snapshot @{windowLayout='5h-7d';planType='plus';primary=@{usedPercent=0;re
 Assert ($fiveHourValue.Text -eq '100% 剩余' -and $weeklyValue.Text -eq '0% 剩余') 'Full / exhausted windows were treated as unknown'
 Assert ($fiveHourBar.Width -gt 0 -and $weeklyBar.Width -eq 0 -and $null -ne $fiveHourReset.ToolTip) 'Quota controls not populated'
 Assert ($statusText.Text -clike 'PLUS 额度*') 'Plus status changed'
-Apply-Snapshot @{windowLayout='5h-7d';planType='prolite';planLabel='Pro 100';primary=$null;secondary=@{usedPercent=77;resetsAt=$later}}
+Assert ($fiveHourMeter.Visibility -eq 'Visible' -and $proWeeklyNote.Visibility -eq 'Collapsed') 'Pro badge shown for Plus'
+$proSample=@{windowLayout='5h-7d';planType='prolite';planLabel='Pro 100';proWeeklyOnly=$true;primary=$null;secondary=@{windowDurationMins=10080;usedPercent=77;resetsAt=$later}}
+Apply-Snapshot $proSample
+Update-Countdowns
+Set-QuotaVisible $false
+Set-QuotaVisible $true
+Update-Countdowns
 Assert ($statusText.Text -clike 'Pro 100 额度*') 'Internal Pro plan ID leaked into status'
+Assert ($fiveHourMeter.Visibility -eq 'Hidden' -and $proWeeklyNote.Visibility -eq 'Visible') 'Weekly Pro note lost after timer or reopening'
+Assert ($proWeeklyNote.ToolTip -match '7D') 'Weekly Pro needs an explanation'
 Assert ($fiveHourValue.Text -eq '--% 剩余' -and $fiveHourBar.Width -eq 0 -and $fiveHourReset.Text -eq '时间未知' -and $null -eq $fiveHourReset.ToolTip) 'Old 5H quota survived plan change'
 Assert ($weeklyValue.Text -eq '23% 剩余' -and $weeklyBar.Width -gt 0 -and $weeklyReset.Text -match '天' -and $weeklyReset.ToolTip -match '每周') 'Weekly-only quota or reset missing'
-Apply-Snapshot @{windowLayout='5h-7d';primary=@{usedPercent=62;resetsAt=$soon};secondary=$null}
+Apply-Snapshot @{windowLayout='5h-7d';planType='pro';primary=@{usedPercent=62;resetsAt=$soon};secondary=$null}
+Assert ($fiveHourMeter.Visibility -eq 'Visible' -and $proWeeklyNote.Visibility -eq 'Collapsed' -and $fiveHourBar.Width -gt 0 -and $fiveHourReset.ToolTip -match '5 小时') 'Real 5H window did not restore meter'
 Assert ($fiveHourValue.Text -eq '38% 剩余' -and $weeklyValue.Text -eq '--% 剩余' -and $weeklyBar.Width -eq 0 -and $null -eq $weeklyReset.ToolTip) 'Old weekly quota survived a 5H-only read'
 Apply-Snapshot @{windowLayout='5h-7d';primary=@{usedPercent=$null}}
 Assert ($fiveHourValue.Text -eq '--% 剩余' -and $fiveHourBar.Width -eq 0) 'Unknown usage became 100%'
+Apply-Snapshot @{windowLayout='5h-7d';planType='pro';primary=$null;secondary=$null}
+Assert ($proWeeklyNote.Visibility -eq 'Collapsed' -and $fiveHourMeter.Visibility -eq 'Visible') 'Missing data implied Pro had no 5H limit'
 'PASS: WPF quota snapshots, old cache, plan transition, absent windows, reset tooltips and 0/100 percent'
 $stale=[DateTimeOffset]::UtcNow.AddHours(-2)
 Apply-Snapshot @{windowLayout='5h-7d';planType='promax';planLabel='Pro 500';fetchedAt=$stale.ToUnixTimeSeconds()}
@@ -190,4 +201,24 @@ $encoder=[Windows.Media.Imaging.PngBitmapEncoder]::new()
 $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($render))
 $stream=[IO.File]::Create((Join-Path $outputRoot 'pet-ui-regression.png'))
 try{$encoder.Save($stream)}finally{$stream.Dispose()}
+$proSample.fetchedAt=[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+$proSample.resetCredits=@{availableCount=2}
+Set-TaskTrayExpanded $false
+$root.Measure([Windows.Size]::new(344,180))
+$root.Arrange([Windows.Rect]::new(0,0,344,180))
+Apply-Snapshot $proSample
+$root.UpdateLayout()
+$noteText=@($proWeeklyNote.Child.Children | Where-Object {$_ -is [Windows.Controls.TextBlock]})
+Assert ($noteText[0].Text -eq '无 5H 限制' -and $noteText[1].Text -eq '计入周额度') 'Pro row copy unclear'
+foreach($label in $noteText){
+    Assert ($label.ActualWidth -ge $label.DesiredSize.Width -and $label.ActualHeight -ge $label.FontSize*1.3) 'Clipped Pro label'
+}
+Assert ($proWeeklyNote.ActualWidth -ge 180 -and $weeklyBar.Width -gt 0) 'Quota note or weekly bar did not fit'
+$preview=[Windows.Media.Imaging.RenderTargetBitmap]::new(688,360,192,192,[Windows.Media.PixelFormats]::Pbgra32)
+$preview.Render($root)
+$encoder=[Windows.Media.Imaging.PngBitmapEncoder]::new()
+$encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($preview))
+$stream=[IO.File]::Create((Join-Path $outputRoot 'pet-ui-pro.png'))
+try{$encoder.Save($stream)}finally{$stream.Dispose()}
+'PASS: Pro weekly-only layout, countdown refresh, reopen, meter restoration and pet-ui-pro.png'
 "PASS: $caseCount boundary cases; independent visibility and persistence; context menu; close only quota; double-click; per-row navigation; ID validation; four states; stable rows; font bounds and reset centering; rendered pet-ui-regression.png"

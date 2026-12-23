@@ -275,6 +275,20 @@ async function smokeTest() {
   report.offline=await win.webContents.executeJavaScript(`document.querySelector('#caption').textContent==='状态离线'&&document.querySelector('#running').textContent==='--'`);
   if(!report.offline)throw new Error('Stale thinking survived');
   state.pet={...original,fetchedAt:Date.now()/1000};broadcast();
+  const dualQuota=state.quota;
+  state.quota={...dualQuota,primary:null,proWeeklyOnly:true};
+  broadcast();
+  await new Promise(resolve=>setTimeout(resolve,100));
+  report.weeklyOnly=await win.webContents.executeJavaScript(`(()=>{
+    const note=document.getElementById('pro-weekly-note'),meter=document.getElementById('five-meter');
+    return note.clientWidth>0&&note.scrollWidth<=note.clientWidth&&note.scrollHeight<=note.clientHeight&&meter.hidden
+      &&note.textContent.includes('无 5H 限制')&&note.textContent.includes('计入周额度')&&document.getElementById('week-value').textContent==='50% 剩余';
+  })()`);
+  if(!report.weeklyOnly)throw new Error('Pro weekly-only note hidden or clipped');
+  state.quota=dualQuota;broadcast();
+  await new Promise(resolve=>setTimeout(resolve,100));
+  const restored=await win.webContents.executeJavaScript(`document.getElementById('pro-weekly-note').hidden&&!document.getElementById('five-meter').hidden&&document.getElementById('five-value').textContent==='77% 剩余'`);
+  if(!restored)throw new Error('5H meter did not return');
   report.layouts=[];
   for(const [q,t] of [[true,false],[false,true],[false,false],[true,true]]){
     prefs.quotaVisible=q;prefs.tasksVisible=t;layout();

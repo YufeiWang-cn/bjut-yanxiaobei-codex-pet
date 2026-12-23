@@ -26,6 +26,8 @@ $window = [Windows.Markup.XamlReader]::Load($reader)
 
 function Control([string]$name) { $window.FindName($name) }
 
+$fiveHourMeter = Control 'FiveHourMeter'
+$proWeeklyNote = Control 'ProWeeklyNote'
 $fiveHourValue = Control 'FiveHourValue'
 $fiveHourBar = Control 'FiveHourBar'
 $fiveHourReset = Control 'FiveHourReset'
@@ -426,6 +428,10 @@ function Apply-Snapshot($data) {
     # first. Wait for the first normalized snapshot instead of showing stale labels.
     if ($data.windowLayout -ne '5h-7d') { return }
     $script:lastQuotaSnapshot = $data
+    # Keep the meter measured while hidden, so restoring a real limit uses its full width.
+    $weeklyOnly = $data.proWeeklyOnly -eq $true -and $null -eq $data.primary
+    $fiveHourMeter.Visibility = if ($weeklyOnly) { 'Hidden' } else { 'Visible' }
+    $proWeeklyNote.Visibility = if ($weeklyOnly) { 'Visible' } else { 'Collapsed' }
     $quotaState.FiveHourResetAt = $data.primary.resetsAt
     $quotaState.WeeklyResetAt = $data.secondary.resetsAt
     $fiveRemaining = if ($null -ne $data.primary.usedPercent) { 100 - [double]$data.primary.usedPercent }

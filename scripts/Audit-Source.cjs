@@ -85,6 +85,21 @@ function audit(root, { syntax = true, complete = true } = {}) {
   }
   const version = texts.get('VERSION.txt')?.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version || '')) fail('VERSION.txt','invalid version');
+  if (complete) {
+    // Historical versions in upgrade instructions must not satisfy the current release checks.
+    const markers = {
+      'README.md': '当前版本 **'+version+'**',
+      'docs/MACOS.md': '当前源码 '+version+'。',
+      'macos-companion/README.md': '当前源码 '+version+'。',
+      'windows-companion/Updater.ps1': "'BJUT-YanXiaoBei-Updater/"+version+"'",
+    };
+    for (const platform of ['windows','macos','native']) markers['docs/releases/'+platform+'.md']='当前源码 **'+version+'**';
+    for (const [file, marker] of Object.entries(markers)) {
+      if (!texts.get(file)?.includes(marker)) fail(file, 'current version differs from VERSION.txt');
+    }
+    const latest = texts.get('CHANGELOG.md')?.match(/^## (\d+\.\d+\.\d+)\b/m)?.[1];
+    if (latest !== version) fail('CHANGELOG.md', 'latest release differs from VERSION.txt');
+  }
   if (complete && texts.has('docs/BEGINNER.md') && texts.has('START-HERE.html')) {
     const { render } = require('./Render-StartHere.cjs');
     if (texts.get('START-HERE.html') !== render(texts.get('docs/BEGINNER.md'),version)) fail('START-HERE.html','offline guide is stale; regenerate from BEGINNER.md');

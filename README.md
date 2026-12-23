@@ -6,13 +6,15 @@
 
 原生素材版 · Windows 增强版 · macOS 增强版（实验性）
 
-当前版本 **0.2.9**。不会安装？先看 [零基础安装步骤](docs/BEGINNER.md)；下载解压后双击 **START-HERE.html**，直接用浏览器阅读，无需开发工具。
+当前版本 **0.2.10**。[下载发布包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.10) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
 
 0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
 
-0.2.9 修复部分 Pro 账号的周额度出现在 5H 行的问题。Windows 与 Mac 按实际时长显示额度和重置时间。若接口仅返回每周额度，7D 显示剩余比例，5H 显示 `--`。切换套餐后，旧窗口的百分比和倒计时会随新数据清除。
+0.2.9 修复部分 Pro 账号的周额度出现在 5H 行的问题。Windows 与 Mac 按实际时长显示额度和重置时间。切换套餐后，旧窗口的百分比和倒计时会随新数据清除。
 
-本版也包含 Windows 原目录更新、失败回滚、卸载保护和数据桥自动重连修复。旧版更新器若提示目录正在使用，请先将新包解压到新文件夹，详见 [更新排错](docs/FAQ.md)。任务活动仍只跟踪 Codex。请确认包内 VERSION.txt 为 0.2.9。
+0.2.10 为 Pro 100、Pro 200 和 Pro 500 增加了[专属额度提示](docs/PREVIEW.md)。确认只有周额度时，5H 行显示“∞ 无 5H 限制 · 计入周额度”。剩余比例和重置时间请看 7D。若 Codex 提供五小时额度，5H 行会自动恢复进度条和倒计时。
+
+本版也包含 Windows 原目录更新、失败回滚、卸载保护和数据桥自动重连修复。旧版更新器若提示目录正在使用，请先将新包解压到新文件夹，详见 [更新排错](docs/FAQ.md)。任务活动仍只跟踪 Codex。请确认包内 VERSION.txt 为 0.2.10。
 
 [安装指南](docs/INSTALL.md) · [Mac 专用指南](docs/MACOS.md) · [效果展示](docs/PREVIEW.md) · [常见问题](docs/FAQ.md)
 
@@ -37,7 +39,7 @@
 
 三种版本互不依赖。只想留一只宠物，可隐藏 Codex 原生桌宠，再运行对应系统的增强版。Windows 文件不能直接在 Mac 运行，Mac 请使用新增目录。
 
-> 当前 0.2.9 提供 Mac **源码运行包与 .app 构建流程**，不是已经签名、公证、实机验收的 Mac 安装包。没有 Linux 增强版；Windows 可原目录自动更新，Mac 源码包仍提醒并打开 GitHub Release。
+> 0.2.10 提供 Mac **源码运行包与 .app 构建流程**，尚未签名、公证或完成 Mac 实机验收。暂未提供 Linux 增强版。Windows 独立包可原目录自动更新，Mac 源码包会提示并打开 GitHub Release。
 
 ## 快速开始
 

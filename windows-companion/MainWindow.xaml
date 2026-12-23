@@ -130,7 +130,7 @@
               <TextBlock Text="5H" Foreground="#FFA8EDF5" FontSize="9" FontWeight="Bold"
                          HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
-            <Grid Grid.Column="1">
+            <Grid x:Name="FiveHourMeter" Grid.Column="1">
               <Grid.RowDefinitions><RowDefinition Height="Auto" MinHeight="20"/><RowDefinition Height="7"/></Grid.RowDefinitions>
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBlock x:Name="FiveHourValue" Text="--% 剩余" Foreground="{StaticResource TextBrush}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -139,6 +139,30 @@
                 <Border x:Name="FiveHourBar" Width="0" CornerRadius="3" Background="#FF19B9D5" HorizontalAlignment="Left"/>
               </Border>
             </Grid>
+            <Border x:Name="ProWeeklyNote" Grid.Column="1" Visibility="Collapsed" Height="25"
+                    CornerRadius="8" Padding="8,0" BorderBrush="#416ACFE8" BorderThickness="1"
+                    ToolTip="Pro 没有单独的 5 小时限制。剩余额度和重置时间请看 7D。">
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                  <GradientStop Color="#261DE2ED" Offset="0"/>
+                  <GradientStop Color="#22987BFF" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <Path Data="M 10,6 C 7,2 6,1.5 4.5,1.5 C 0,1.5 0,10.5 4.5,10.5 C 8,10.5 12,1.5 15.5,1.5 C 20,1.5 20,10.5 15.5,10.5 C 14,10.5 13,10 10,6 Z"
+                      Width="20" Height="12" StrokeThickness="2" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,6,0">
+                  <Path.Stroke>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                      <GradientStop Color="#FF71F0F6" Offset="0"/>
+                      <GradientStop Color="#FFBCABFF" Offset="1"/>
+                    </LinearGradientBrush>
+                  </Path.Stroke>
+                </Path>
+                <TextBlock Grid.Column="1" Text="无 5H 限制" Foreground="#FFD1FCFF" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="计入周额度" Foreground="#FFCBC7F1" FontSize="10" VerticalAlignment="Center"/>
+              </Grid>
+            </Border>
           </Grid>
 
           <Grid Grid.Row="3" Margin="0,2,0,0">

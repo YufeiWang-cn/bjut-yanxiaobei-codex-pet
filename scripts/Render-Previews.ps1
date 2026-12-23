@@ -65,6 +65,10 @@ $expanded = Render-Element $root 344 344 'windows-expanded.png'
 
 Set-TaskTrayExpanded $false
 $null = Render-Element $root 344 180 'windows-compact.png'
+$window.FindName('FiveHourMeter').Visibility = 'Hidden'
+$window.FindName('ProWeeklyNote').Visibility = 'Visible'
+$window.FindName('StatusText').Text = 'Pro 100 额度 · 示例数据'
+$null = Render-Element $root 344 180 'windows-pro.png'
 Set-QuotaVisible $false
 $null = Render-Element $root 128 180 'windows-pet-only.png'
 
@@ -107,4 +111,4 @@ $null = Render-Element $root 128 180 'windows-pet-only.png'
 $hero = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($heroXaml))
 $hero.FindName('Preview').Source = $expanded
 $null = Render-Element $hero 1040 560 'hero.png'
-Write-Output "Rendered 4 previews using fictional data: $OutputDirectory"
+Write-Output "Rendered 5 previews using fictional data: $OutputDirectory"

@@ -47,7 +47,7 @@ const runtimeStatusByThread = new Map();
 const observedThreads = new Set();
 const monitorStartedAt = Date.now();
 const threadMetadata = new Map();
-const BRIDGE_VERSION = '0.2.9';
+const BRIDGE_VERSION = '0.2.10';
 const READY_TTL_MS = 10 * 60 * 1000;
 const ACTIVE_STALE_MS = 12 * 60 * 60 * 1000;
 const LOG_SCAN_BYTES = 4 * 1024 * 1024;
@@ -210,10 +210,14 @@ function quotaWindows(bucket, previous) {
   const old = quotaSources.get(previous) || previous || {};
   const sources = {};
   const windows = { primary: null, secondary: null };
+  let windowCount = 0;
   // Match by duration before merging, so a reordered window cannot inherit
   // the other window's percentage or reset time.
   for (const key of quotaSlots) {
     const next = bucket[key];
+    // Count before discarding unknown or duplicate periods. A missing 5H
+    // display slot alone does not establish a weekly-only subscription.
+    if ((next === undefined ? old[key] : next) != null) windowCount++;
     if (next === undefined) { sources[key] = old[key] || null; continue; }
     if (!next || typeof next !== 'object') { sources[key] = null; continue; }
     const target = quotaSlot(next, null);
@@ -246,7 +250,7 @@ function quotaWindows(bucket, previous) {
         ? window.resetsAt : null,
     };
   }
-  return { sources, windows };
+  return { sources, windows, windowCount };
 }
 // Match Codex's public subscription labels without changing the plan ID used for resets.
 function proPlanLabel(planType) {
@@ -257,12 +261,19 @@ function proPlanLabel(planType) {
     default: return null;
   }
 }
-function normalizeQuota(result, previous = null) {
+function normalizeQuota(result, previous = null, isUpdate = false) {
   const bucket = codexBucket(result) || {};
   if (bucket.planType && previous?.planType && bucket.planType !== previous.planType) previous = null;
   // Partial pushes may omit the plan. Keep the ID and label in sync until a real switch.
   const planType = bucket.planType || previous?.planType || null;
-  const { sources, windows } = quotaWindows(bucket, previous);
+  const planLabel = proPlanLabel(planType);
+  const { sources, windows, windowCount } = quotaWindows(bucket, previous);
+  const week = windows.secondary;
+  // Only a complete read can establish this mode. Partial events can retain
+  // it while the same plan still has exactly one valid, explicit week.
+  const proWeeklyOnly = planLabel !== null && (!isUpdate || previous?.proWeeklyOnly === true)
+    && windowCount === 1 && [10080, '10080'].includes(week?.windowDurationMins)
+    && Number.isFinite(week.usedPercent) && week.usedPercent >= 0 && week.usedPercent <= 100;
   const resetSummary = result.rateLimitResetCredits || null;
   const credits = Array.isArray(resetSummary && resetSummary.credits) ? resetSummary.credits : [];
   const availableCredits = credits.filter((credit) => credit.status === 'available');
@@ -273,7 +284,8 @@ function normalizeQuota(result, previous = null) {
     fetchedAt: Math.floor(Date.now() / 1000),
     fetchedAtMs: Date.now(),
     planType,
-    planLabel: proPlanLabel(planType),
+    planLabel,
+    proWeeklyOnly,
     ...windows,
     resetCredits: resetSummary ? {
       availableCount: resetSummary && Number.isFinite(resetSummary.availableCount)
@@ -286,7 +298,7 @@ function normalizeQuota(result, previous = null) {
   return snapshot;
 }
 function normalizeQuotaUpdate(params, previous) {
-  return codexBucket(params) ? normalizeQuota(params, previous) : null;
+  return codexBucket(params) ? normalizeQuota(params, previous, true) : null;
 }
 function scheduleQuotaAfterTurn() {
   if (shuttingDown || quotaAfterTurnTimer) return;
