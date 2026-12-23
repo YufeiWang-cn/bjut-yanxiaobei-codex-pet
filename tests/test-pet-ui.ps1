@@ -142,7 +142,9 @@ Assert ($fiveHourValue.Text -eq '--% 剩余') 'Legacy unclassified cache flashed
 Apply-Snapshot @{windowLayout='5h-7d';planType='plus';primary=@{usedPercent=0;resetsAt=$soon};secondary=@{usedPercent=100;resetsAt=$later}}
 Assert ($fiveHourValue.Text -eq '100% 剩余' -and $weeklyValue.Text -eq '0% 剩余') 'Full / exhausted windows were treated as unknown'
 Assert ($fiveHourBar.Width -gt 0 -and $weeklyBar.Width -eq 0 -and $null -ne $fiveHourReset.ToolTip) 'Quota controls not populated'
-Apply-Snapshot @{windowLayout='5h-7d';planType='prolite';primary=$null;secondary=@{usedPercent=77;resetsAt=$later}}
+Assert ($statusText.Text -clike 'PLUS 额度*') 'Plus status changed'
+Apply-Snapshot @{windowLayout='5h-7d';planType='prolite';planLabel='Pro 100';primary=$null;secondary=@{usedPercent=77;resetsAt=$later}}
+Assert ($statusText.Text -clike 'Pro 100 额度*') 'Internal Pro plan ID leaked into status'
 Assert ($fiveHourValue.Text -eq '--% 剩余' -and $fiveHourBar.Width -eq 0 -and $fiveHourReset.Text -eq '时间未知' -and $null -eq $fiveHourReset.ToolTip) 'Old 5H quota survived plan change'
 Assert ($weeklyValue.Text -eq '23% 剩余' -and $weeklyBar.Width -gt 0 -and $weeklyReset.Text -match '天' -and $weeklyReset.ToolTip -match '每周') 'Weekly-only quota or reset missing'
 Apply-Snapshot @{windowLayout='5h-7d';primary=@{usedPercent=62;resetsAt=$soon};secondary=$null}
@@ -150,18 +152,23 @@ Assert ($fiveHourValue.Text -eq '38% 剩余' -and $weeklyValue.Text -eq '--% 剩
 Apply-Snapshot @{windowLayout='5h-7d';primary=@{usedPercent=$null}}
 Assert ($fiveHourValue.Text -eq '--% 剩余' -and $fiveHourBar.Width -eq 0) 'Unknown usage became 100%'
 'PASS: WPF quota snapshots, old cache, plan transition, absent windows, reset tooltips and 0/100 percent'
+$stale=[DateTimeOffset]::UtcNow.AddHours(-2)
+Apply-Snapshot @{windowLayout='5h-7d';planType='promax';planLabel='Pro 500';fetchedAt=$stale.ToUnixTimeSeconds()}
+Assert ($statusText.Text -ceq ('Pro 500 额度 · {0:MM-dd HH:mm}' -f $stale.ToLocalTime())) 'Long status does not show the local update time'
 $window.FindName('FiveHourValue').Text='100% 剩余'
 $window.FindName('FiveHourReset').Text='4小时59分'
 $window.FindName('WeeklyValue').Text='100% 剩余'
 $window.FindName('WeeklyReset').Text='6天23小时'
-$window.FindName('StatusText').Text='PLUS 额度 · 刚刚更新'
-$reset=$window.FindName('ResetCreditValue'); $reset.Text='重置 ×12'
+$reset=$window.FindName('ResetCreditValue'); $reset.Text='重置 ×999'
 $bitmap=[Windows.Media.Imaging.BitmapImage]::new([uri](Join-Path $AppRoot 'frames\waiting\00.png'))
 $petImage.Source=$bitmap
 $root=$window.Content
 $root.Measure([Windows.Size]::new(344,344))
 $root.Arrange([Windows.Rect]::new(0,0,344,344))
 $root.UpdateLayout()
+$face=[Windows.Media.Typeface]::new($statusText.FontFamily,$statusText.FontStyle,$statusText.FontWeight,$statusText.FontStretch)
+$measured=[Windows.Media.FormattedText]::new($statusText.Text,[Globalization.CultureInfo]::CurrentCulture,$statusText.FlowDirection,$face,$statusText.FontSize,$statusText.Foreground)
+Assert ($measured.Width -le $statusText.ActualWidth) 'Pro tier and update time clipped beside reset count'
 $center=$reset.TranslatePoint([Windows.Point]::new($reset.ActualWidth/2,$reset.ActualHeight/2),$reset.Parent)
 Assert ([math]::Abs($center.X-$reset.Parent.ActualWidth/2) -le 1) 'Reset badge not horizontally centered'
 Assert ([math]::Abs($center.Y-$reset.Parent.ActualHeight/2) -le 1) 'Reset badge not vertically centered'

@@ -80,6 +80,16 @@ const weeklyOnly = { limitId:'codex', planType:'prolite', primary:week, secondar
 const plus = readQuota({rateLimits:{planType:'plus',primary:five,secondary:week},rateLimitResetCredits:{availableCount:3}});
 assert.equal(plus.primary.usedPercent,0);
 assert.equal(plus.secondary.resetsAt,200);
+assert.equal(plus.planLabel,null);
+for (const [planType,label] of [['prolite','Pro 100'],['pro','Pro 200'],['promax','Pro 500'],['self_serve_business_prolite',null],['unknown',null]]) {
+  const q = readQuota({rateLimits:{planType,primary:week}});
+  assert.equal(q.planType,planType);
+  assert.equal(q.planLabel,label);
+  const partial = pushQuota({rateLimits:{planType:null,primary:{usedPercent:42}}},q);
+  assert.equal(partial.planLabel,label);
+  assert.equal(partial.secondary.usedPercent,42);
+  assert.equal(pushQuota({rateLimits:{planType:'plus',primary:five}},partial).planLabel,null);
+}
 for (const result of [{rateLimits:weeklyOnly},{rateLimitsByLimitId:{codex:weeklyOnly},rateLimits:{primary:five}}]) {
   const q = readQuota(result);
   assert.equal(q.windowLayout,'5h-7d');
@@ -93,6 +103,8 @@ for (const result of [{rateLimits:weeklyOnly},{rateLimitsByLimitId:{codex:weekly
   assert.equal(pushQuota({rateLimits:{primary:null}},changed).secondary,null);
 }
 const pro = pushQuota({rateLimits:{planType:'pro',primary:week}},plus);
+assert.equal(pro.planLabel,'Pro 200');
+assert.equal(pushQuota({rateLimits:{planType:'promax',primary:week}},pro).planLabel,'Pro 500');
 assert.equal(pro.primary,null);
 assert.equal(pro.secondary.usedPercent,77);
 assert.equal(pro.resetCredits,null);

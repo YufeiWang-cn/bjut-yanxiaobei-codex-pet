@@ -52,6 +52,18 @@
 
 先在 Codex 中确认登录有效并能正常工作，再右键刷新。增强版依赖本机可用的 Codex app-server 及桌面日志；找不到 CLI 时可指定 `CODEX_EXE`。不同客户端版本、安装方式、账号接口和日志格式都可能影响读取。API Key 登录等情形不保证提供 ChatGPT 订阅额度。项目无法伪造额度，也不会要求你上传 `auth.json` 来排错。
 
+### PROLITE 是哪一档 Pro？
+
+旧版会把 Codex 返回的套餐标识直接转成大写。0.2.9 起，Windows 和 Mac 的额度面板按 [Codex 官方映射](https://github.com/openai/codex/blob/main/codex-rs/tui/src/subscription.rs) 显示套餐名称。
+
+| 旧版显示 | 现在显示 |
+| --- | --- |
+| `PROLITE` | Pro 100 |
+| `PRO` | Pro 200 |
+| `PROMAX` | Pro 500 |
+
+档位由账号返回的套餐标识决定。实际剩余额度和重置时间以 Codex 返回的数据为准。各档权益见 [OpenAI 的 Pro 套餐说明](https://help.openai.com/en/articles/9793128-about-chatgpt-pro-tiers)。
+
 ### 升级 Pro 后只有 7D 有数值，5H 显示 --，正常吗？
 
 先看 Codex 实际提供了哪些额度。部分账号只返回一个 7 天窗口，旧版会把它放进 5H 行。0.2.9 起，Windows 和 Mac 按窗口时长显示，周额度与它的重置倒计时都在 7D 行。5H 显示 `--` 表示没有可用的五小时数据，不能据此判断额度已用完或无限。接口同时返回两项时，两行都会显示。

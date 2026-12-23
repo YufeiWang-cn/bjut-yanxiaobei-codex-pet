@@ -441,7 +441,9 @@ function Apply-Snapshot($data) {
         $resetCreditValue.ToolTip = '当前账号接口未提供可重置次数'
         $quotaState.ResetCreditExpiresAt = $null
     }
-    $planName = if ([string]::IsNullOrWhiteSpace([string]$data.planType)) { 'CODEX' } else { $data.planType.ToString().ToUpper() }
+    $planName = if ($data.planLabel) { $data.planLabel }
+        elseif ([string]::IsNullOrWhiteSpace([string]$data.planType)) { 'CODEX' }
+        else { $data.planType.ToString().ToUpper() }
     $updatedAt = if ($data.fetchedAtMs) { [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$data.fetchedAtMs) }
         elseif ($data.fetchedAt) { [DateTimeOffset]::FromUnixTimeSeconds([int64]$data.fetchedAt) }
         else { $null }
@@ -450,7 +452,7 @@ function Apply-Snapshot($data) {
         elseif ($age -lt 10) { '刚刚更新' }
         elseif ($age -lt 60) { ('{0} 秒前更新' -f $age) }
         elseif ($age -lt 3600) { ('{0} 分钟前更新' -f [math]::Floor($age / 60)) }
-        else { ('上次更新 {0:MM-dd HH:mm}' -f $updatedAt.ToLocalTime()) }
+        else { ('{0:MM-dd HH:mm}' -f $updatedAt.ToLocalTime()) }
     $statusText.Text = ('{0} 额度 · {1}' -f $planName, $when)
     Update-Countdowns
 }

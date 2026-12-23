@@ -248,9 +248,20 @@ function quotaWindows(bucket, previous) {
   }
   return { sources, windows };
 }
+// Match Codex's public subscription labels without changing the plan ID used for resets.
+function proPlanLabel(planType) {
+  switch (String(planType || '').trim().toLowerCase()) {
+    case 'prolite': return 'Pro 100';
+    case 'pro': return 'Pro 200';
+    case 'promax': return 'Pro 500';
+    default: return null;
+  }
+}
 function normalizeQuota(result, previous = null) {
   const bucket = codexBucket(result) || {};
   if (bucket.planType && previous?.planType && bucket.planType !== previous.planType) previous = null;
+  // Partial pushes may omit the plan. Keep the ID and label in sync until a real switch.
+  const planType = bucket.planType || previous?.planType || null;
   const { sources, windows } = quotaWindows(bucket, previous);
   const resetSummary = result.rateLimitResetCredits || null;
   const credits = Array.isArray(resetSummary && resetSummary.credits) ? resetSummary.credits : [];
@@ -261,9 +272,8 @@ function normalizeQuota(result, previous = null) {
     windowLayout: '5h-7d',
     fetchedAt: Math.floor(Date.now() / 1000),
     fetchedAtMs: Date.now(),
-    // A partial push can temporarily omit the plan or report null. Retain the
-    // last known plan so the next real switch still invalidates inherited data.
-    planType: bucket.planType || previous?.planType || null,
+    planType,
+    planLabel: proPlanLabel(planType),
     ...windows,
     resetCredits: resetSummary ? {
       availableCount: resetSummary && Number.isFinite(resetSummary.availableCount)

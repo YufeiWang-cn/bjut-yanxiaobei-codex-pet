@@ -19,7 +19,8 @@ function quota(){const q=lastPacket?.quota;for(const [name,key] of [['five','pri
   const percent=remaining(q?.[key]?.usedPercent);$(name+'-value').textContent=percent==null?'-- 剩余':percent+'% 剩余';$(name+'-bar').value=percent??0;$(name+'-time').textContent=countdown(q?.[key]?.resetsAt);
 }const credits=q?.resetCredits?.availableCount;$('reset').textContent=Number.isInteger(credits)&&credits>=0?'重置 ×'+credits:'重置 --';
  const age=q?Math.max(0,Math.floor((Date.now()/1000-q.fetchedAt)/60)):null;
- $('quota-status').textContent=lastPacket?.error?.message || (q?`${lastPacket.demo?'演示':String(q.planType||'额度').toUpperCase()} · ${age<1?'刚刚更新':age+'分钟前'}`:'等待额度数据');
+ const plan=lastPacket?.demo?'演示':(q?.planLabel||String(q?.planType||'额度').toUpperCase());
+ $('quota-status').textContent=lastPacket?.error?.message || (q?`${plan} · ${age<1?'刚刚更新':age+'分钟前'}`:'等待额度数据');
  $('quota-status').title=lastPacket?.error?.message||'仅显示订阅额度，不会兑换重置';}
 function renderTasks(tasks,known){const key=JSON.stringify([known,tasks.map(t=>[t.id,t.title,t.state,t.label,t.kindLabel])]);if(key===taskKey)return;taskKey=key;
  const list=$('task-list');const scroll=list.scrollTop;list.replaceChildren();

@@ -37,6 +37,21 @@ test('missing quota is unknown, distinct from exhausted and full quota',()=>{
   assert.equal(model.remaining(null),null);assert.equal(model.remaining({usedPercent:0}),100);
   assert.equal(model.remaining({usedPercent:100}),0);assert.equal(model.remaining({usedPercent:103}),0);assert.equal(model.remaining({usedPercent:-2}),100);
 });
+test('quota panel shows Pro labels, preserves other plans and hides labels in demo mode',()=>{
+  const renderer=fs.readFileSync(path.join(root,'ui','renderer.js'),'utf8');
+  const controls={},panel={$:id=>controls[id]??={}};
+  vm.runInNewContext(renderer.slice(renderer.indexOf('function remaining('),renderer.indexOf('function renderTasks(')),panel);
+  for(const [planType,planLabel,expected] of [['prolite','Pro 100','Pro 100'],['pro','Pro 200','Pro 200'],['promax','Pro 500','Pro 500'],['plus',null,'PLUS']]){
+    panel.lastPacket={quota:{planType,planLabel,fetchedAt:Date.now()/1000,secondary:{usedPercent:77}}};
+    panel.quota();
+    assert.equal(controls['quota-status'].textContent,expected+' · 刚刚更新');
+    assert.equal(controls['five-value'].textContent,'-- 剩余');
+    assert.equal(controls['week-value'].textContent,'23% 剩余');
+    panel.lastPacket.demo=true;
+    panel.quota();
+    assert.equal(controls['quota-status'].textContent,'演示 · 刚刚更新');
+  }
+});
 test('menu bar displays each supplied quota period, including weekly-only plans',()=>{
   assert.equal(model.quotaTooltip(null),'');
   assert.equal(model.quotaTooltip({primary:null,secondary:{usedPercent:77}}),' · 7D 剩余 23%');
