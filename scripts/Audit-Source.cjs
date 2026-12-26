@@ -92,7 +92,12 @@ function audit(root, { syntax = true, complete = true } = {}) {
     const beta = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+-beta\.[1-9]\d*)<\/Version>/)?.[1];
     if (!beta) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE beta version');
     else for (const file of ['windows-exe/START-HERE.html','windows-exe/README.md','README.md','CHANGELOG.md']) {
-      if (!texts.get(file)?.includes(beta)) fail(file, 'EXE preview version differs from project');
+      if (texts.get(file)?.match(/\b\d+\.\d+\.\d+-beta\.\d+\b/)?.[0] !== beta) fail(file, 'EXE preview version differs from project');
+    }
+    for (const file of ['scripts/Build-WindowsSetup.ps1', 'tests/Test-WindowsSetup.ps1',
+      'windows-exe/setup/Installation.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
+      'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs']) {
+      if (!texts.has(file)) fail(file, 'missing Windows installer source');
     }
     // Historical versions in upgrade instructions must not satisfy the current release checks.
     const markers = {

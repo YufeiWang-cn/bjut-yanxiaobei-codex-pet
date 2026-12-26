@@ -45,7 +45,8 @@ internal static class ToolTests
     private static void TestReleases(string root)
     {
         Updates.Number Parse(string value) => Updates.Number.Parse(value) ?? throw new InvalidDataException(value);
-        var local = Parse("0.3.0-beta.1");
+        var local = Parse(Program.Version);
+        Require(Parse("0.3.0-beta.1").CompareTo(local) < 0, "beta.1 upgrade");
         Require(Updates.Number.Parse(Program.Version) != null, "executable version");
         foreach (var invalid in new[] { "0.3", "0.3.0.0", "0.3.00", "1.2.3-beta.x", "0.3.0-beta.0", "0.3.0\n", "0.3.0#tag", "0.3.0/../x" })
             Require(Updates.Number.Parse(invalid) == null, "accepted an invalid version");

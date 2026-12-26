@@ -369,7 +369,7 @@ internal sealed class Desktop : IDisposable
         using var launched = Process.Start(start);
     }
 
-    public void Watch()
+    public void Watch(bool skipCurrent = false)
     {
         if (isolated || !IsFollowing) return;
         using var watch = new Mutex(true, WatcherMutex, out bool owner);
@@ -386,10 +386,12 @@ internal sealed class Desktop : IDisposable
                     // by hand never restarts it until the GUI has actually exited.
                     if (Find(true) != 0)
                     {
-                        if (!MutexExists(PetMutex)) StartPet(false);
+                        if (!skipCurrent && !MutexExists(PetMutex)) StartPet(false);
+                        skipCurrent = false;
                         while (IsFollowing && Alive && Native.WaitForSingleObject(verified!, 2000) == 258) { }
                         continue;
                     }
+                    skipCurrent = false;
                 }
                 catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException) { }
                 Thread.Sleep(2000);

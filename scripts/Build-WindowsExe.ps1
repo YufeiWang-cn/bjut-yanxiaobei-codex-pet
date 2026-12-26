@@ -90,17 +90,22 @@ $dist = Join-Path $root "dist\$version"
 $null = New-Item -ItemType Directory -Path $dist -Force
 $zip = Join-Path $dist "$name.zip"
 $manifest = Join-Path $dist 'SHA256SUMS.txt'
-if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath $manifest) -or (Test-Path -LiteralPath (Join-Path $dist $name))) {
+$installer = Join-Path $dist "$name-Setup.exe"
+if ((Test-Path -LiteralPath $installer) -or (Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath $manifest) -or (Test-Path -LiteralPath (Join-Path $dist $name))) {
     throw "Output already exists. Move the previous beta output before rebuilding: $dist"
 }
 $staged = Join-Path $work "$name.zip"
 [IO.Compression.ZipFile]::CreateFromDirectory($publish, $staged, [IO.Compression.CompressionLevel]::Optimal, $true)
+& (Join-Path $root 'scripts\Build-WindowsSetup.ps1') -Archive $staged -Icon $icon -Work $work -Dotnet $Dotnet
 [IO.Compression.ZipFile]::ExtractToDirectory($staged, $dist)
 foreach ($file in $expected) {
     if ((Get-FileHash -LiteralPath (Join-Path $publish $file)).Hash -ne
         (Get-FileHash -LiteralPath (Join-Path $dist "$name\$file")).Hash) { throw "Zip mismatch: $file" }
 }
 Copy-Item -LiteralPath $staged -Destination $zip
+Copy-Item -LiteralPath (Join-Path $work "$name-Setup.exe") -Destination $installer
 $sum = (Get-FileHash -LiteralPath $zip).Hash
-[IO.File]::WriteAllText($manifest, "$sum  $name.zip" + [Environment]::NewLine)
+$installerSum = (Get-FileHash -LiteralPath $installer).Hash
+[IO.File]::WriteAllLines($manifest, [string[]]@("$sum  $name.zip","$installerSum  $name-Setup.exe"))
 Write-Output "PASS: $zip ($sum)"
+Write-Output "PASS: $installer ($installerSum)"

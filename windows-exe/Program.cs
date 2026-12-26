@@ -23,7 +23,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         bool test = args is ["--self-test"] or ["--verify-live"];
-        bool watcher = args is ["--watch"];
+        bool watcher = args is ["--watch"] or ["--watch-next"];
         bool followed = args is ["--follow"];
         try
         {
@@ -35,7 +35,7 @@ internal static class Program
             using var desktop = new Desktop(root);
             if (watcher)
             {
-                desktop.Watch();
+                desktop.Watch(args[0] == "--watch-next");
                 return 0;
             }
 

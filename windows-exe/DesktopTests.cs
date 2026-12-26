@@ -53,6 +53,7 @@ internal static class DesktopTests
         desktop.InitializeFollow();
         Check(first.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)), "unchanged startup link retained");
         desktop.Watch();
+        desktop.Watch(skipCurrent: true);
         desktop.SetFollow(false);
         Check(!desktop.IsFollowing && !File.Exists(shortcut), "disable follow");
         desktop.InitializeFollow();

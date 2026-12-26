@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.3.0-beta.1</Version>
+    <Version>0.3.0-beta.2</Version>
     <Product>BJUT 燕小北</Product>
     <Company>BJUT YanXiaoBei project author</Company>
     <Description>燕小北 · Codex 桌面助手</Description>
@@ -20,6 +20,7 @@
     <SharedPet>../windows-companion</SharedPet>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="setup/**/*.cs" />
     <EmbeddedResource Include="$(SharedPet)/MainWindow.xaml" LogicalName="MainWindow.xaml" />
     <EmbeddedResource Include="$(SharedPet)/animation-timing.json" LogicalName="animation-timing.json" />
     <EmbeddedResource Include="$(SharedPet)/frames/**/*.png">
