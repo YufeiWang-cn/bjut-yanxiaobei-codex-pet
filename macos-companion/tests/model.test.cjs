@@ -3,6 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('fs'),path=require('path'),vm=require('vm'),crypto=require('crypto');
 const root=path.resolve(__dirname,'..');
 const model=require('../lib/model.cjs');
+const {actionError,bridgeError,updateError,diagnosticReport}=require('../lib/diagnostics.cjs');
 const paths=require('../runtime/platform-paths.js');
 test('settings preserve explicit false, discard unknown and invalid values',()=>{
   const p=model.preferences({quotaVisible:false,tasksVisible:true,x:-1.4,y:NaN,codexApp:'a\0b',extra:'unsafe'});
@@ -77,6 +78,154 @@ test('restored fresh snapshots resume all supported task states',()=>{
   for(const name of ['idle','running','waiting','failed','review'])assert.equal(model.safeSnapshot({fetchedAt:100,petState:name},100000,true).petState,name);
   assert.equal(model.safeSnapshot({fetchedAt:100,petState:'../../bad'},100000,true).petState,'idle');
 });
+test('diagnostics only use fixed labels, verified version numbers and fresh source availability',()=>{
+  const secret='/Users/private/secret@example.com';
+  const input={version:'1.2.3',node:'22.19.0',packaged:true,writable:true,alive:true,appFound:true,running:true,
+    pet:{fetchedAt:99,bridgeConnected:true,sources:{session:true,desktopLog:true,other:secret},tasks:[{id:secret,title:secret}]},
+    quota:{fetchedAt:98,planLabel:secret,secondary:{usedPercent:22}},error:{message:secret},update:'update'};
+  const report=diagnosticReport(input,100000);
+  assert.match(report,/1\.2\.3/);assert.match(report,/数据服务、会话记录、桌面日志/);assert.match(report,/近期已收到/);
+  assert.match(report,/有新版本/);assert.match(report,/重新构建/);
+  assert.doesNotMatch(report,/secret|22%/);
+  const stale=diagnosticReport({...input,version:'1.2.3\n'+secret,node:secret,update:secret},119000);
+  assert.doesNotMatch(stale,/secret|已连接|近期已收到|桌面日志/);
+  assert.match(stale,/上次数据/);
+  for(const scope of ['quota','bridge','activity','threads',secret]){
+    for(const text of ['ENOENT','401','429','EACCES','timeout','网络异常','']){
+      const error=new Error(text+' '+secret);
+      for(const message of [bridgeError(scope,error.message),actionError(error),updateError(error)]){
+        assert.doesNotMatch(message,/secret/);assert.match(message,/[\u4e00-\u9fff]/);
+      }
+    }
+  }
+  assert.match(bridgeError('bridge','ENOENT'),/CLI/);
+  assert.match(bridgeError('quota','401'),/登录/);
+  assert.match(updateError(new Error('GitHub 返回 HTTP 429')),/稍后/);
+});
+
+// Load the production main-process handlers with all OS and network edges stubbed.
+function fixtureMain({showMessageBox,checkRelease,argv=[]}={}){
+  const packets=[],tips=[],copies=[],commands=[],opened=[],writes=[],timers=new Set();
+  const electron={
+    app:{setPath(){},requestSingleInstanceLock:()=>false,quit(){}},protocol:{registerSchemesAsPrivileged(){}},
+    dialog:{showMessageBox},clipboard:{writeText:text=>copies.push(text)},shell:{openExternal:url=>opened.push(url)},
+  };
+  const fileSystem={constants:{W_OK:2},accessSync(){},existsSync:()=>true,mkdirSync(){},writeFileSync:(_file,text)=>writes.push(text)};
+  const context=vm.createContext({__dirname:root,process:{argv,env:{},versions:{node:'22.19.0'}},
+    require:name=>{
+      if(name==='electron')return electron;
+      if(name==='fs')return fileSystem;
+      if(name==='os')return {homedir:()=>'/Users/private'};
+      if(name==='child_process')return {};
+      if(name.endsWith('update-check.js'))return {checkWithFetch:checkRelease,RELEASES:'release-page'};
+      return name.startsWith('./')?require(path.join(root,name)):require(name);
+    },setTimeout:fn=>{timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),
+    mockWindow:{isDestroyed:()=>false,webContents:{send:(_channel,value)=>packets.push(value)}},
+    mockTray:{setToolTip:value=>tips.push(value)},mockBridge:{postMessage:value=>commands.push(value)}});
+  vm.runInContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),context);
+  vm.runInContext('win=mockWindow;tray=mockTray;bridge=mockBridge;',context);
+  return {context,packets,tips,copies,commands,opened,writes,timers};
+}
+test('unchanged bridge heartbeats skip IPC while deletion clears the completion toast and invalidates old links',async()=>{
+  const {context,packets,tips,opened,writes}=fixtureMain();
+  const task={id:'00000000-0000-4000-8000-000000000001',title:'任务一',label:'执行中',state:'active'};
+  const pet={type:'pet-state',fetchedAt:Date.now()/1000,petState:'running',label:'思考中',tasks:[task],counts:{total:1,running:1}};
+  context.receive(pet);
+  for(let i=0;i<100;i++)context.receive({...pet,tasks:[{...task,updatedAt:i}],fetchedAt:Date.now()/1000});
+  assert.equal(packets.length,1);assert.equal(tips.length,1);
+  context.save();context.save();assert.equal(writes.length,1);
+  const ready={...task,state:'ready',label:'已完成'};
+  context.receive({...pet,tasks:[ready]});assert.match(packets.at(-1).toast.text,/任务一/);
+  const other={...ready,id:'00000000-0000-4000-8000-000000000002'};
+  context.receive({...pet,tasks:[other]});
+  assert.equal(packets.at(-1).toast,null);assert.equal(packets.at(-1).pet.tasks[0].id,other.id);
+  await assert.rejects(context.openTask(task.id),/不在/);
+  await context.openTask(other.id);assert.deepEqual(opened,[model.threadURI(other.id)]);
+  context.receive({...pet,tasks:[],counts:{total:0,running:0},label:'空闲中',petState:'idle'});
+  assert.equal(packets.at(-1).pet.tasks.length,0);assert.equal(packets.at(-1).pet.counts.total,0);
+  await assert.rejects(context.openTask(other.id),/不在/);
+  context.receive({type:'error',scope:'threads',message:'private'});
+  const idle={...packets.at(-1).pet,bridgeConnected:true};
+  context.receive({...idle,threadsError:true});assert.match(context.packet().error.message,/任务同步/);
+  context.receive({...idle,threadsError:null});assert.equal(context.packet().error,null);
+  context.receive({...pet,fetchedAt:pet.fetchedAt-17});assert.equal(packets.at(-1).pet.label,'状态离线');
+  await assert.rejects(context.openTask(task.id),/不在/);
+});
+test('diagnostics recheck locally, copy only on explicit request and leave the clipboard alone on close',async()=>{
+  const dialogs=[];
+  const {context,copies,commands,writes}=fixtureMain({showMessageBox:async options=>{
+    dialogs.push(options);assert.equal(options.cancelId,2);
+    if(dialogs.length===1){
+      context.receive({type:'pet-state',bridgeConnected:true,fetchedAt:Date.now()/1000,tasks:[],counts:{total:0}});
+      return {response:1};
+    }
+    return {response:dialogs.length===2?0:2};
+  }});
+  await Promise.all([context.showDiagnostics(),context.showDiagnostics()]);
+  assert.equal(dialogs.length,2);assert.equal(copies.length,1);assert.match(copies[0],/已连接/);
+  assert.match(dialogs[0].detail,/未收到心跳/);assert.ok(dialogs[1].detail.startsWith(copies[0]));
+  await context.showDiagnostics();assert.equal(copies.length,1);assert.equal(dialogs.length,3);
+  assert.equal(commands.length+writes.length,0);
+});
+test('manual refresh coalesces fast clicks, times out and keeps old data until recovery',()=>{
+  const {context,commands,timers}=fixtureMain();
+  const snapshot={type:'snapshot',secondary:{usedPercent:11}};
+  context.receive(snapshot);
+  context.command('refresh');context.command('refresh');
+  assert.deepEqual(commands,['refresh']);assert.equal(timers.size,1);
+  [...timers][0]();assert.match(context.packet().error.message,/超时/);
+  assert.equal(context.packet().quota,snapshot);
+  context.command('refresh');context.receive({type:'error',scope:'quota',message:'401 private'});
+  assert.match(context.packet().toast.text,/登录/);assert.doesNotMatch(context.packet().error.message,/private/);
+  context.command('refresh');context.receive({...snapshot});
+  assert.equal(context.packet().error,null);assert.equal(context.packet().toast.text,'额度已更新');
+});
+test('demo layout and calls do not overwrite saved preferences or contact the bridge',()=>{
+  for(const flag of ['--demo','--smoke-test']){
+    const {context,commands,writes}=fixtureMain({argv:[flag]});
+    context.demoState();context.save();context.command('refresh');context.command('clear-ready');context.save();
+    assert.equal(context.packet().pet.tasks.length,0);assert.equal(writes.length+commands.length,0);
+  }
+});
+test('automatic and manual update checks share one request and keep the macOS source workflow',async()=>{
+  const dialogs=[];let requests=0;
+  const {context,opened}=fixtureMain({showMessageBox:async(_win,options)=>{dialogs.push(options);return {response:0};},
+    checkRelease:async()=>{requests++;return {status:'update',latest:'1.2.3',summary:'测试更新',link:'release-page'};}});
+  await Promise.all([context.checkUpdates(false),context.checkUpdates(true)]);
+  assert.equal(requests,1);assert.equal(dialogs.length,1);assert.match(dialogs[0].detail,/bjut-yanxiaobei-macos\.zip/);
+  assert.match(dialogs[0].detail,/重新构建/);assert.deepEqual(opened,['release-page']);
+});
+test('a successful manual check cancels a stale scheduled retry, failures keep raw data out of dialogs',async()=>{
+  const dialogs=[];let requests=0;
+  const {context,timers}=fixtureMain({showMessageBox:async(_win,options)=>{dialogs.push(options);return {response:1};},
+    checkRelease:async()=>{if(++requests<=2)throw new Error('timeout private');return {status:'current',latest:'1.2.3'};}});
+  await context.checkUpdates(false);assert.equal(timers.size,1);assert.equal(dialogs.length,0);
+  await context.checkUpdates(true);
+  assert.match(dialogs[0].message,/超时/);assert.doesNotMatch(dialogs[0].message,/private/);
+  await context.checkUpdates(true);
+  [...timers][0]();assert.equal(requests,3);
+});
+test('renderer removes deleted rows even when folded and skips writes to unchanged or hidden quota controls',()=>{
+  const renderer=fs.readFileSync(path.join(root,'ui','renderer.js'),'utf8');
+  let writes=0;
+  const controls={},element=()=>({children:[],dataset:{},style:{},classList:{toggle(){}},addEventListener(){},
+    replaceChildren(){this.children=[];},append(...children){this.children.push(...children);}});
+  const panel={$:id=>controls[id]??=new Proxy(element(),{set(target,key,value){writes++;target[key]=value;return true;}}),
+    document:{createElement:element},taskKey:'',foldedScroll:0,lastPacket:null,dragging:false,animate(){},colors:{}};
+  vm.runInNewContext(renderer.slice(renderer.indexOf('function remaining('),renderer.indexOf('for(const [id,action]')),panel);
+  const task={id:'test',title:'任务一',state:'active',label:'执行中'};
+  const update=(tasks,tasksVisible=true,quotaVisible=true)=>panel.update({preferences:{quotaVisible,tasksVisible},
+    pet:{petState:'running',tasks,counts:{total:tasks.length}},quota:{fetchedAt:Date.now()/1000,primary:{usedPercent:50}}});
+  update([task]);assert.equal(controls['task-list'].children.length,1);
+  controls['task-list'].scrollTop=34;update([task],false);update([task]);
+  assert.equal(controls['task-list'].scrollTop,34);
+  writes=0;panel.quota();assert.equal(writes,0);
+  update([]);assert.equal(controls['task-list'].children.length,0);assert.equal(controls['task-count'].textContent,'0 项');
+  update([task]);update([task],false,false);assert.equal(controls['task-list'].children.length,0);
+  writes=0;panel.quota();assert.equal(writes,0);
+  update([],false,false);update([]);assert.equal(controls.empty.hidden,false);assert.equal(controls.total.textContent,'0');
+  assert.equal(controls['task-list'].scrollTop,0);
+});
 test('macOS data paths and explicit overrides; Windows default unchanged',()=>{
   assert.equal(paths.dataDirectory('darwin',{},'/Users/test'),path.join('/Users/test','Library','Application Support','BJUT-YanXiaoBei'));
   assert.equal(paths.dataDirectory('darwin',{YANXIAOBEI_DATA_DIR:'chosen'},'/Users/test'),'chosen');
@@ -112,4 +261,12 @@ test('utility-process payload transport; App Server roots are accepted, no subag
   assert.equal(out[0].type,'snapshot');assert.equal(vm.runInContext('observedThreads.has("recent")',context),true);
   assert.equal(vm.runInContext('observedThreads.has("unknown")',context),true);
   assert.equal(vm.runInContext('observedThreads.has("old")||observedThreads.has("agent")',context),false);
+  const {context:main,packets}=fixtureMain();
+  const active={id:'00000000-0000-4000-8000-000000000001',name:'删除测试',source:'vscode',status:'active',updatedAt:Date.now()/1000};
+  context.rememberThreads({data:[active]});context.emitPetState();
+  main.receive(out.at(-1));assert.equal(packets.at(-1).pet.counts.running,1);
+  context.handleMessage({method:'thread/deleted',params:{threadId:active.id}});
+  main.receive(out.at(-1));assert.equal(packets.at(-1).pet.counts.total,0);
+  context.rememberThreads({data:[active]});context.emitPetState();
+  main.receive(out.at(-1));assert.equal(packets.at(-1).pet.tasks.length,0);
 });

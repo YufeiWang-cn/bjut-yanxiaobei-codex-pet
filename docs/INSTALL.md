@@ -115,9 +115,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 | `autostart-configured.flag` | 记住已做过跟随开关选择，避免关闭后被下次启动重置 |
 | `update-preferences.json` | 被忽略的 GitHub Release 版本号 |
 
-使用 Windows 0.2.8 至 0.2.10 独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 发起后续更新时，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
+使用 Windows 0.2.8 至 0.2.11 独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 起，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
 
-**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.11/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.11.zip)并完整解压到旧目录之外。保留内层 ZIP，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.2.11。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
+从 0.2.12 发起的更新会显示各阶段进度。网络短暂中断时会自动重试。已拿到官方校验文件但 ZIP 下载失败时，可以选择同版本的本地 Windows ZIP。校验未通过请重新下载。更新程序会等待新版窗口启动确认，超时会提示旧文件备份位置。若没有看到桌宠，请打开 Codex，再双击 `windows-companion/Start.vbs`。保留备份直到确认运行正常。
+
+遇到持续离线或任务不刷新时，右键“运行诊断”，根据提示检查环境后点“重新检测”。Windows 会请求 GitHub 的公开发布列表。只在主动点击“复制诊断报告”时写入剪贴板。
+
+**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)并完整解压到旧目录之外。保留内层 ZIP，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.2.12。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
 
 0.2.9 起，只有独立的 Windows 安装目录可以原地安装 Windows 更新。若从 Git 仓库或完整多平台源码包运行，桌宠仍会检查更新，点击“立即更新”会提示并打开发布页。请通过 Git 更新源码，或把 Windows ZIP 解压到独立目录。
 

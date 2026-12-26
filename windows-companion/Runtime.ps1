@@ -7,5 +7,5 @@ function Get-CompanionNode {
     if ($env:NODE_EXE -and (Test-Path -LiteralPath $env:NODE_EXE -PathType Leaf)) { return $env:NODE_EXE }
     $command = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($command) { return $command.Source }
-    throw 'Node.js was not found. Install Node.js 22+ (with PATH enabled), or set NODE_EXE. See docs/INSTALL.md.'
+    throw '未找到 Node.js。请安装 Node.js 22 或更高版本并勾选添加到 PATH，或把 NODE_EXE 指向 node.exe，然后重新启动桌宠。'
 }

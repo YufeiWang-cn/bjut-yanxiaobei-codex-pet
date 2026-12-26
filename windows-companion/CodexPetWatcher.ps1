@@ -30,7 +30,7 @@ try {
         try {
             $processes = @(Get-Process -Name Codex,ChatGPT -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sessionId })
             $aliveIds = @($processes | ForEach-Object Id)
-            $visibleIds = @(Get-CodexDesktopProcesses | ForEach-Object Id)
+            $visibleIds = @(Get-CodexDesktopProcesses -Candidates $processes | ForEach-Object Id)
             $decision = Get-PetLaunchDecision $knownIds $visibleIds $aliveIds
             if ($decision.Start) {
                 $info = [Diagnostics.ProcessStartInfo]::new()

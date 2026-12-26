@@ -70,7 +70,8 @@ Assert (@($window.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.Me
 $menuLabels=@($window.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.MenuItem] } | ForEach-Object Header)
 Assert ($menuLabels -notcontains '卸载燕小北…') 'Uninstall action must not be exposed in the pet menu'
 Assert ($menuLabels -contains '跟随 Codex 启动') 'Follow Codex menu label is incorrect'
-$middle=@('刷新额度与状态','清除完成 / 错误提醒','使用说明','检查更新')
+$middle=@('刷新额度与状态','清除完成 / 错误提醒','使用说明','运行诊断','检查更新')
+Assert ($menuLabels -contains '运行诊断') 'Diagnostics action missing'
 for($i=0;$i -lt $middle.Count-1;$i++){
     Assert ([Array]::IndexOf($menuLabels,$middle[$i]) -lt [Array]::IndexOf($menuLabels,$middle[$i+1])) 'Middle menu order is incorrect'
 }
@@ -130,6 +131,12 @@ $script:isDragging=$false
 Apply-PetSnapshot $snapshot
 Assert ($script:testPetState -eq 'waiting' -and $window.FindName('TaskTotalValue').Text -eq '4' -and $taskListPanel.Children.Count -eq 4) 'Reconnection failed to restore current tasks'
 Assert ($taskTrayEmpty.Text -eq '暂时没有活动任务') 'Offline placeholder survived reconnection'
+Apply-PetSnapshot ([pscustomobject]@{petState='idle';label='空闲中';counts=[pscustomobject]@{total=0;active=0;running=0;waiting=0;ready=0;failed=0};tasks=@()})
+Assert ($taskListPanel.Children.Count -eq 0 -and $taskTrayCount.Text -eq '0 项' -and $taskTrayEmpty.Visibility -eq 'Visible') 'Deleted session left a clickable row'
+foreach ($key in @('TaskTotalValue','TaskRunningValue','TaskWaitingValue','TaskReadyValue')) {
+    Assert ($window.FindName($key).Text -eq '0') "Deleted session counted in $key"
+}
+Apply-PetSnapshot $snapshot
 Set-TaskTrayExpanded $true
 foreach($name in @('FiveHourMeter','ProWeeklyNote','FiveHourValue','FiveHourReset','FiveHourBar','WeeklyValue','WeeklyReset','WeeklyBar','ResetCreditValue')){
     Set-Variable -Name $name -Value $window.FindName($name)

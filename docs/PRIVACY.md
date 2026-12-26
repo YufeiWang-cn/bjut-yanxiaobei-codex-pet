@@ -16,6 +16,8 @@
 
 ## 保存在哪里
 
+0.2.12 起，删除或归档的会话会从活动列表中移除。为防止重启后旧日志恢复任务，`bridge-state.json` 中的 `removedThreads` 最多保留 256 条标记，包含会话 ID 的 SHA256 摘要、时间和状态，不含会话标题或 ID 原文。标记在运行或下次启动时清理，保留窗口为 12 小时。对已核实本地文件的可见任务，`rolloutParents` 记录会话 ID 和父目录路径的摘要，供重启后确认文件是否已移走。任务移除后该条映射随之清理。桌宠不会删除 Codex 自己的会话文件。
+
 Mac 默认为 `~/Library/Application Support/BJUT-YanXiaoBei/`：`mac-settings.json` 保存显示开关、应用/CLI 路径与位置，`bridge-state.json` 保存状态，源码后台启动器可能写 `launcher.log`，Electron 还可能生成本地缓存。不要将这些文件上传仓库。关闭后可移走此目录以重置，不必删除 Codex 账号目录。
 
 增强版启动和手动检查更新时请求 GitHub 官方 Release 列表，读取版本号、发布说明和下载页地址；Windows 确认更新后还会下载固定 Windows ZIP 与 `SHA256SUMS.txt`。这些请求可能向 GitHub 暴露通常的网络信息（例如 IP），不附带任务、额度或登录信息。忽略版本号仅保存到本机 `update-preferences.json`；选择“保留设置”卸载时会保留，选择“全部清除”才删除。
@@ -35,6 +37,8 @@ Mac 首次 npm 安装和 Electron 构建需要从软件分发服务下载依赖�
 额度标签只读取信息，不兑换重置、购买点数或发送新任务。点击任务行通过本机注册的 `codex://` 协议打开对应任务。
 
 ## 反馈问题前
+
+可先右键选择“运行诊断”。Windows 会在本机检查运行环境和目录写入能力，并请求 GitHub 公开发布列表。Mac 读取最近一次更新检查结果。诊断报告只使用预先限定的版本和状态字段，不含会话标题、ID、用户路径、额度数值或原始错误日志。点击“复制诊断报告”才会写入系统剪贴板，程序不会自动发送报告。
 
 - 只提交复现步骤、Windows 或 macOS / 芯片架构 / Node / PowerShell（Windows）/ Codex 版本和脱敏错误；不提供私人配置路径。
 - 不要上传 `.codex`、`auth.json`、`.env`、会话记录、数据库或原始桌面日志。

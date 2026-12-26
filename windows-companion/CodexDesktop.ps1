@@ -37,9 +37,12 @@ namespace YanXiaoBei {
     }
     return [YanXiaoBei.ApplicationIdentity]::Read($processId)
 }
-function Get-CodexDesktopProcesses([switch]$IncludeHidden) {
+function Get-CodexDesktopProcesses([switch]$IncludeHidden, [object[]]$Candidates) {
+    if (-not $PSBoundParameters.ContainsKey('Candidates')) {
+        $Candidates = @(Get-Process -Name Codex,ChatGPT -ErrorAction SilentlyContinue)
+    }
     $sessionId = (Get-Process -Id $PID).SessionId
-    foreach ($candidate in @(Get-Process -Name Codex,ChatGPT -ErrorAction SilentlyContinue)) {
+    foreach ($candidate in $Candidates) {
         try {
             if ($candidate.SessionId -ne $sessionId) { continue }
             if (-not $IncludeHidden -and $candidate.MainWindowHandle -eq [IntPtr]::Zero) { continue }
@@ -48,6 +51,18 @@ function Get-CodexDesktopProcesses([switch]$IncludeHidden) {
             if (Test-CodexDesktopIdentity $candidate.ProcessName $path $appId) { $candidate }
         } catch { }
     }
+}
+function Test-CodexDesktopRunning {
+    # Keep one verified process handle, not a PID that could be reused. A
+    # process exit forces a new discovery, including hidden/restarted windows.
+    if ($null -ne $script:verifiedDesktop) {
+        try { if (-not $script:verifiedDesktop.HasExited) { return $true } }
+        catch {}
+        $script:verifiedDesktop.Dispose()
+        $script:verifiedDesktop = $null
+    }
+    $script:verifiedDesktop = Get-CodexDesktopProcesses -IncludeHidden | Select-Object -First 1
+    return ($null -ne $script:verifiedDesktop)
 }
 
 function Initialize-CodexWindowApi {
@@ -59,6 +74,15 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 namespace YanXiaoBei {
     public static class WindowActivation {
+        public static volatile bool SessionLocked;
+        static void OnSessionSwitch(object sender, Microsoft.Win32.SessionSwitchEventArgs e) {
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) SessionLocked = true;
+            if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) SessionLocked = false;
+        }
+        public static void MonitorSession(bool enable) {
+            if (enable) Microsoft.Win32.SystemEvents.SessionSwitch += OnSessionSwitch;
+            else Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+        }
         delegate bool EnumCallback(IntPtr hwnd, IntPtr state);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumCallback callback, IntPtr state);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();

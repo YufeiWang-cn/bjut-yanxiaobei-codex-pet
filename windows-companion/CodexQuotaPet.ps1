@@ -1,6 +1,8 @@
 ﻿param([switch]$SmokeTest, [switch]$ExpandedTest)
 
 $ErrorActionPreference = 'Stop'
+$script:startupReadyName = $env:YANXIAOBEI_START_READY
+$env:YANXIAOBEI_START_READY = $null
 Add-Type -AssemblyName PresentationFramework
 Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
@@ -155,6 +157,12 @@ $animationTimer.add_Tick({
 })
 Set-PetState 'idle'
 $animationTimer.Start()
+function Update-AnimationVisibility {
+    $paused = (-not $window.IsVisible -or $window.WindowState -eq 'Minimized' -or
+        ($script:sessionMonitor -and [YanXiaoBei.WindowActivation]::SessionLocked))
+    if ($paused -and $animationTimer.IsEnabled) { $animationTimer.Stop() }
+    elseif (-not $paused -and -not $animationTimer.IsEnabled) { $animationTimer.Start() }
+}
 
 try {
     if (Test-Path -LiteralPath $positionPath) {
@@ -225,6 +233,7 @@ $script:isQuotaVisible = $true
 $collapsedWindowHeight = 180.0
 $expandedWindowHeight = 344.0
 function Save-UiSettings {
+    if ($script:restoringSettings) { return }
     try {
         @{ quotaVisible = $script:isQuotaVisible; tasksVisible = $script:isTaskTrayExpanded } |
             ConvertTo-Json -Compress | Set-Content -LiteralPath $settingsPath -Encoding utf8
@@ -311,7 +320,7 @@ function Get-TaskVisual([string]$state) {
 function Update-TaskList($tasks) {
     $items = @($tasks | Where-Object { $null -ne $_ })
     $listKey = ConvertTo-Json -InputObject @($items | Select-Object id,title,state,label,kindLabel) -Compress
-    if ($listKey -eq $script:lastTaskListKey) { return }
+    if ($listKey -ceq $script:lastTaskListKey) { return }
     $script:lastTaskListKey = $listKey
     $taskListPanel.Children.Clear()
     $taskTrayCount.Text = ('{0} 项' -f $items.Count)
@@ -484,7 +493,7 @@ function Apply-PetSnapshot($data) {
         petState = $data.petState; label = $data.label; counts = $data.counts
         tasks = @($data.tasks | Select-Object id,title,state,label,kindLabel)
     })
-    if ($visualKey -eq $script:lastPetVisualKey) { return }
+    if ($visualKey -ceq $script:lastPetVisualKey) { return }
     $script:lastPetVisualKey = $visualKey
     $taskTrayEmpty.Text = '暂时没有活动任务'
     $script:basePetState = [string]$data.petState
@@ -548,9 +557,21 @@ $script:startBridge = {
     $process.StartInfo = $startInfo
     try { $null = $process.Start(); return $process } catch { $process.Dispose(); throw }
 }
+$script:bridgeSnapshotFloorUtc = [datetime]::UtcNow
 $null = Update-BridgeSupervisor $script:bridgeSupervisor $script:startBridge
 $script:bridge = $script:bridgeSupervisor.Process
-$script:bridgeSnapshotFloorUtc = [datetime]::UtcNow
+
+function Get-BridgeErrorHint($errorInfo) {
+    $detail = [string]$errorInfo.message
+    if ($detail -match '(?i)\b(401|unauthorized|unauthenticated)\b|登录|sign in') { return '请在 Codex 重新登录后刷新额度' }
+    if ($detail -match '(?i)\b(429|rate limit)\b|频繁') { return '请求过于频繁，请稍后刷新' }
+    if ($detail -match '(?i)ENOENT|not found|找不到') { return '未找到 Codex，请右键运行诊断' }
+    if ($detail -match '(?i)EACCES|EPERM|permission|拒绝访问') { return '读取受限，请右键运行诊断' }
+    if ($detail -match '(?i)timeout|timed out|ECONN|ENOTFOUND|超时|网络') { return '请检查网络或代理后刷新' }
+    if ($errorInfo.scope -eq 'bridge') { return '数据服务中断，正在自动重连…' }
+    if ($errorInfo.scope -in @('activity','threads')) { return '任务读取失败，请右键运行诊断' }
+    return '额度暂不可用，请刷新或运行诊断'
+}
 
 $uiTimer = [Windows.Threading.DispatcherTimer]::new()
 $uiTimer.Interval = [TimeSpan]::FromMilliseconds(250)
@@ -569,14 +590,14 @@ $uiTimer.add_Tick({
     $script:bridge = $script:bridgeSupervisor.Process
     $bridgeExited = $null -eq $script:bridge -or $script:bridge.HasExited
     if (($nowUtc - $script:lastForegroundProbeUtc).TotalMilliseconds -ge 500) {
-        Remember-CodexForegroundWindow
+        Update-AnimationVisibility
+        if ($animationTimer.IsEnabled) { Remember-CodexForegroundWindow }
         $script:lastForegroundProbeUtc = $nowUtc
     }
-    if (Test-Path -LiteralPath $stateFile) {
-        try {
-            $stateFileInfo = Get-Item -LiteralPath $stateFile
-            if ($stateFileInfo.LastWriteTimeUtc -ne $script:lastStateFileWriteUtc) {
-                $data = Get-Content -Raw -Encoding UTF8 -LiteralPath $stateFile | ConvertFrom-Json
+    try {
+        $stateFileInfo = [IO.FileInfo]::new($stateFile)
+        if ($stateFileInfo.Exists -and $stateFileInfo.LastWriteTimeUtc -ne $script:lastStateFileWriteUtc) {
+                $data = [IO.File]::ReadAllText($stateFile) | ConvertFrom-Json
                 # Cached activity from before this process started is not live.
                 $script:lastPetSnapshot = if ($stateFileInfo.LastWriteTimeUtc -ge $script:bridgeSnapshotFloorUtc) { $data.pet } else { $null }
                 $nowSeconds = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
@@ -594,18 +615,30 @@ $uiTimer.add_Tick({
                 if ($null -ne $data.error) {
                     if ($data.error.scope -eq 'activity') {
                         $script:lastPetSnapshot = $null
-                    } else { $statusText.Text = [string]$data.error.message }
+                    }
+                    $statusText.Text = Get-BridgeErrorHint $data.error
+                    $statusText.ToolTip = $statusText.Text
+                    $script:hadBridgeError = $true
+                } elseif ($script:hadBridgeError) {
+                    $statusText.ToolTip = $null
+                    $script:hadBridgeError = $false
+                    if ($data.quota) { Apply-Snapshot $data.quota }
+                    else { $statusText.Text = '数据桥已恢复，等待额度更新…' }
                 }
                 $script:lastStateFileWriteUtc = $stateFileInfo.LastWriteTimeUtc
-            }
-        } catch {
-            # The bridge may be between two small file writes; retry on the next tick.
         }
+    } catch {
+        # A concurrent state replacement can race the read. Keep the last
+        # timestamp so the next tick retries, and always enforce freshness.
     }
     if (-not (Test-PetSnapshotFresh $script:lastPetSnapshot $bridgeExited ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()))) {
         Set-ActivityOffline
     }
-    if ($bridgeExited) { $statusText.Text = 'Codex 数据桥暂不可用，正在自动重连…' }
+    if ($bridgeExited) {
+        $statusText.Text = '数据桥离线，正在自动重连…'
+        $statusText.ToolTip = '若持续离线，请右键桌宠选择“运行诊断”，检查 Node.js 和 Codex。'
+        $script:hadBridgeError = $true
+    }
     if ($script:installProcess) { $statusText.Text = '正在下载并校验更新…' }
 })
 $uiTimer.Start()
@@ -623,7 +656,7 @@ $codexLifecycleTimer = [Windows.Threading.DispatcherTimer]::new()
 $codexLifecycleTimer.Interval = [TimeSpan]::FromMilliseconds(500)
 $codexLifecycleTimer.add_Tick({
     try {
-        $running = @(Get-CodexDesktopProcesses -IncludeHidden).Count -gt 0
+        $running = Test-CodexDesktopRunning
         $decision = Get-PetCloseDecision $script:codexMissingPolls $running 2
         $script:codexMissingPolls = $decision.MissingPolls
         if ($decision.Close) { $window.Close() }
@@ -663,6 +696,27 @@ function Open-UsageGuide {
     $info = [Diagnostics.ProcessStartInfo]::new($guide)
     $info.UseShellExecute = $true
     $null = [Diagnostics.Process]::Start($info)
+}
+function Open-PetDiagnostics {
+    try {
+        if ($script:diagnosticsProcess) {
+            if (-not $script:diagnosticsProcess.HasExited) { return }
+            $script:diagnosticsProcess.Dispose()
+            $script:diagnosticsProcess = $null
+        }
+        $entry = Join-Path $appRoot 'Diagnostics.ps1'
+        if (-not [IO.File]::Exists($entry)) { throw '缺少 Diagnostics.ps1，请完整解压 Windows 发布包。' }
+        $info = [Diagnostics.ProcessStartInfo]::new()
+        $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $entry + '"'
+        $info.WorkingDirectory = [IO.Path]::GetTempPath()
+        $info.UseShellExecute = $false
+        $info.CreateNoWindow = $true
+        $info.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+        $info.EnvironmentVariables.Remove('PSModulePath')
+        $info.EnvironmentVariables['YANXIAOBEI_DATA_DIR'] = $dataRoot
+        $script:diagnosticsProcess = [Diagnostics.Process]::Start($info)
+    } catch { $null = [Windows.MessageBox]::Show($_.Exception.Message, '燕小北 · 无法运行诊断') }
 }
 
 $updatePreferencePath = Join-Path $dataRoot 'update-preferences.json'
@@ -814,6 +868,7 @@ function Show-ReleaseUpdateDialog($result) {
     return [string]$dialog.Tag
 }
 function Start-UpdateCheck([bool]$manual) {
+    if ($manual) { $autoUpdateTimer.Stop() }
     if ($script:installProcess) { $statusText.Text = '正在下载并校验更新…'; return }
     if ($null -ne $script:updateProcess) {
         if ($manual) { $script:updateManual = $true; $statusText.Text = '正在检查 GitHub 更新…' }
@@ -825,28 +880,37 @@ function Start-UpdateCheck([bool]$manual) {
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true
-    $info.RedirectStandardError = $true
     # Start.vbs uses Windows PowerShell 5.1; its inherited code page may not be UTF-8.
     # Node always writes UTF-8 JSON, including Chinese GitHub release notes.
     $info.StandardOutputEncoding = [Text.Encoding]::UTF8
     try {
         $script:updateProcess = [Diagnostics.Process]::Start($info)
+        $script:updateOutput = $script:updateProcess.StandardOutput.ReadToEndAsync()
+        $script:updateDeadline = [datetime]::UtcNow.AddSeconds(15)
         $script:updateManual = $manual
         if ($manual) { $statusText.Text = '正在检查 GitHub 更新…' }
         $updateTimer.Start()
     } catch {
-        if ($manual) { $null = [Windows.MessageBox]::Show($_.Exception.Message, '检查更新失败') }
+        if ($manual) { $null = [Windows.MessageBox]::Show('无法启动更新检查。请右键运行诊断，确认 Node.js 和安装文件可用。', '检查更新失败') }
         elseif ($script:autoUpdateAttempts -lt 2) { Schedule-AutoUpdateCheck 8000 }
     }
 }
 $updateTimer.add_Tick({
     if ($script:installProcess) { Update-InstallHandoff; return }
-    if ($null -eq $script:updateProcess -or -not $script:updateProcess.HasExited) { return }
+    if ($null -eq $script:updateProcess) { return }
+    $timedOut = -not ($script:updateProcess.HasExited -and $script:updateOutput.IsCompleted)
+    if ($timedOut -and [datetime]::UtcNow -lt $script:updateDeadline) { return }
     $updateTimer.Stop()
     $process = $script:updateProcess
     $script:updateProcess = $null
     try {
-        $result = $process.StandardOutput.ReadToEnd() | ConvertFrom-Json
+        if ($timedOut) {
+            if (-not $process.HasExited) { $process.Kill() }
+            throw '检查更新超时，请检查网络和代理后重试。'
+        }
+        if ($process.ExitCode -ne 0) { throw '检查更新未完成，请右键运行诊断并检查 Node.js。' }
+        $result = $script:updateOutput.GetAwaiter().GetResult() | ConvertFrom-Json
+        if ($result.status -notin @('error','update','current','ahead','no-release')) { throw '更新信息格式无效，请稍后重试。' }
         if ($result.status -eq 'error') {
             if ($script:updateManual) {
                 $statusText.Text = '检查更新失败'
@@ -877,10 +941,10 @@ $updateTimer.add_Tick({
             [IO.File]::WriteAllText($updatePreferencePath, ('{"ignoredVersion":"' + $result.latest + '"}'), [Text.UTF8Encoding]::new($false))
         }
     } catch {
-        if ($script:updateManual) { $null = [Windows.MessageBox]::Show($_.Exception.Message, '检查更新失败') }
+        if ($script:updateManual) { $statusText.Text = '检查更新失败'; $null = [Windows.MessageBox]::Show($_.Exception.Message, '检查更新失败') }
         elseif ($script:autoUpdateAttempts -lt 2) { Schedule-AutoUpdateCheck 8000 }
     }
-    finally { $script:updateManual = $false; $process.Dispose() }
+    finally { $script:updateManual = $false; $script:updateOutput = $null; $process.Dispose() }
 })
 
 function Initialize-PetMenu {
@@ -904,11 +968,13 @@ function Initialize-PetMenu {
     $updateItem.add_Click({ Start-UpdateCheck $true })
     $helpItem = [Windows.Controls.MenuItem]::new(); $helpItem.Header = '使用说明'
     $helpItem.add_Click({ Open-UsageGuide })
+    $diagnosticsItem = [Windows.Controls.MenuItem]::new(); $diagnosticsItem.Header = '运行诊断'
+    $diagnosticsItem.add_Click({ Open-PetDiagnostics })
     $clearItem = [Windows.Controls.MenuItem]::new(); $clearItem.Header = '清除完成 / 错误提醒'
     $clearItem.add_Click({ Send-BridgeCommand 'clear-ready' })
     $exitItem = [Windows.Controls.MenuItem]::new(); $exitItem.Header = '关闭桌宠'
     $exitItem.add_Click({ $window.Close() })
-    foreach ($item in @($openItem, $script:quotaMenuItem, $script:taskMenuItem, $script:followMenuItem, [Windows.Controls.Separator]::new(), $refreshItem, $clearItem, $helpItem, $updateItem, [Windows.Controls.Separator]::new(), $exitItem)) {
+    foreach ($item in @($openItem, $script:quotaMenuItem, $script:taskMenuItem, $script:followMenuItem, [Windows.Controls.Separator]::new(), $refreshItem, $clearItem, $helpItem, $diagnosticsItem, $updateItem, [Windows.Controls.Separator]::new(), $exitItem)) {
         $null = $menu.Items.Add($item)
     }
     $menu.add_Opened({
@@ -984,6 +1050,7 @@ foreach ($surface in @($petImage, $headerDragArea)) {
 $window.add_Loaded({
     $window.UpdateLayout()
     try {
+        $script:restoringSettings = $true
         if (Test-Path -LiteralPath $settingsPath) {
             $savedUi = Get-Content -Raw -Encoding UTF8 -LiteralPath $settingsPath | ConvertFrom-Json
             # Read both fields before either setter persists them.
@@ -992,10 +1059,28 @@ $window.add_Loaded({
             Set-QuotaVisible $savedQuotaVisible
             Set-TaskTrayExpanded $savedTasksVisible
         }
-    } catch {}
+    } catch {} finally { $script:restoringSettings = $false }
     if ($ExpandedTest) { Set-QuotaVisible $true; Set-TaskTrayExpanded $true }
     Set-WindowPositionClamped $window.Left $window.Top $false
     Schedule-AutoUpdateCheck 1500
+})
+
+function Confirm-PetStartup {
+    if ($script:startupReadyName -cnotmatch '^Local\\YanXiaoBei-Started-[0-9a-f]{32}$') { return }
+    try {
+        $ready = [Threading.EventWaitHandle]::OpenExisting($script:startupReadyName)
+        try { $null = $ready.Set() } finally { $ready.Dispose() }
+    } catch {} finally { $script:startupReadyName = $null }
+}
+$window.add_ContentRendered({
+    Confirm-PetStartup
+    if (-not $script:sessionMonitor) {
+        try {
+            Initialize-CodexWindowApi
+            [YanXiaoBei.WindowActivation]::MonitorSession($true)
+            $script:sessionMonitor = $true
+        } catch {}
+    }
 })
 
 $window.add_Closed({
@@ -1011,6 +1096,9 @@ $window.add_Closed({
     $countdownTimer.Stop()
     $codexLifecycleTimer.Stop()
     $animationTimer.Stop()
+    if ($script:sessionMonitor) { [YanXiaoBei.WindowActivation]::MonitorSession($false) }
+    if ($script:verifiedDesktop) { $script:verifiedDesktop.Dispose() }
+    if ($script:diagnosticsProcess) { $script:diagnosticsProcess.Dispose() }
     Stop-BridgeSupervisor $script:bridgeSupervisor
     try { $singleInstance.ReleaseMutex() } catch {}
     $singleInstance.Dispose()

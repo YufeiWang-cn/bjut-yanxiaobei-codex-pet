@@ -1,4 +1,5 @@
 const { spawn } = require('child_process');
+const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { ActivityLedger, SessionActivityReader, SessionIndexReader } = require(path.join(__dirname, 'activity-state.js'));
@@ -17,6 +18,7 @@ let lastQuotaRequestAt = 0;
 let quotaAfterTurnTimer = null;
 let quotaTaskStatesInitialized = false;
 let threadsInFlight = false;
+let threadsError = null;
 let lastStatePayload = '';
 let currentLogPath = null;
 let currentLogOffset = 0;
@@ -34,7 +36,7 @@ const pending = new Map();
 const quotaRequestRevisions = new Map();
 const activity = new Map();
 const previousQuotaTaskStates = new Map();
-const ledger = new ActivityLedger(activity);
+const ledger = new ActivityLedger(activity, acceptThreadEvent);
 // Recent desktop approval-response logs omit conversationId. Keep the owning
 // task by request ID so only the matching waiting state is released.
 const approvalThreads = new Map();
@@ -47,9 +49,11 @@ const runtimeStatusByThread = new Map();
 const observedThreads = new Set();
 const monitorStartedAt = Date.now();
 const threadMetadata = new Map();
-const BRIDGE_VERSION = '0.2.11';
+const BRIDGE_VERSION = '0.2.12';
 const READY_TTL_MS = 10 * 60 * 1000;
 const ACTIVE_STALE_MS = 12 * 60 * 60 * 1000;
+const MAX_REMOVED_THREADS = 256;
+const removedThreads = new Map();
 const LOG_SCAN_BYTES = 4 * 1024 * 1024;
 const ACTIVE_POLL_MS = 200;
 const IDLE_POLL_MS = 500;
@@ -66,10 +70,69 @@ const sourceHealth = {
   desktopLog: { available: false, lastSuccessAt: 0, lastErrorAt: 0, error: null },
 };
 const sessionReader = new SessionActivityReader(profileRoots.map(root => path.join(root, 'sessions')), ledger, fs,
-  (id, event) => event.promptType === 'input' || manualWaitingThreads.has(id) || reviewerByThread.get(id) === 'user');
+  (id, event) => event.promptType === 'input' || manualWaitingThreads.has(id) || reviewerByThread.get(id) === 'user',
+  (id, at) => changeThreadVisibility(id, 'missing', at));
 const sessionIndexReader = new SessionIndexReader(profileRoots, rememberSessionTitle, fs);
 let sessionSourceAvailable = false;
 let lastHeartbeatAt = 0;
+
+// Never restore prior tasks from the UI cache. Restore only bounded, title-free
+// watermarks so replaying a log after a restart cannot undo a deletion.
+function threadKey(id) {
+  return createHash('sha256').update(id).digest('hex');
+}
+function restoreRemovals() {
+  try {
+    const previous = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    if (Array.isArray(previous.pet?.tasks) && monitorStartedAt - previous.updatedAt < ACTIVE_STALE_MS) {
+      for (const { id } of previous.pet.tasks) {
+        if (typeof id === 'string') sessionReader.watchPrevious(id, previous.rolloutParents?.[threadKey(id)]);
+      }
+    }
+    const records = previous.removedThreads;
+    if (!Array.isArray(records)) return;
+    for (const { key, state, at } of records.slice(-MAX_REMOVED_THREADS)) {
+      if (!/^[a-f0-9]{64}$/.test(key) || !['deleted', 'archived', 'missing', 'restored'].includes(state)) continue;
+      if (Number.isFinite(at) && at <= monitorStartedAt && monitorStartedAt - at < ACTIVE_STALE_MS) {
+        removedThreads.set(key, { key, state, at });
+      }
+    }
+  } catch { /* No prior cache or an incomplete snapshot. */ }
+}
+function threadRemoval(id) {
+  if (!removedThreads.size || !id || typeof id !== 'string') return;
+  return removedThreads.get(threadKey(id));
+}
+function threadHidden(id) {
+  const record = threadRemoval(id);
+  return !!record && record.state !== 'restored';
+}
+function acceptThreadEvent(id, at, source) {
+  const record = threadRemoval(id);
+  if (!record) return true;
+  if (at <= record.at) return false;
+  if (record.state === 'restored') return true;
+  // A genuinely new turn can follow a file move or an unarchive by another
+  // desktop process. Mere status/list responses can be stale and cannot revive it.
+  if (record.state === 'deleted' || source !== 'session') return false;
+  changeThreadVisibility(id, 'restored', at - 1);
+  return true;
+}
+function changeThreadVisibility(id, state, at = Date.now()) {
+  if (!id || typeof id !== 'string') return;
+  const key = threadKey(id);
+  const prior = removedThreads.get(key);
+  if (prior && (at < prior.at || prior.state === 'deleted' || (at === prior.at && state === prior.state))) return;
+  removedThreads.delete(key);
+  removedThreads.set(key, { key, state, at });
+  if (removedThreads.size > MAX_REMOVED_THREADS) removedThreads.delete(removedThreads.keys().next().value);
+  lastStatePayload = '';
+  if (state === 'restored') return;
+  forgetApprovals(id);
+  for (const cache of [activity, ledger.latest, threadMetadata, observedThreads, runtimeStatusByThread,
+    previousQuotaTaskStates, reviewerByThread, manualWaitingThreads]) cache.delete(id);
+  sessionReader.forget(id);
+}
 
 function findCodexExecutable() {
   if (process.env.CODEX_EXE && fs.existsSync(process.env.CODEX_EXE)) return process.env.CODEX_EXE;
@@ -126,6 +189,15 @@ function diagnosticsSnapshot() {
 }
 function writeCombinedState() {
   fs.mkdirSync(dataRoot, { recursive: true });
+  for (const [key, record] of removedThreads) {
+    if (combinedState.updatedAt - record.at >= ACTIVE_STALE_MS) removedThreads.delete(key);
+  }
+  combinedState.removedThreads = [...removedThreads.values()];
+  combinedState.rolloutParents = {};
+  for (const { id } of combinedState.pet?.tasks || []) {
+    const parents = sessionReader.verifiedParents(id);
+    if (parents.length) combinedState.rolloutParents[threadKey(id)] = parents;
+  }
   combinedState.diagnostics = diagnosticsSnapshot();
   const json = JSON.stringify(combinedState);
   // The UI must never observe a half-written JSON document. Tests and very old
@@ -149,7 +221,10 @@ function persist(payload) {
     combinedState.quota = payload;
     if (combinedState.error?.scope === 'quota') combinedState.error = null;
   }
-  else if (payload.type === 'error') combinedState.error = payload;
+  else if (payload.type === 'error') {
+    if (payload.scope === 'activity' && combinedState.error?.scope === payload.scope && combinedState.error.message === payload.message) return;
+    combinedState.error = payload;
+  }
   combinedState.updatedAt = Date.now();
   try { writeCombinedState(); } catch {}
   if (process.parentPort) process.parentPort.postMessage(payload);
@@ -342,7 +417,7 @@ function cleanTitle(value) {
 function rememberThreads(result) {
   if (!result || !Array.isArray(result.data)) return;
   for (const thread of result.data) {
-    if (!thread || !thread.id) continue;
+    if (!thread || !thread.id || threadHidden(thread.id)) continue;
     let scope = sessionReader.classify(thread.id, thread);
     // thread/list defaults to interactive cli/vscode sources. Some Codex
     // versions omit the source field from the returned summary, so trust the
@@ -366,7 +441,7 @@ function rememberThreads(result) {
   }
 }
 function rememberSessionTitle(entry) {
-  if (!entry?.id || !cleanTitle(entry.thread_name)) return;
+  if (!entry?.id || !cleanTitle(entry.thread_name) || threadHidden(entry.id)) return;
   const updatedAt = Date.parse(entry.updated_at || '') || 0;
   const previous = threadMetadata.get(entry.id);
   if (!previous || updatedAt >= previous.updatedAt) {
@@ -379,12 +454,20 @@ function readSessionIndexTitles() {
 }
 
 function applyRuntimeStatus(threadId, status, timestamp = Date.now()) {
-  if (!threadId || !status || sessionReader.scopes.get(threadId) === 'excluded') return;
+  if (!threadId || !status || threadHidden(threadId) || sessionReader.scopes.get(threadId) === 'excluded') return;
   const type = String(status.type || status).toLowerCase();
   const flags = Array.isArray(status.activeFlags) ? status.activeFlags.map(String) : [];
   const waiting = flags.some(flag => /waitingOnApproval|waitingOnUserInput/i.test(flag));
   const previous = runtimeStatusByThread.get(threadId);
-  runtimeStatusByThread.set(threadId, type + ':' + flags.sort().join(','));
+  const current = type + ':' + flags.sort().join(',');
+  const live = activity.get(threadId);
+  if (previous === current && type === 'active' && live && !live.terminal
+      && waiting === live.approvals.has('app-server-status')) {
+    // Keep an unchanged runtime heartbeat from changing the visible event time.
+    live.lastRuntimeAt = timestamp;
+    return;
+  }
+  runtimeStatusByThread.set(threadId, current);
   if (type === 'active') {
     observedThreads.add(threadId);
     if (!sessionReader.isRoot(threadId)) sessionReader.classify(threadId, {source:'appServer'});
@@ -406,6 +489,15 @@ function processLogLine(line) {
   if (!line) return;
   let threadId = extractConversationId(line);
   const timestamp = lineTimestamp(line);
+  if (Date.now() - timestamp >= ACTIVE_STALE_MS) return;
+  if (threadId && /\bresponse_routed\b/.test(line) && /\berrorCode=null\b/.test(line)) {
+    const method = line.match(/\bmethod=thread\/(delete|archive|unarchive)(?=\s|$)/)?.[1];
+    if (method) {
+      changeThreadVisibility(threadId, { delete: 'deleted', archive: 'archived', unarchive: 'restored' }[method], timestamp);
+      return;
+    }
+  }
+  if (threadId && !acceptThreadEvent(threadId, timestamp)) return;
   const turnId = line.match(/(?:turnId|latestTurnId)=([0-9a-f-]{20,})/i)?.[1] || null;
   if (threadId && line.includes('Reasoning summary turn-start config resolved')) {
     const reviewer = line.match(/\bresolvedApprovalsReviewer=(user|auto_review)\b/i)?.[1]?.toLowerCase();
@@ -549,8 +641,7 @@ function pruneActivity() {
   const now = Date.now();
   for (const [threadId, item] of activity) {
     if ((item.state === 'ready' || item.state === 'failed') && now - item.lastEventAt > READY_TTL_MS) activity.delete(threadId);
-    else if (item.state === 'active' && now - item.lastEventAt > ACTIVE_STALE_MS) activity.delete(threadId);
-    else if (item.state === 'waiting' && now - item.lastEventAt > ACTIVE_STALE_MS) activity.delete(threadId);
+    else if (!item.terminal && now - Math.max(item.lastEventAt, item.lastRuntimeAt || 0) > ACTIVE_STALE_MS) activity.delete(threadId);
   }
 }
 function emitPetState() {
@@ -609,14 +700,14 @@ function emitPetState() {
   else if (active > 0) { petState = 'running'; label = '思考中'; }
 
   const payload = {
-    type: 'pet-state', bridgeVersion: BRIDGE_VERSION, bridgeConnected: initialized, petState, label,
+    type: 'pet-state', bridgeVersion: BRIDGE_VERSION, bridgeConnected: initialized, threadsError, petState, label,
     counts: { total: tasks.length, active: active + waiting, running: active, waiting, ready, failed },
     tasks,
     source: runtimeStatusByThread.size ? 'app-server-status+session-events' : sessionSourceAvailable ? 'session-events+desktop-log' : currentLogPath ? 'desktop-log' : 'unavailable',
     sources: { appServer: initialized, session: sessionSourceAvailable, desktopLog: !!currentLogPath },
     fetchedAt: Math.floor(Date.now() / 1000),
   };
-  const semantic = JSON.stringify({ petState, label, counts: payload.counts, tasks, source: payload.source, sources: payload.sources });
+  const semantic = JSON.stringify({ petState, label, counts: payload.counts, tasks, source: payload.source, sources: payload.sources, threadsError });
   if (semantic !== lastStatePayload || Date.now() - lastHeartbeatAt >= 5000) {
     lastStatePayload = semantic;
     lastHeartbeatAt = Date.now();
@@ -628,7 +719,7 @@ function pollDesktopActivity() {
   let activityError = null;
   try {
     let filePath = currentLogPath;
-    if (!filePath || now - lastLogDiscoveryAt >= LOG_DISCOVERY_MS) {
+    if (now - lastLogDiscoveryAt >= LOG_DISCOVERY_MS) {
       const discovered = latestDesktopLog();
       lastLogDiscoveryAt = now;
       if (discovered) filePath = discovered;
@@ -648,9 +739,15 @@ function pollDesktopActivity() {
     activityError = error;
   }
   try {
-    const sessionIds = new Set([...observedThreads, ...ledger.latest.keys()]);
+    // Keep the 200 ms hot path for live tasks, including unclassified ones.
+    // Idle and historical sessions only need the regular discovery sweep.
+    const sessionIds = new Set(activity.keys());
     if (now - lastRecentSessionSweepAt >= RECENT_SESSION_SCAN_MS) {
-      for (const id of sessionReader.recentIds(now, ACTIVE_STALE_MS)) sessionIds.add(id);
+      for (const id of sessionReader.recentIds(now, ACTIVE_STALE_MS)) {
+        if (threadRemoval(id)?.state !== 'deleted') sessionIds.add(id);
+      }
+      for (const id of observedThreads) sessionIds.add(id);
+      for (const id of ledger.latest.keys()) sessionIds.add(id);
       lastRecentSessionSweepAt = now;
     }
     const available = sessionReader.poll(sessionIds, now);
@@ -708,7 +805,10 @@ function handleMessage(message) {
     }
     if (kind === 'threads') threadsInFlight = false;
     if (message.error) {
-      if (kind === 'threads') sourceFailed('appServer', message.error.message || 'thread/list failed');
+      if (kind === 'threads') {
+        threadsError = true;
+        sourceFailed('appServer', message.error.message || 'thread/list failed');
+      }
       persist({ type: 'error', scope: kind, message: message.error.message || 'Codex 返回了未知错误' });
       return;
     }
@@ -717,10 +817,11 @@ function handleMessage(message) {
       else persist({ type: 'error', scope: 'quota', message: '本次查询未返回 Codex 额度' });
     }
     if (kind === 'threads' && message.result) {
+      if (threadsError) { threadsError = null; lastStatePayload = ''; }
       sourceSucceeded('appServer');
       rememberThreads(message.result);
       readSessionIndexTitles();
-      lastStatePayload = '';
+      if (combinedState.error?.scope === 'threads') combinedState.error = null;
       emitPetState();
     }
     return;
@@ -730,9 +831,17 @@ function handleMessage(message) {
     if (snapshot) { quotaEventRevision += 1; persist(snapshot); }
     else readRateLimits();
   }
+  const visibility = { 'thread/deleted': 'deleted', 'thread/archived': 'archived', 'thread/unarchived': 'restored' }[message.method];
+  if (visibility && message.params?.threadId) {
+    changeThreadVisibility(message.params.threadId, visibility);
+    emitPetState();
+    if (visibility === 'restored') readThreads();
+    return;
+  }
   if (message.method === 'thread/name/updated' || message.method === 'thread/started') readThreads();
   if (message.method === 'thread/status/changed') {
     const threadId = message.params?.threadId;
+    if (threadHidden(threadId)) return;
     if (threadId && (threadMetadata.has(threadId) || sessionReader.isRoot(threadId))) {
       applyRuntimeStatus(threadId, message.params.status, Date.now());
       emitPetState();
@@ -841,6 +950,7 @@ process.on('SIGTERM', shutdown);
 if (!process.parentPort) process.stdin.on('end', shutdown);
 process.on('exit', () => { try { if (appServer) appServer.kill(); } catch {} });
 
+restoreRemovals();
 readSessionIndexTitles();
 pollDesktopActivity();
 startAppServer();
@@ -861,6 +971,5 @@ scheduleActivityPoll();
 const threadTimer = setInterval(() => {
   readSessionIndexTitles();
   readThreads();
-  lastStatePayload = '';
   emitPetState();
 }, 20_000);

@@ -6,7 +6,7 @@
 
 原生素材版 · Windows 增强版 · macOS 增强版（实验性）
 
-当前版本 **0.2.11**。[下载发布包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.11) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
+当前版本 **0.2.12**。[下载发布包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
 
 0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
 
@@ -14,9 +14,9 @@
 
 0.2.10 为 Pro 100、Pro 200 和 Pro 500 增加了[专属额度提示](docs/PREVIEW.md)。确认只有周额度时，5H 行显示“∞ 无 5H 限制 · 计入周额度”。剩余比例和重置时间请看 7D。若 Codex 提供五小时额度，5H 行会自动恢复进度条和倒计时。
 
-0.2.11 改进 Windows 自更新。以后从本版点击“立即更新”，桌宠会在后台下载并校验安装包，准备好后才退出。下载或校验失败时仍可继续使用。
+0.2.12 修复了会话删除或归档后仍留在任务活动中的问题。右键选择“运行诊断”可以检查任务、额度和更新环境，复制脱敏报告。Windows 更新器增加下载重试和启动确认，重启未确认时会保留旧文件备份。
 
-**Windows 0.2.6 / 0.2.7 用户请先点“暂时忽略”**，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.11/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.11.zip)，解压到旧目录外，双击 `Repair.cmd` 并选择原安装根目录。升级后请确认 `VERSION.txt` 为 0.2.11。详见[更新排错](docs/FAQ.md)。
+**Windows 0.2.6 / 0.2.7 用户请先点“暂时忽略”**，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)，解压到旧目录外，双击 `Repair.cmd` 并选择原安装根目录。升级后请确认 `VERSION.txt` 为 0.2.12。详见[更新排错](docs/FAQ.md)。
 
 [安装指南](docs/INSTALL.md) · [Mac 专用指南](docs/MACOS.md) · [效果展示](docs/PREVIEW.md) · [常见问题](docs/FAQ.md)
 
@@ -41,7 +41,7 @@
 
 三种版本互不依赖。只想留一只宠物，可隐藏 Codex 原生桌宠，再运行对应系统的增强版。Windows 文件不能直接在 Mac 运行，Mac 请使用新增目录。
 
-> 0.2.11 提供 Mac **源码运行包与 .app 构建流程**，尚未签名、公证或完成 Mac 实机验收。暂未提供 Linux 增强版。Windows 独立包可原目录自动更新，Mac 源码包会提示并打开 GitHub Release。
+> 0.2.12 提供 Mac **源码运行包与 .app 构建流程**，尚未签名、公证或完成 Mac 实机验收。暂未提供 Linux 增强版。Windows 独立包可原目录自动更新，Mac 源码包会提示并打开 GitHub Release。
 
 ## 快速开始
 
@@ -58,7 +58,7 @@ Windows 也可运行 `scripts/Install-CodexPet.ps1`；首次不覆盖同名目�
 1. 安装并登录 Codex，确认能够执行任务。
 2. 安装 [Node.js 22+](https://nodejs.org/en/download)，启用 PATH；默认入口使用 Windows PowerShell 5.1。
 3. 完整解压，进入 `windows-companion`，双击 **Start.vbs**。
-4. 右键可分别隐藏额度气泡、任务队列，或关闭桌宠。
+4. 右键可分别隐藏额度气泡、任务队列，运行诊断或关闭桌宠。
 
 无需 `npm install`、API Key 或原生版。正常入口不留下终端；排错用 `Start-Debug.cmd`，该入口故意保留终端。[详细指南](docs/INSTALL.md)
 

@@ -14,7 +14,7 @@ fs.writeFileSync(path.join(sessions,`rollout-2026-09-22T12-00-00-${id}.jsonl`),[
 fs.writeFileSync(path.join(profile,'session_index.jsonl'),JSON.stringify({id,thread_name:'全新电脑任务',updated_at:new Date().toISOString()})+'\n');
 const child=spawn(process.execPath,[path.join(root,'windows-companion','quota-bridge.js')],{
   cwd:path.join(root,'windows-companion'),windowsHide:true,
-  env:{...process.env,CODEX_HOME:profile,USERPROFILE:path.join(temporary,'new-user'),HOME:path.join(temporary,'new-user'),
+  env:{...process.env,CODEX_EXE:'',CODEX_LOG_DIR:path.join(temporary,'logs'),CODEX_HOME:profile,USERPROFILE:path.join(temporary,'new-user'),HOME:path.join(temporary,'new-user'),
     LOCALAPPDATA:path.join(temporary,'local'),APPDATA:path.join(temporary,'roaming'),
     YANXIAOBEI_DATA_DIR:path.join(temporary,'data'),PATH:''},stdio:['pipe','pipe','pipe']
 });

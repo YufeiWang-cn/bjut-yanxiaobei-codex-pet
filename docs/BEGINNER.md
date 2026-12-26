@@ -8,7 +8,7 @@
 - 只想给 Codex 自带桌宠换成燕小北，不要额外额度面板：下载 bjut-yanxiaobei-native.zip。Windows / 兼容的 Mac 宿主使用同一份素材。
 - Mac 电脑，想看额度和任务：下载 bjut-yanxiaobei-macos.zip。注意：目前是实验性源码包，首次仍需按下面步骤构建，尚无经过 Mac 实机验收的签名安装包。
 - 想改代码时，下载 bjut-yanxiaobei-codex-pet.zip。
-- 电脑上已有 Windows 0.2.6 或 0.2.7 时，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.11/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.11.zip)，按第四步修复。新安装不需要这个包。
+- 电脑上已有 Windows 0.2.6 或 0.2.7 时，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)，按第四步修复。新安装不需要这个包。
 
 这些包互不依赖。不要把旧的 CodexQuotaPet.zip、YanXiaoBeiPrivatePet.zip 当成最新版，也不要混合不同版本中的文件。
 
@@ -203,6 +203,8 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 - 5H 显示五小时额度，7D 显示每周额度。0.2.10 起，Pro 用户看到“∞ 无 5H 限制”时，用量仍计入周额度，剩余比例和重置时间请看 7D。-- 表示暂无可用数据。
 - “重置 ×N”：只是可用次数，不能点击购买或兑换。-- 表示未知，不等于 0。
 - 任务列表是观察到的近期活动，不是全部历史任务。需要确认、出错、完成提醒的优先级高于思考；有疑问先展开列表。
+- 删除或归档会话后，桌宠会在确认变化后移除对应任务。只关闭聊天窗口或切换会话不会清除仍在运行的任务。
+- 任务或额度不更新时，右键选择“运行诊断”，查看提示并按需点“重新检测”。需要反馈时可以点“复制诊断报告”。报告不会自动发送。
 
 ## 第四步：自动启动、更新与卸载
 
@@ -212,13 +214,15 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 增强版启动时检查 GitHub Release。首次网络失败会在本次启动中静默重试一次，右键“检查更新”也可主动检查。“暂时忽略”只影响本次运行，“忽略此版本”会一直保持到出现更高版本。Mac 用户请从发布页下载新版源码，按 Mac 指南重新构建。
 
-### Windows 旧版怎么升到 0.2.11？
+### Windows 旧版怎么升到 0.2.12？
 
-先看原安装目录里的 VERSION.txt。0.2.8 至 0.2.10 独立包用户可以右键“检查更新”并点“立即更新”，或双击根目录 Update.vbs。更新完成后请确认 VERSION.txt 为 0.2.11。以后从 0.2.11 点击“立即更新”，桌宠会等到新版下载完并通过校验后才退出。
+先看原安装目录里的 VERSION.txt。0.2.8 至 0.2.11 独立包用户可以右键“检查更新”并点“立即更新”，或双击根目录 Update.vbs。更新完成后请确认 VERSION.txt 为 0.2.12。从 0.2.11 起，桌宠会等到新版下载完并通过校验后才退出。
 
-如果是 0.2.6 或 0.2.7，旧更新器可能会遇到“目录正在使用”。请按以下步骤操作。
+从 0.2.12 发起更新时，窗口会提示下载、校验、安装和启动进度。如果下载中断后提示选择 ZIP，可以选同一版本的 bjut-yanxiaobei-windows.zip。若提示未确认启动，先保留提示中的备份，打开 Codex，再双击 windows-companion/Start.vbs。
 
-- 在旧版提示中点“暂时忽略”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.11/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.11.zip)，完整解压到旧安装目录之外的新文件夹。保留里面的 ZIP，不用再次解压。
+如果是 0.2.6 或 0.2.7，请不要点“立即更新”。旧更新器可能会遇到“目录正在使用”或“找不到 Get-FileHash”。请按以下步骤操作。
+
+- 在旧版提示中点“暂时忽略”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)，完整解压到旧安装目录之外的新文件夹。保留里面的 ZIP，不用再次解压。
 - 双击 Repair.cmd。选中旧版的 bjut-yanxiaobei-windows 文件夹，里面应有 VERSION.txt、Update.vbs 和 Uninstall.vbs。若自行修改过同名程序或文档，请先备份。
 - 核对路径和版本后点“是”。无需退出 Codex，个人设置会保留。成功后仍从原来的位置启动。
 

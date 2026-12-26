@@ -2,18 +2,25 @@
 const fs = require('fs');
 const path = require('path');
 const { StringDecoder } = require('string_decoder');
+const { createHash } = require('crypto');
+
+function directoryDigest(directory) {
+  return createHash('sha256').update(directory).digest('hex');
+}
 
 // Keep terminal watermarks even after a reminder is dismissed/expired. Replaying
 // a rotated log must not resurrect a completed turn or refresh its reminder TTL.
 class ActivityLedger {
-  constructor(activity) { this.activity = activity; this.latest = new Map(); }
+  constructor(activity, acceptEvent = () => true) {
+    this.activity = activity; this.latest = new Map(); this.acceptEvent = acceptEvent;
+  }
   put(id, value) {
     this.latest.set(id, value);
     if (value.state === 'stopped') this.activity.delete(id);
     else this.activity.set(id, value);
   }
   start(id, at, turnId = null, source = 'log') {
-    if (!id || !Number.isFinite(at)) return;
+    if (!id || !Number.isFinite(at) || !this.acceptEvent(id, at, source)) return;
     const previous = this.latest.get(id);
     if (previous) {
       if (turnId && turnId === previous.turnId) return;
@@ -32,7 +39,7 @@ class ActivityLedger {
       confirmed: source === 'session', retired, approvals: new Set(), terminal: false });
   }
   finish(id, state, at, turnId = null, silent = false) {
-    if (!id || !Number.isFinite(at)) return;
+    if (!id || !Number.isFinite(at) || !this.acceptEvent(id, at)) return;
     const previous = this.latest.get(id);
     if (previous) {
       if (at < previous.startedAt || (turnId && previous.retired?.has(turnId))) return;
@@ -131,10 +138,12 @@ function threadScope(metadata) {
 }
 
 class SessionActivityReader {
-  constructor(root, ledger, io = fs, shouldWait = () => true) {
+  constructor(root, ledger, io = fs, shouldWait = () => true, onDisappeared = () => {}) {
     this.roots = [...new Set((Array.isArray(root) ? root : [root]).filter(Boolean))];
     this.root = this.roots[0] || null; this.ledger = ledger; this.io = io;
     this.shouldWait = shouldWait;
+    this.onDisappeared = onDisappeared;
+    this.missing = new Map();
     this.files = new Map(); this.cursors = new Map(); this.scannedAt = 0;
     this.limit = 4 * 1024 * 1024;
     this.startedAt = Date.now();
@@ -158,8 +167,29 @@ class SessionActivityReader {
     return this.scopes.get(id) || 'unknown';
   }
   isRoot(id) { return this.scopes.get(id) === 'root'; }
-  readScope(file, id) {
-    const stat = this.io.statSync(file);
+  verifiedParents(id) {
+    const files = this.files.get(id);
+    if (!files) return this.missing.get(id)?.parents || [];
+    if (!this.isRoot(id) || !files.some(file => this.metadataCache.has(file))) return [];
+    return files.map(file => directoryDigest(path.dirname(file)));
+  }
+  watchPrevious(id, parents) {
+    if (Array.isArray(parents) && parents.length && parents.every(key => /^[a-f0-9]{64}$/.test(key))) {
+      this.missing.set(id, { parents, firstMissingAt: null });
+    }
+  }
+  forget(id) {
+    for (const [file, metadata] of this.metadataCache) {
+      if (metadata.id !== id) continue;
+      this.cursors.delete(file);
+      this.metadataCache.delete(file);
+    }
+    this.scopes.delete(id);
+    this.missing.delete(id);
+    this.files.delete(id);
+    this.recentCache = this.recentCache.filter(key => key !== id);
+  }
+  readScope(file, id, stat = this.io.statSync(file)) {
     const cached = this.metadataCache.get(file);
     if (cached && cached.ino === stat.ino && stat.size >= cached.size) return cached.scope;
     const bytes = Buffer.alloc(Math.min(stat.size, 256 * 1024));
@@ -175,7 +205,7 @@ class SessionActivityReader {
       const recordId = record.payload?.id || record.payload?.session_id;
       if (record.type !== 'session_meta' || recordId !== id) return 'unknown';
       const scope = this.classify(id, record.payload);
-      if (scope !== 'unknown') this.metadataCache.set(file, { ino: stat.ino, size: length, scope });
+      if (scope !== 'unknown') this.metadataCache.set(file, { id, ino: stat.ino, size: length, scope });
       return scope;
     } catch { return 'unknown'; }
   }
@@ -183,9 +213,11 @@ class SessionActivityReader {
     if (!this.root || (this.scannedAt && now - this.scannedAt < this.discoveryIntervalMs)) return;
     this.scannedAt = now;
     const found = new Map();
+    const readable = new Set();
     const visit = directory => {
       let entries;
       try { entries = this.io.readdirSync(directory, { withFileTypes: true }); } catch { return; }
+      readable.add(directory);
       for (const entry of entries) {
         if (entry.isSymbolicLink()) continue;
         const file = path.join(directory, entry.name);
@@ -198,7 +230,27 @@ class SessionActivityReader {
       }
     };
     for (const root of this.roots) visit(root);
+    // Only a previously validated local rollout can disappear. A partial
+    // directory scan, a temporary rename or a move between roots is not proof.
+    for (const id of this.files.keys()) {
+      if (!found.has(id)) this.watchPrevious(id, this.verifiedParents(id));
+    }
     this.files = found;
+    if (!this.missing.size) return;
+    const parents = new Set([...readable].map(directoryDigest));
+    for (const [id, entry] of this.missing) {
+      if (found.has(id)) { this.missing.delete(id); continue; }
+      if (!entry.parents.every(key => parents.has(key))) { entry.firstMissingAt = null; continue; }
+      if (entry.firstMissingAt === null) { entry.firstMissingAt = now; continue; }
+      if (now - entry.firstMissingAt < this.discoveryIntervalMs) continue;
+      const live = this.ledger.activity.get(id);
+      if (live && !live.terminal && Math.max(live.lastRuntimeAt || 0, live.lastEventAt) > entry.firstMissingAt) {
+        entry.firstMissingAt = now;
+        continue;
+      }
+      this.missing.delete(id);
+      this.onDisappeared(id, now);
+    }
   }
   recentIds(now = Date.now(), maxAgeMs = 12 * 60 * 60 * 1000, limit = 64) {
     this.discover(now);
@@ -216,8 +268,7 @@ class SessionActivityReader {
     this.recentCacheAt = now;
     return this.recentCache.slice(0, limit);
   }
-  read(file, id) {
-    const stat = this.io.statSync(file);
+  read(file, id, stat = this.io.statSync(file)) {
     let cursor = this.cursors.get(file);
     if (cursor && cursor.offset === stat.size && cursor.mtime === stat.mtimeMs) return;
     if (!cursor || cursor.ino !== stat.ino || stat.size < cursor.offset || (stat.size === cursor.offset && cursor.mtime !== stat.mtimeMs)) {
@@ -269,17 +320,19 @@ class SessionActivityReader {
     for (const id of ids) {
       requested++;
       // Only read sessions already observed in desktop activity, not every task.
-      const candidates = [];
+      let candidate;
       for (const file of this.files.get(id) || []) {
-        try { candidates.push({ file, mtime: this.io.statSync(file).mtimeMs }); } catch {}
+        try {
+          const stat = this.io.statSync(file);
+          if (!candidate || stat.mtimeMs > candidate.stat.mtimeMs) candidate = { file, stat };
+        } catch { errors++; }
       }
-      candidates.sort((a, b) => b.mtime - a.mtime);
-      if (!candidates.length) continue;
+      if (!candidate) continue;
       try {
         // Inspect provenance before reading ANY lifecycle event, on both OSes.
-        const scope = this.readScope(candidates[0].file, id);
+        const scope = this.readScope(candidate.file, id, candidate.stat);
         if (scope !== 'root') continue;
-        this.read(candidates[0].file, id); available++;
+        this.read(candidate.file, id, candidate.stat); available++;
       } catch { errors++; /* Log fallback remains usable for independently known roots. */ }
     }
     this.lastPoll = { at: now, requested, available, errors };

@@ -16,6 +16,8 @@ $cases = @(
     'tests\test-maintenance.ps1'
     'tests\test-maintenance-edge.ps1'
     'tests\test-bridge-supervisor.ps1'
+    'tests\test-diagnostics.ps1'
+    'tests\test-update-resilience.ps1'
 )
 & $hostExecutable -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $repoRoot 'windows-companion\CodexQuotaPet.ps1') -SmokeTest
 if ($LASTEXITCODE -ne 0) { throw 'Smoke test failed' }
