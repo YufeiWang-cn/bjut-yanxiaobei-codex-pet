@@ -1,0 +1,460 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace YanXiaoBei;
+
+internal sealed partial class PetWindow
+{
+    // Only keep fields displayed by the panel. In particular, do not retain
+    // JsonDocuments, diagnostic messages, unrelated session data or credit titles.
+    private readonly record struct Counts(int Total, int Running, int Waiting, int Ready, int Failed);
+    private readonly record struct TaskRow(string Id, string Title, string State, string Label, string Kind);
+    private readonly record struct Meter(double? Remaining, DateTimeOffset? ResetAt);
+    private readonly record struct QuotaView(
+        string Plan, bool WeeklyOnly, Meter FiveHours, Meter Week,
+        int? Credits, DateTimeOffset? Expires, DateTimeOffset? Fetched);
+
+    private readonly List<TaskRow> taskRows = [];
+    private Counts? shownCounts;
+    private string? shownPetState;
+    private string? shownPetLabel;
+    private long? activityHeartbeat;
+    private bool activityOffline;
+    private QuotaView? lastQuota;
+    private string? panelErrorScope;
+
+    private static JsonElement PanelField(JsonElement obj, string name) =>
+        obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) ? value : default;
+
+    private static string PanelString(JsonElement obj, string name, string fallback = "")
+    {
+        var field = PanelField(obj, name);
+        if (field.ValueKind != JsonValueKind.String) return fallback;
+        try { return field.GetString() is { Length: > 0 } text ? text : fallback; }
+        // A JS UTF-16 title limit can leave an escaped unpaired surrogate.
+        // Keep the readable prefix without discarding the other tasks or restarting Node.
+        catch (InvalidOperationException)
+        {
+            string raw = field.GetRawText();
+            if (raw.Length >= 8 && raw[^7] == '\\' && raw[^6] == 'u')
+            {
+                try { return JsonSerializer.Deserialize<string>(raw[..^7] + "\"") ?? fallback; }
+                catch (JsonException) { }
+            }
+            return fallback;
+        }
+    }
+
+    private static long? PanelNumber(JsonElement obj, string name)
+    {
+        var field = PanelField(obj, name);
+        return field.ValueKind == JsonValueKind.Number && field.TryGetInt64(out long value) ? value : null;
+    }
+
+    private static int? PanelCount(JsonElement obj, string name) =>
+        PanelNumber(obj, name) is long n ? (int)Math.Clamp(n, 0, int.MaxValue) : null;
+
+    // Handles both a single stdout message and a complete bridge-state.json snapshot.
+    // On startup an old cache can supply quota, never live activity or stale errors.
+    private void ApplyBridgeState(JsonElement state, bool allowActivity = true)
+    {
+        var type = PanelString(state, "type");
+        var quota = type == "snapshot" ? state : PanelField(state, "quota");
+        if (PanelString(quota, "windowLayout") == "5h-7d")
+            ApplyQuota(quota);
+        if (!allowActivity) return;
+
+        var pet = type == "pet-state" ? state : PanelField(state, "pet");
+        var error = type == "error" ? state : PanelField(state, "error");
+        var scope = PanelString(error, "scope");
+        if (type is "" or "pet-state")
+        {
+            activityHeartbeat = PanelNumber(pet, "fetchedAt");
+            if (scope != "activity" && IsActivityFresh()) ApplyActivity(pet);
+            else SetActivityOffline();
+        }
+
+        if (error.ValueKind == JsonValueKind.Object)
+        {
+            if (scope == "activity") SetActivityOffline();
+            var hint = BridgeErrorHint(scope, PanelString(error, "message"));
+            ShowPanelError(scope, hint, hint);
+        }
+        else if (panelErrorScope is string previous && ErrorResolved(previous, type, pet))
+        {
+            panelErrorScope = null;
+            var status = Control<TextBlock>("StatusText");
+            status.ToolTip = null;
+            if (lastQuota is QuotaView q) ShowQuotaStatus(q);
+            else status.Text = "数据桥已恢复，等待额度更新…";
+        }
+    }
+
+    // A standalone heartbeat cannot clear an unrelated error. A full snapshot
+    // has already applied the bridge's own per-source recovery rules.
+    private static bool ErrorResolved(string scope, string type, JsonElement pet)
+    {
+        if (type == "" || scope == "offline") return true;
+        if (type == "snapshot") return scope == "quota";
+        if (type != "pet-state") return false;
+        return scope switch
+        {
+            "activity" => true,
+            "threads" => PanelField(pet, "threadsError").ValueKind is
+                JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.False,
+            "bridge" => PanelField(pet, "bridgeConnected").ValueKind == JsonValueKind.True,
+            _ => false
+        };
+    }
+
+    private bool IsActivityFresh() =>
+        activityHeartbeat is long timestamp && IsFreshAt(timestamp, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
+    private static bool IsFreshAt(long timestamp, long now) => timestamp >= now - 15 && timestamp <= now + 5;
+
+    private void CheckActivityFreshness(bool bridgeExited)
+    {
+        if (bridgeExited || !IsActivityFresh()) SetActivityOffline();
+        if (bridgeExited && panelErrorScope != "offline")
+            ShowPanelError("offline", "数据桥离线，正在自动重连…", "若持续离线，请右键桌宠选择“运行诊断”，检查 Node.js 和 Codex。");
+    }
+
+    private void ShowPanelError(string scope, string text, string tooltip)
+    {
+        panelErrorScope = scope;
+        var status = Control<TextBlock>("StatusText");
+        status.Text = text;
+        status.ToolTip = tooltip;
+    }
+
+    // The bridge error may contain paths or account data. Never forward its raw text to a tooltip.
+    private static string BridgeErrorHint(string scope, string message)
+    {
+        bool Matches(string pattern) => Regex.IsMatch(message, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (Matches(@"\b(401|unauthorized|unauthenticated)\b|登录|sign in")) return "请在 Codex 重新登录后刷新额度";
+        if (Matches(@"\b(429|rate limit)\b|频繁")) return "请求过于频繁，请稍后刷新";
+        if (Matches("ENOENT|not found|找不到")) return "未找到 Codex，请右键运行诊断";
+        if (Matches("EACCES|EPERM|permission|拒绝访问")) return "读取受限，请右键运行诊断";
+        if (Matches("timeout|timed out|ECONN|ENOTFOUND|超时|网络")) return "请检查网络或代理后刷新";
+        return scope switch
+        {
+            "bridge" => "数据服务中断，正在自动重连…",
+            "threads" or "activity" => "任务读取失败，请右键运行诊断",
+            _ => "额度暂不可用，请刷新或运行诊断"
+        };
+    }
+
+    private static readonly Dictionary<uint, SolidColorBrush> panelBrushes = [];
+    private static SolidColorBrush PanelBrush(uint argb)
+    {
+        if (panelBrushes.TryGetValue(argb, out var brush)) return brush;
+        brush = new SolidColorBrush(Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb));
+        brush.Freeze();
+        panelBrushes.Add(argb, brush);
+        return brush;
+    }
+
+    private void SetActivityOffline()
+    {
+        activityHeartbeat = null;
+        if (activityOffline) return;
+        activityOffline = true;
+        shownCounts = null;
+        shownPetState = shownPetLabel = null;
+        SetPetState("idle");
+        var label = Control<TextBlock>("StateLabel");
+        label.Text = " · 状态暂不可用";
+        label.Foreground = PanelBrush(0xffcbd5e1);
+        Control<TextBlock>("PetCaption").Text = "状态离线";
+        Control<Ellipse>("StateDot").Fill = PanelBrush(0xff94a3b8);
+        taskRows.Clear();
+        Control<StackPanel>("TaskListPanel").Children.Clear();
+        var empty = Control<TextBlock>("TaskTrayEmpty");
+        empty.Text = "状态暂不可用，恢复连接后更新";
+        empty.Visibility = Visibility.Visible;
+        Control<TextBlock>("TaskTrayCount").Text = "-- 项";
+        UpdateTaskSummary(null);
+    }
+
+    private void ApplyActivity(JsonElement pet)
+    {
+        bool recovering = activityOffline;
+        activityOffline = false;
+        string state = PanelString(pet, "petState", "idle");
+        string label = PanelString(pet, "label", "空闲中");
+        if (state != shownPetState || label != shownPetLabel)
+        {
+            if (state != shownPetState) SetPetState(state);
+            shownPetState = state;
+            shownPetLabel = label;
+            (uint dot, uint text) = state switch
+            {
+                "running" => (0xff62d6f1, 0xff8fe7f6),
+                "waiting" => (0xffffd166, 0xffffda80),
+                "failed" => (0xffff6b6b, 0xffff9292),
+                "review" => (0xff9b8cff, 0xffb9aeff),
+                _ => (0xff72ddb4, 0xffa1e8cc)
+            };
+            Control<Ellipse>("StateDot").Fill = PanelBrush(dot);
+            var stateLabel = Control<TextBlock>("StateLabel");
+            stateLabel.Foreground = PanelBrush(text);
+            stateLabel.Text = " · " + label;
+            Control<TextBlock>("PetCaption").Text = label;
+        }
+
+        var counts = PanelField(pet, "counts");
+        int waiting = PanelCount(counts, "waiting") ?? 0;
+        int running = PanelCount(counts, "running") ?? Math.Max(0, (PanelCount(counts, "active") ?? 0) - waiting);
+        int ready = PanelCount(counts, "ready") ?? 0;
+        int failed = PanelCount(counts, "failed") ?? 0;
+        int total = PanelCount(counts, "total") ?? (int)Math.Min(int.MaxValue, (long)running + waiting + ready + failed);
+        var summary = new Counts(total, running, waiting, ready, failed);
+        if (summary != shownCounts) UpdateTaskSummary(summary);
+        UpdateTaskRows(PanelField(pet, "tasks"), recovering);
+    }
+
+    private void UpdateTaskSummary(Counts? counts)
+    {
+        shownCounts = counts;
+        static string Format(int? count) => count switch
+        {
+            null => "--", > 99 => "99+", _ => count.Value.ToString(CultureInfo.InvariantCulture)
+        };
+        // These four inline Runs are FrameworkContentElements, not controls.
+        ((Run)window.FindName("TaskTotalValue")).Text = Format(counts?.Total);
+        ((Run)window.FindName("TaskRunningValue")).Text = Format(counts?.Running);
+        ((Run)window.FindName("TaskWaitingValue")).Text = Format(counts?.Waiting);
+        ((Run)window.FindName("TaskReadyValue")).Text = Format(counts?.Ready);
+        var summary = Control<Grid>("TaskSummary");
+        string? text = counts is Counts c
+            ? $"任务 {c.Total} · 进行 {c.Running} · 待确认 {c.Waiting} · 完成 {c.Ready} · 出错 {c.Failed}" : null;
+        summary.ToolTip = text ?? "状态暂不可用；不代表任务已停止";
+        AutomationProperties.SetName(summary, text ?? "状态暂不可用");
+    }
+
+    private void UpdateTaskRows(JsonElement tasks, bool recovering)
+    {
+        // Ignore heartbeat timestamps; unchanged rows keep keyboard focus and layout.
+        var rows = Control<StackPanel>("TaskListPanel").Children;
+        int oldSize = taskRows.Count;
+        int index = 0;
+        if (tasks.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var task in tasks.EnumerateArray())
+            {
+                if (task.ValueKind != JsonValueKind.Object) continue;
+                var row = new TaskRow(PanelString(task, "id"), PanelString(task, "title"),
+                    PanelString(task, "state"), PanelString(task, "label"), PanelString(task, "kindLabel", "Codex"));
+                if (index >= taskRows.Count)
+                {
+                    rows.Add(CreateTaskButton(row));
+                    taskRows.Add(row);
+                }
+                else if (taskRows[index] != row)
+                {
+                    var replacement = CreateTaskButton(row);
+                    rows.RemoveAt(index);
+                    rows.Insert(index, replacement);
+                    taskRows[index] = row;
+                }
+                index++;
+            }
+        }
+        if (index < oldSize)
+        {
+            rows.RemoveRange(index, oldSize - index);
+            taskRows.RemoveRange(index, oldSize - index);
+        }
+        if (!recovering && index == oldSize) return;
+        Control<TextBlock>("TaskTrayCount").Text = $"{index} 项";
+        var empty = Control<TextBlock>("TaskTrayEmpty");
+        empty.Text = "暂时没有活动任务";
+        empty.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static readonly FontFamily taskFont = new("Microsoft YaHei UI");
+
+    private Button CreateTaskButton(TaskRow task)
+    {
+        (uint dot, uint text) = task.State switch
+        {
+            "waiting" => (0xffffd166, 0xffffda80),
+            "failed" => (0xffff6b6b, 0xffff9292),
+            "ready" => (0xff9b8cff, 0xffc4bcff),
+            _ => (0xff62d6f1, 0xffa8edf5)
+        };
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(62) });
+        grid.Children.Add(new Ellipse
+        {
+            Width = 7, Height = 7, Fill = PanelBrush(dot),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center
+        });
+        var title = new TextBlock
+        {
+            Text = task.Kind + " · " + task.Title, FontFamily = taskFont, FontSize = 10,
+            Foreground = PanelBrush(0xfff0f3f8), VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 5, 0)
+        };
+        Grid.SetColumn(title, 1);
+        grid.Children.Add(title);
+        var badge = new Border
+        {
+            Width = 60, Height = 22, CornerRadius = new CornerRadius(7),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
+            Background = PanelBrush((dot & 0x00ffffff) | 0x30000000),
+            Child = new TextBlock
+            {
+                Text = task.Label, FontFamily = taskFont, FontSize = 10, FontWeight = FontWeights.SemiBold,
+                Foreground = PanelBrush(text), TextAlignment = TextAlignment.Center,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+        Grid.SetColumn(badge, 2);
+        grid.Children.Add(badge);
+        var button = new Button
+        {
+            Style = (Style)window.FindResource("TaskButton"), Tag = task.Id, Content = grid,
+            Margin = new Thickness(0, 0, 0, 4), ToolTip = title.Text + "\n点击在 Codex 中打开此任务"
+        };
+        AutomationProperties.SetName(button, $"{task.Kind}，{task.Title}，{task.Label}");
+        button.Click += OpenTask;
+        return button;
+    }
+
+    private void OpenTask(object sender, RoutedEventArgs args)
+    {
+        if (sender is Button { Tag: string { Length: > 0 } id }) OpenCodex(id);
+        args.Handled = true;
+    }
+
+    private static DateTimeOffset? PanelTime(JsonElement obj, string name, bool milliseconds = false)
+    {
+        if (PanelNumber(obj, name) is not long value || value <= 0) return null;
+        if (milliseconds)
+            return value <= 253402300799999L ? DateTimeOffset.FromUnixTimeMilliseconds(value) : null;
+        return value <= 253402300799L ? DateTimeOffset.FromUnixTimeSeconds(value) : null;
+    }
+
+    private static Meter ReadMeter(JsonElement obj)
+    {
+        var used = PanelField(obj, "usedPercent");
+        double? remaining = used.ValueKind == JsonValueKind.Number &&
+            used.TryGetDouble(out double n) && double.IsFinite(n) ? Math.Clamp(100d - n, 0d, 100d) : null;
+        return new Meter(remaining, PanelTime(obj, "resetsAt"));
+    }
+
+    private void ApplyQuota(JsonElement quota)
+    {
+        var primary = PanelField(quota, "primary");
+        var secondary = PanelField(quota, "secondary");
+        var credits = PanelField(quota, "resetCredits");
+        string plan = PanelString(quota, "planLabel");
+        if (string.IsNullOrWhiteSpace(plan))
+        {
+            plan = PanelString(quota, "planType").Trim().ToUpperInvariant();
+            if (plan.Length == 0) plan = "CODEX";
+        }
+
+        // The bridge normalizes the slots and establishes weekly-only mode on a complete read.
+        // Partial responses and old caches must not turn a missing window into "unlimited".
+        var week = ReadMeter(secondary);
+        var q = new QuotaView(plan,
+            PanelField(quota, "proWeeklyOnly").ValueKind == JsonValueKind.True &&
+            primary.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined && week.Remaining.HasValue,
+            ReadMeter(primary), week,
+            credits.ValueKind == JsonValueKind.Object ? PanelCount(credits, "availableCount") ?? 0 : null,
+            PanelTime(credits, "expiresAt"),
+            PanelTime(quota, "fetchedAtMs", true) ?? PanelTime(quota, "fetchedAt"));
+        if (q == lastQuota) return;
+        lastQuota = q;
+        RefreshQuotaDisplay();
+    }
+
+    private void RefreshQuotaDisplay()
+    {
+        if (lastQuota is not QuotaView q) return;
+        // Keep the 5H track measured while displaying the Pro badge.
+        Control<Grid>("FiveHourMeter").Visibility = q.WeeklyOnly ? Visibility.Hidden : Visibility.Visible;
+        Control<Border>("ProWeeklyNote").Visibility = q.WeeklyOnly ? Visibility.Visible : Visibility.Collapsed;
+        SetMeter("FiveHourValue", "FiveHourBar", q.FiveHours);
+        SetMeter("WeeklyValue", "WeeklyBar", q.Week);
+        var reset = Control<TextBlock>("ResetCreditValue");
+        reset.Text = q.Credits is int count ? $"重置 ×{count}" : "重置 --";
+        reset.ToolTip = q.Credits is null ? "当前账号接口未提供可重置次数"
+            : q.Expires is DateTimeOffset expiry ? $"最近一张 {expiry.ToLocalTime():yyyy-MM-dd HH:mm} 到期"
+            : "可用重置次数（只读显示，不会执行重置）";
+        RefreshMeterTime("FiveHourReset", q.FiveHours, "5 小时额度");
+        RefreshMeterTime("WeeklyReset", q.Week, "每周额度");
+        if (panelErrorScope == null) ShowQuotaStatus(q);
+    }
+
+    private void SetMeter(string valueName, string barName, Meter meter)
+    {
+        var value = Control<TextBlock>(valueName);
+        var bar = Control<Border>(barName);
+        if (meter.Remaining is not double remaining)
+        {
+            value.Text = "--% 剩余";
+            bar.Width = 0;
+            return;
+        }
+        value.Text = $"{remaining:0}% 剩余";
+        double available = ((Border)bar.Parent).ActualWidth;
+        bar.Width = (available > 0 ? available : 165) * remaining / 100;
+        bar.Background = PanelBrush(remaining switch
+        {
+            <= 20 => 0xffff6b6b,
+            <= 45 => 0xffffd166,
+            _ => 0xff66d9a7
+        });
+    }
+
+    private void ShowQuotaStatus(QuotaView quota)
+    {
+        string when = "更新时间未知";
+        if (quota.Fetched is DateTimeOffset timestamp)
+        {
+            long age = (long)(DateTimeOffset.UtcNow - timestamp).TotalSeconds;
+            when = age switch
+            {
+                < 10 => "刚刚更新",
+                < 60 => $"{age} 秒前更新",
+                < 3600 => $"{age / 60} 分钟前更新",
+                _ => timestamp.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)
+            };
+        }
+        Control<TextBlock>("StatusText").Text = $"{quota.Plan} 额度 · {when}";
+    }
+
+    private static string FormatCountdown(DateTimeOffset? reset)
+    {
+        if (reset is null) return "时间未知";
+        var span = reset.Value - DateTimeOffset.UtcNow;
+        if (span <= TimeSpan.Zero) return "即将重置";
+        return span.Days > 0 ? $"{span.Days}天{span.Hours}小时" : $"{span.Hours}小时{span.Minutes}分";
+    }
+
+    private void RefreshMeterTime(string name, Meter meter, string label)
+    {
+        var control = Control<TextBlock>(name);
+        control.Text = FormatCountdown(meter.ResetAt);
+        control.ToolTip = meter.ResetAt is DateTimeOffset time ? $"{label}于 {time.ToLocalTime():yyyy-MM-dd HH:mm} 重置" : null;
+    }
+
+    private void UpdateCountdowns()
+    {
+        if (lastQuota is not QuotaView q) return;
+        Control<TextBlock>("FiveHourReset").Text = FormatCountdown(q.FiveHours.ResetAt);
+        Control<TextBlock>("WeeklyReset").Text = FormatCountdown(q.Week.ResetAt);
+    }
+}

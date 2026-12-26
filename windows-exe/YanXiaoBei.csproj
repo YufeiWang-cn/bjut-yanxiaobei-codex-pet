@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.3.0-beta.1</Version>
+    <Product>BJUT 燕小北</Product>
+    <Company>BJUT YanXiaoBei project author</Company>
+    <Description>燕小北 · Codex 桌面助手</Description>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon Condition="'$(PetIcon)' != ''">$(PetIcon)</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <SharedPet>../windows-companion</SharedPet>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="$(SharedPet)/MainWindow.xaml" LogicalName="MainWindow.xaml" />
+    <EmbeddedResource Include="$(SharedPet)/animation-timing.json" LogicalName="animation-timing.json" />
+    <EmbeddedResource Include="$(SharedPet)/frames/**/*.png">
+      <LogicalName>frames.%(RecursiveDir)%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+    <Content Include="$(SharedPet)/quota-bridge.js;$(SharedPet)/activity-state.js;$(SharedPet)/platform-paths.js" Link="runtime/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="../LICENSE.md" Link="LICENSE.md" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Content Include="START-HERE.html" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>

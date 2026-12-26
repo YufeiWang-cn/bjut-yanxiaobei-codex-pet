@@ -34,3 +34,6 @@ __pycache__/
 Thumbs.db
 Desktop.ini
 .DS_Store
+windows-exe/bin/
+windows-exe/obj/
+windows-exe/.vs/

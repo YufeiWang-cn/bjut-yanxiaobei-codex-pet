@@ -25,7 +25,7 @@ public static class UninstallDirectoryLock {
 try{
     $query=New-Fixture 'query'
     $runtime='function Get-CompanionNode { return '''+$node.Replace("'","''")+''' }'
-    [IO.File]::WriteAllText((Join-Path $query 'windows-companion\Runtime.ps1'),$runtime)
+    [IO.File]::WriteAllText((Join-Path $query 'windows-companion\Runtime.ps1'),$runtime,[Text.UTF8Encoding]::new($true))
     foreach($case in @(
         @{Status='error';Fail=$true;Text='检查更新失败';Message='fixture network failure'},
         @{Status='current';Fail=$false;Text='最新版本'},

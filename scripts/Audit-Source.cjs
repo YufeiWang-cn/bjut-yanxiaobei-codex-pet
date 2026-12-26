@@ -6,10 +6,10 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { TextDecoder } = require('node:util');
 const excludedDirs = new Set(['.git', '.codex', '.test-output', 'node_modules', 'dist', 'logs', 'sessions', '__pycache__', '.release-backups']);
-const topDirs = new Set(['codex-native', 'windows-companion', 'macos-companion', '.github', 'docs', 'scripts', 'tests']);
+const topDirs = new Set(['codex-native', 'windows-companion', 'windows-exe', 'macos-companion', '.github', 'docs', 'scripts', 'tests']);
 const topFiles = new Set(['README.md', 'CHANGELOG.md', 'LICENSE.md', '.gitignore', '.gitattributes', 'VERSION.txt', 'START-HERE.html']);
 const binaryExtensions = new Set(['.png', '.gif', '.webp']);
-const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py']);
+const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py', '.cs', '.csproj']);
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 function privateFile(name) {
   return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
@@ -32,6 +32,9 @@ function audit(root, { syntax = true, complete = true } = {}) {
   function walk(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name.localeCompare(b.name))) {
       const absolute = path.join(dir, entry.name), relative = path.relative(root, absolute).split(path.sep).join('/');
+      // A linked worktree has a gitdir pointer file in place of the usual .git directory.
+      if (relative === '.git' && entry.isFile()) { excluded.push(relative); continue; }
+      if (entry.isDirectory() && /^windows-exe\/(?:obj|bin|\.vs)$/.test(relative)) { excluded.push(relative + '/'); continue; }
       if (entry.isSymbolicLink()) { fail(relative, 'symlink/reparse point is not publishable'); continue; }
       if (entry.isDirectory()) {
         if (excludedDirs.has(entry.name.toLowerCase())) { excluded.push(relative + '/'); continue; }
@@ -86,6 +89,11 @@ function audit(root, { syntax = true, complete = true } = {}) {
   const version = texts.get('VERSION.txt')?.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version || '')) fail('VERSION.txt','invalid version');
   if (complete) {
+    const beta = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+-beta\.[1-9]\d*)<\/Version>/)?.[1];
+    if (!beta) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE beta version');
+    else for (const file of ['windows-exe/START-HERE.html','windows-exe/README.md','README.md','CHANGELOG.md']) {
+      if (!texts.get(file)?.includes(beta)) fail(file, 'EXE preview version differs from project');
+    }
     // Historical versions in upgrade instructions must not satisfy the current release checks.
     const markers = {
       'README.md': '当前版本 **'+version+'**',

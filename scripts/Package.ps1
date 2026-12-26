@@ -44,7 +44,7 @@ function Get-SourceFiles([string[]]$directories, [string[]]$files) {
             if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Symlink not allowed in release: $($file.FullName)" }
             $relative = $file.FullName.Substring($repoRoot.Length+1).Replace('\','/')
             # A positive directory list plus a runtime-data deny list, independent of git status.
-            if ($relative -match '(^|/)(\.git|\.codex|\.test-output|node_modules|dist|logs|sessions|__pycache__|\.release-backups)(/|$)' -or
+            if ($relative -match '(^|/)(windows-exe/(bin|obj|\.vs)|\.git|\.codex|\.test-output|node_modules|dist|logs|sessions|__pycache__|\.release-backups)(/|$)' -or
                 $file.Name -match '^(auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json|update-preferences\.json|autostart-.*\.flag|\.env.*)$' -or
                 $file.Name -match '(\.(log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(db|sqlite)-[^.]+)$|^(Thumbs\.db|Desktop\.ini|\.DS_Store)$') { continue }
             $items += [pscustomobject]@{ Source=$file.FullName; Relative=$relative }
@@ -73,7 +73,7 @@ function Write-ReleaseZip([string]$name, $entries) {
     } finally { $archive.Dispose() }
 }
 
-$repository = Get-SourceFiles @('codex-native','windows-companion','macos-companion','.github','docs','scripts','tests') @('README.md','CHANGELOG.md','LICENSE.md','.gitignore','.gitattributes','VERSION.txt','START-HERE.html')
+$repository = Get-SourceFiles @('codex-native','windows-companion','windows-exe','macos-companion','.github','docs','scripts','tests') @('README.md','CHANGELOG.md','LICENSE.md','.gitignore','.gitattributes','VERSION.txt','START-HERE.html')
 Write-ReleaseZip 'bjut-yanxiaobei-codex-pet' $repository
 
 $native = @(Get-SourceFiles @('codex-native','docs') @('LICENSE.md','scripts/Install-CodexPet.ps1','scripts/Uninstall-CodexPet.ps1','scripts/Uninstall-CodexPet.command','VERSION.txt','START-HERE.html')) | Where-Object { $_.Relative -notlike 'docs/releases/*' }
