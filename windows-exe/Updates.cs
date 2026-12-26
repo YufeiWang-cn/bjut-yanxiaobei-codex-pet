@@ -16,8 +16,7 @@ using System.Xml.Linq;
 
 namespace YanXiaoBei;
 
-// The EXE and the PowerShell ZIP have different layouts. Hand off only to the
-// validated project release page, never install a ZIP over the EXE directory.
+// The EXE channel only consumes the dedicated Setup asset, never a script ZIP.
 internal sealed class Updates : IDisposable
 {
     internal const string Releases = "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases";
@@ -62,6 +61,7 @@ internal sealed class Updates : IDisposable
     internal sealed record Release(Number Number, string Version, string Summary)
     {
         public string Link => Prefix + Version;
+        public string? Warning { get; init; }
     }
 
     private static string Summarize(string body)
@@ -142,6 +142,7 @@ internal sealed class Updates : IDisposable
     internal static async Task<Release?> FetchAsync(CancellationToken token, HttpClient? client = null)
     {
         var local = Number.Parse(Program.Version) ?? throw new InvalidDataException();
+        Release? feed = null;
         foreach (bool atom in new[] { true, false })
         {
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -154,7 +155,17 @@ internal sealed class Updates : IDisposable
                 using var response = await (client ?? Client).SendAsync(request, budget.Token).ConfigureAwait(false);
                 response.EnsureSuccessStatusCode();
                 var text = await response.Content.ReadAsStringAsync(budget.Token).ConfigureAwait(false);
-                return Select(text, atom, local);
+                var release = Select(text, atom, local);
+                // Atom can lag behind a prerelease. A beta with no visible upgrade
+                // also checks the list that carries the explicit prerelease flags.
+                if (!atom) return release ?? feed;
+                if (release != null && (!local.Beta.HasValue || release.Number.CompareTo(local) > 0)) return release;
+                feed = release;
+            }
+            catch (Exception ex) when (!atom && feed != null && !token.IsCancellationRequested &&
+                ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException)
+            {
+                return feed with { Warning = ErrorMessage(ex) + " 未能核实完整的预发布列表。" };
             }
             catch (Exception ex) when (atom && !token.IsCancellationRequested &&
                 ex is HttpRequestException or OperationCanceledException or XmlException or InvalidDataException)
@@ -230,6 +241,17 @@ internal sealed class Updates : IDisposable
             // Proxy discovery may block before the first await. Keep it off the dispatcher.
             var result = await Task.Run(() => FetchAsync(token), token);
             if (token.IsCancellationRequested) return;
+            if (result?.Warning != null)
+            {
+                if (manual)
+                {
+                    status("仅获取到部分更新信息");
+                    if (MessageBox.Show(owner, $"当前版本 {Program.Version}，订阅源中可见的最高版本为 {result.Version}。\n" +
+                        result.Warning + "\n\n是否打开 GitHub 发布页手动查看？", "检查更新",
+                        MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes) OpenRelease(null);
+                }
+                return;
+            }
             if (manual) status("检查更新完成");
             if (result == null || result.Number.CompareTo(Number.Parse(Program.Version)!.Value) <= 0)
             {
@@ -239,19 +261,7 @@ internal sealed class Updates : IDisposable
                 return;
             }
             if (!manual && IsIgnored(preferences, result.Version)) return;
-            var dialog = CreateDialog(result);
-            if (owner.IsVisible) dialog.Owner = owner;
-            dialog.ShowDialog();
-            if (token.IsCancellationRequested) return;
-            if (dialog.Tag is "open") OpenRelease(result);
-            if (dialog.Tag is "ignore")
-            {
-                try { Ignore(preferences, result.Version); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    MessageBox.Show(owner, "无法保存忽略的版本，请检查桌宠设置目录的写入权限。", "燕小北更新");
-                }
-            }
+            Offer(result);
         }
         catch (Exception ex) when (!token.IsCancellationRequested)
         {
@@ -265,6 +275,30 @@ internal sealed class Updates : IDisposable
         }
         catch (Exception) when (token.IsCancellationRequested) { }
         finally { checking = false; }
+    }
+
+    internal void Offer(Release result)
+    {
+        var dialog = CreateDialog(result);
+        if (owner.IsVisible) dialog.Owner = owner;
+        dialog.ShowDialog();
+        if (lifetime.IsCancellationRequested) return;
+        switch (dialog.Tag)
+        {
+            case "update":
+                UpdatePrompt.Run(owner, result, status, () => OpenRelease(result));
+                break;
+            case "open":
+                OpenRelease(result);
+                break;
+            case "ignore":
+                try { Ignore(preferences, result.Version); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    MessageBox.Show(owner, "无法保存忽略的版本，请检查桌宠设置目录的写入权限。", "燕小北更新");
+                }
+                break;
+        }
     }
 
     private void OpenRelease(Release? release)
@@ -306,7 +340,7 @@ internal sealed class Updates : IDisposable
         Grid.SetRow(notes, 1);
         grid.Children.Add(notes);
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        foreach (var (label, action) in new[] { ("打开发布页", "open"), ("忽略此版本", "ignore"), ("暂时忽略", "later") })
+        foreach (var (label, action) in new[] { ("立即更新", "update"), ("打开发布页", "open"), ("忽略此版本", "ignore"), ("暂时忽略", "later") })
         {
             var button = new Button
             {

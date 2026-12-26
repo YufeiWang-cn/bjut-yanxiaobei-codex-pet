@@ -8,7 +8,7 @@
 
 当前版本 **0.2.12**。[下载发布包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
 
-**Windows EXE 开发预览 0.3.0-beta.2** · [安装、迁移与卸载说明](windows-exe/README.md)。支持当前用户安装和便携运行。先右键关闭旧版桌宠，再双击 `YanXiaoBei-0.3.0-beta.2-win-x64-Setup.exe`。安装版沿用个人设置，卸载默认保留设置。
+**Windows EXE 开发预览 0.3.0-beta.3** · [安装、迁移、更新与卸载说明](windows-exe/README.md)。安装版和便携版均支持在桌宠内点击“立即更新”，校验通过后原地更新并重启。beta.1 和 beta.2 需先手动升级一次。脚本版可继续使用 0.2.12。
 
 0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
 

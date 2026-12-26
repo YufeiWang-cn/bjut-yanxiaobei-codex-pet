@@ -167,6 +167,7 @@ internal static class Diagnostics
         try
         {
             var latest = await Updates.FetchAsync(token).ConfigureAwait(false);
+            if (latest?.Warning != null) return new("GitHub", "订阅源可用。" + latest.Warning, true);
             return latest == null ? new("GitHub", "可以读取发布列表，暂无匹配的版本。") :
                 new("GitHub", "可以读取项目发布列表。");
         }

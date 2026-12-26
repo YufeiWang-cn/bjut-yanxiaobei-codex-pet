@@ -24,7 +24,8 @@ internal static class Program
     {
         bool test = args is ["--self-test"] or ["--verify-live"];
         bool watcher = args is ["--watch"] or ["--watch-next"];
-        bool followed = args is ["--follow"];
+        bool restarting = args is ["--after-update"];
+        bool followed = args is ["--follow"] || restarting;
         try
         {
             if (test) return SelfTest.Run(args[0] == "--verify-live");
@@ -51,18 +52,26 @@ internal static class Program
             {
                 var ready = Environment.GetEnvironmentVariable("YANXIAOBEI_START_READY");
                 Environment.SetEnvironmentVariable("YANXIAOBEI_START_READY", null);
+                if (restarting && (ready == null || !Regex.IsMatch(ready, @"^Local\\YanXiaoBei-Started-[0-9a-f]{32}\z"))) return 2;
                 Bridge.ValidateRuntime();
                 using var pet = new PetWindow(root, desktop);
                 Directory.CreateDirectory(root);
-                try { desktop.InitializeFollow(); }
-                catch (Exception ex) { MessageBox.Show(ex.Message, "跟随 Codex 启动"); }
+                if (!restarting)
+                {
+                    try { desktop.InitializeFollow(); }
+                    catch (Exception ex) { MessageBox.Show(ex.Message, "跟随 Codex 启动"); }
+                }
                 if (!followed && !desktop.IsRunning())
                 {
                     MessageBox.Show("请先打开 Codex 桌面客户端并登录。" + (desktop.IsFollowing
                         ? "已开启跟随，打开 Codex 后会启动当前设置的桌宠。" : "然后重新双击 YanXiaoBei.exe。"), "燕小北");
                     return 0;
                 }
-                pet.Run(() => Confirm(ready));
+                pet.Run(() =>
+                {
+                    Confirm(ready);
+                    if (restarting) desktop.ResumeOwnWatcher();
+                }, checkForUpdates: !restarting);
             }
             finally { instance.ReleaseMutex(); }
             return 0;
@@ -70,7 +79,7 @@ internal static class Program
         catch (Exception ex)
         {
             if (test) Console.Error.WriteLine(ex);
-            else if (!watcher)
+            else if (!watcher && !restarting)
                 MessageBox.Show("启动失败，请确认已完整解压 Windows EXE 包。\n" + ex.Message,
                     "燕小北", MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;

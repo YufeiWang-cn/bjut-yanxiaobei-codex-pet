@@ -166,6 +166,14 @@ internal sealed class Migration
         }
     }
 
+    internal void PauseForUpdate()
+    {
+        CheckDirectory(startup);
+        if (Inspect(shortcut) != Link.Installed) return;
+        PauseWatcher();
+        Restore(enabled);
+    }
+
     internal void Install(bool follow)
     {
         CheckDirectory(data);

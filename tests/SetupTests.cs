@@ -27,6 +27,7 @@ internal static class SetupTests
             Console.WriteLine("PASS WPF install, repair and uninstall wizard layouts");
             SetupMigrationTests.Run(root);
             SetupLifecycleTests.Run(root);
+            SetupUpdateTests.Run(root);
             Console.WriteLine("PASS setup " + Build.Version);
         }
         finally

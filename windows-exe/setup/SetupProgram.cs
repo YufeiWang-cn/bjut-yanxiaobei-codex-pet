@@ -21,10 +21,14 @@ internal static class SetupProgram
             // Run outside Home so Windows can release the original Uninstall.exe.
             if (args.Length == 0 || test) return Handoff(test);
             if (args.Length != 1 || (args[0] != "--remove" && args[0] != "--check-ui")) return 2;
+            try { PrepareRemoval(args[0] == "--check-ui"); }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
             if (args[0] == "--check-ui") { TestWindows(true); return 0; }
             bool remove = true;
 #else
             if (test) { SetupTests.Run(); return 0; }
+            if (args.Length == 2 && args[0] == "--update")
+                return Upgrade.Run(args[1], SetupMutex);
             if (args.Length != 0) return 2;
             bool remove = false;
 #endif
@@ -94,21 +98,69 @@ internal static class SetupProgram
     }
 
 #if REMOVE
+    private const string ImageName = "Uninstall.exe";
+    private const string HandoffEvent = @"Local\YanXiaoBei-Uninstall-";
+
+    private static void PrepareRemoval(bool test)
+    {
+        string directory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        string id = TempCleanup.Check(directory, ImageName);
+        using var ready = EventWaitHandle.OpenExisting(HandoffEvent + id);
+        using var parent = Process.GetProcessById(int.Parse(Environment.GetEnvironmentVariable("YXB_REMOVE_PARENT")));
+        TempCleanup.Schedule(directory, ImageName);
+        ready.Set();
+        if (!test && !parent.WaitForExit(10000)) throw new IOException("原卸载程序尚未退出，请稍后重试。");
+    }
+
     private static int Handoff(bool test)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "BJUT-YanXiaoBei-" + Guid.NewGuid().ToString("N"));
+        string id = Guid.NewGuid().ToString("N");
+        string directory = Path.Combine(Path.GetTempPath(), TempCleanup.Prefix + id);
+        string temporary = Path.Combine(directory, ImageName);
+        using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, HandoffEvent + id, out bool created);
+        if (!created || Directory.Exists(directory)) throw new IOException("卸载临时目录已在使用中。");
         Directory.CreateDirectory(directory);
-        string temporary = Path.Combine(directory, "Uninstall.exe");
-        string source = Assembly.GetExecutingAssembly().Location;
-        File.Copy(source, temporary, false);
-        var info = new ProcessStartInfo(temporary, test ? "--check-ui" : "--remove")
-            { UseShellExecute = false, WorkingDirectory = directory };
-        using var child = Process.Start(info);
-        if (!test) return 0;
-        if (!child.WaitForExit(60000)) throw new TimeoutException("Uninstaller test timeout");
-        File.Delete(temporary);
-        Directory.Delete(directory, false);
-        return child.ExitCode;
+        bool copied = false;
+        try
+        {
+            TempCleanup.Check(directory, ImageName);
+            using (var input = File.OpenRead(Assembly.GetExecutingAssembly().Location))
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                copied = true;
+                input.CopyTo(output);
+            }
+            var info = new ProcessStartInfo(temporary, test ? "--check-ui" : "--remove")
+                { UseShellExecute = false, WorkingDirectory = directory };
+            using var parent = Process.GetCurrentProcess();
+            info.EnvironmentVariables["YXB_REMOVE_PARENT"] = parent.Id.ToString();
+            using var child = Process.Start(info);
+            var elapsed = Stopwatch.StartNew();
+            while (!ready.WaitOne(100))
+            {
+                if (child.HasExited && !ready.WaitOne(0))
+                    throw new IOException("无法准备卸载和临时文件清理，请检查 Windows PowerShell 和临时目录后重试。");
+                if (elapsed.ElapsedMilliseconds > 60000 && !ready.WaitOne(0))
+                    throw new TimeoutException("启动卸载程序超时，请稍后重试。");
+            }
+            if (!test) return 0;
+            if (!child.WaitForExit(60000)) throw new TimeoutException("Uninstaller test timeout");
+            // Test the production cleanup, without letting this parent hide failures.
+            for (int i = 0; i < 100 && Directory.Exists(directory); i++) Thread.Sleep(100);
+            if (Directory.Exists(directory)) throw new IOException("Uninstaller left temporary files");
+            return child.ExitCode;
+        }
+        finally
+        {
+            // If launch or preparation failed, no cleanup worker took responsibility.
+            if (!ready.WaitOne(0) && Directory.Exists(directory))
+            {
+                TempCleanup.Check(directory, ImageName);
+                if (copied && File.Exists(temporary) && (File.GetAttributes(temporary) & FileAttributes.ReparsePoint) == 0)
+                    File.Delete(temporary);
+                Directory.Delete(directory, false);
+            }
+        }
     }
 #endif
 }

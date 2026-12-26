@@ -369,6 +369,19 @@ internal sealed class Desktop : IDisposable
         using var launched = Process.Start(start);
     }
 
+    public void ResumeOwnWatcher()
+    {
+        try
+        {
+            if (!isolated && IsFollowing && !MutexExists(WatcherMutex) && ShortcutKind() == LinkKind.Current)
+                StartPet(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or COMException)
+        {
+            MessageBox.Show("桌宠已启动，但未能恢复跟随。请在右键菜单中重新开启跟随。", "燕小北");
+        }
+    }
+
     public void Watch(bool skipCurrent = false)
     {
         if (isolated || !IsFollowing) return;

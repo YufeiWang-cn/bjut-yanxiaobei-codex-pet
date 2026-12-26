@@ -46,7 +46,7 @@ internal static class ToolTests
     {
         Updates.Number Parse(string value) => Updates.Number.Parse(value) ?? throw new InvalidDataException(value);
         var local = Parse(Program.Version);
-        Require(Parse("0.3.0-beta.1").CompareTo(local) < 0, "beta.1 upgrade");
+        Require(Parse("0.3.0-beta.2").CompareTo(local) < 0, "beta.2 upgrade");
         Require(Updates.Number.Parse(Program.Version) != null, "executable version");
         foreach (var invalid in new[] { "0.3", "0.3.0.0", "0.3.00", "1.2.3-beta.x", "0.3.0-beta.0", "0.3.0\n", "0.3.0#tag", "0.3.0/../x" })
             Require(Updates.Number.Parse(invalid) == null, "accepted an invalid version");
@@ -95,6 +95,18 @@ internal static class ToolTests
         }));
         var result = Updates.FetchAsync(CancellationToken.None, fallback).GetAwaiter().GetResult();
         Require(calls == 2 && result?.Version == "0.3.2", "API fallback");
+        using var delayedFeed = new HttpClient(new Handler(url => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(url == Updates.Feed
+                ? FeedHeader + Entry("0.2.12") + "</feed>" : ApiBody("0.3.0-beta.12", beta: true))
+        }));
+        Require(Updates.FetchAsync(CancellationToken.None, delayedFeed).GetAwaiter().GetResult()?.Version == "0.3.0-beta.12",
+            "outdated feed concealed a newer preview");
+        using var limitedApi = new HttpClient(new Handler(url => url == Updates.Feed
+            ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.2.12") + "</feed>") }
+            : new(HttpStatusCode.Forbidden)));
+        var partial = Updates.FetchAsync(CancellationToken.None, limitedApi).GetAwaiter().GetResult();
+        Require(partial?.Version == "0.2.12" && partial.Warning?.Contains("预发布") == true, "partial result lost or unmarked");
         using var throttled = new HttpClient(new Handler(url => new(HttpStatusCode.Forbidden)));
         try
         {
@@ -119,7 +131,7 @@ internal static class ToolTests
                 notes.VerticalScrollBarVisibility == ScrollBarVisibility.Auto &&
                 notes.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled, "release notes layout");
             var buttons = (WrapPanel)grid.Children[2];
-            Require(buttons.Children.Cast<Button>().Select(b => (string)b.Tag).SequenceEqual(["open", "ignore", "later"]),
+            Require(buttons.Children.Cast<Button>().Select(b => (string)b.Tag).SequenceEqual(["update", "open", "ignore", "later"]),
                 "missing release actions");
         }
         finally { window.Close(); }
@@ -172,6 +184,8 @@ internal static class ToolTests
     {
         var root = Directory.CreateDirectory(Path.Combine(tempRoot, "tools-" + Guid.NewGuid().ToString("N"))).FullName;
         TestReleases(root);
+        DownloadTests.Run(root);
+        UpdatePrompt.Test();
         TestDiagnostics(root);
     }
 }

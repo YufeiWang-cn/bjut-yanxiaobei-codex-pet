@@ -10,7 +10,7 @@ using Microsoft.Win32;
 
 namespace YanXiaoBei.Setup;
 
-internal sealed class Installation
+internal sealed partial class Installation
 {
     internal const string Pet = @"Local\YanXiaoBeiCodexPet-4E8F21B3";
     private const string ProductId = "BJUT-YanXiaoBei-4E8F21B3";
@@ -32,7 +32,7 @@ internal sealed class Installation
     };
     private static readonly string[] Files = Payload.Concat(new[] { RemoveName, Marker }).ToArray();
 
-    internal Installation(string isolatedRoot = null)
+    internal Installation(string isolatedRoot = null, string portableHome = null)
     {
         isolated = isolatedRoot != null;
         string Folder(Environment.SpecialFolder kind)
@@ -44,6 +44,11 @@ internal sealed class Installation
         var local = Folder(Environment.SpecialFolder.LocalApplicationData);
         parent = Path.Combine(local, "Programs");
         Home = Path.Combine(parent, "BJUT-YanXiaoBei");
+        if (portableHome != null)
+        {
+            Home = Path.GetFullPath(portableHome);
+            parent = Home; // Stage beside the files even if the drive root is read-only.
+        }
         Data = Path.Combine(local, "BJUT-YanXiaoBei");
         Startup = Folder(Environment.SpecialFolder.Startup);
         DesktopLink = Path.Combine(Folder(Environment.SpecialFolder.DesktopDirectory), LinkName);
@@ -103,7 +108,7 @@ internal sealed class Installation
 
     // Registration and ownership must agree. Neither the registry nor a downloaded
     // archive may select a destination, or supply a list of paths to remove.
-    private void Preflight(bool uninstall, bool desktop)
+    private void Preflight(bool uninstall, bool desktop, bool updating = false)
     {
         bool installed = Existing;
         using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
@@ -114,11 +119,14 @@ internal sealed class Installation
             throw new IOException("无法确认目录属于燕小北安装版。请先备份并移走目录中其他文件。\n" + Home);
         SafeFolder(Path.Combine(Home, "runtime"));
         foreach (var name in Files) Regular(Path.Combine(Home, name));
-        foreach (var link in new[] { MenuLink, DesktopLink })
+        if (!updating)
         {
-            SafeFolder(Path.GetDirectoryName(link));
-            if (Regular(link) && !OwnLink(link) && !uninstall && (link == MenuLink || desktop))
-                throw new IOException("已有同名快捷方式，未覆盖。请先将它改名，或取消创建桌面快捷方式。\n" + link);
+            foreach (var link in new[] { MenuLink, DesktopLink })
+            {
+                SafeFolder(Path.GetDirectoryName(link));
+                if (Regular(link) && !OwnLink(link) && !uninstall && (link == MenuLink || desktop))
+                    throw new IOException("已有同名快捷方式，未覆盖。请先将它改名，或取消创建桌面快捷方式。\n" + link);
+            }
         }
         if (!uninstall && installed && File.Exists(Path.Combine(Home, "VERSION.txt")))
         {
@@ -245,9 +253,12 @@ internal sealed class Installation
         finally { guard.ReleaseMutex(); }
     }
 
-    private void Change(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress)
+    private void Change(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress,
+        Action prepared = null, Action startNew = null)
     {
-        Preflight(uninstall, desktop);
+        bool updating = prepared != null;
+        bool portable = updating && parent == Home;
+        if (!portable) Preflight(uninstall, desktop, updating);
         var migration = Preferences();
         var undo = new Stack<Action>();
         var temporary = new List<string>();
@@ -256,38 +267,52 @@ internal sealed class Installation
         Directory.CreateDirectory(stage);
         try
         {
-            if (!uninstall) Prepare(stage, progress);
+            if (!uninstall)
+            {
+                Prepare(stage, progress);
+                if (System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.Combine(stage, Payload[0])).ProductVersion != Build.Version)
+                    throw new InvalidDataException("内置桌宠与安装包的版本不一致。");
+            }
+            if (updating)
+            {
+                prepared();
+                migration.PauseForUpdate();
+            }
             progress("正在核对个人设置和跟随入口…", 52);
             if (uninstall) migration.Uninstall(clear);
-            else migration.Install(follow);
+            else if (!updating) migration.Install(follow);
             SafeFolder(Home);
             if (!uninstall) Directory.CreateDirectory(Path.Combine(Home, "runtime"));
             progress(uninstall ? "正在移除程序文件…" : "正在安装程序文件…", 68);
             // Move only known program files. Keep sibling folders, notes and other user files in place.
-            foreach (string name in Files)
+            foreach (string name in portable ? Payload : Files)
             {
                 string dest = Path.Combine(Home, name);
                 SafeFolder(Path.GetDirectoryName(dest));
                 if (Regular(dest))
                 {
                     var backup = Path.Combine(stage, Guid.NewGuid().ToString("N"));
-                    try { File.Move(dest, backup); }
+                    try { MoveWithRetry(dest, backup); }
                     catch (IOException e) { throw new IOException("文件被占用，请关闭相关程序后重试。\n" + name, e); }
                     temporary.Add(backup);
-                    undo.Push(() => File.Move(backup, dest));
+                    undo.Push(() => MoveWithRetry(backup, dest));
                 }
                 if (!uninstall)
                 {
                     var incoming = Path.Combine(stage, name);
                     File.Move(incoming, dest);
-                    undo.Push(() => File.Move(dest, incoming));
+                    undo.Push(() => MoveWithRetry(dest, incoming));
                 }
             }
             progress("正在更新快捷方式和系统应用列表…", 80);
-            SetLink(MenuLink, !uninstall, undo, temporary);
-            SetLink(DesktopLink, !uninstall && desktop, undo, temporary);
-            Register(uninstall, undo);
+            if (!updating)
+            {
+                SetLink(MenuLink, !uninstall, undo, temporary);
+                SetLink(DesktopLink, !uninstall && desktop, undo, temporary);
+            }
+            if (!portable) Register(uninstall, undo);
             progress("正在确认更改…", 90);
+            startNew?.Invoke();
             migration.Commit();
         }
         catch (Exception original)
@@ -301,7 +326,7 @@ internal sealed class Installation
             if (errors.Count != 0)
             {
                 keepBackup = true;
-                throw new IOException("恢复未完成，请保留以下备份和设置目录中的临时文件。\n" + stage + "\n" + original.Message, original);
+                throw new RestoreFailure("恢复未完成，请保留以下备份和设置目录中的临时文件。\n" + stage + "\n" + original.Message, original);
             }
             RemoveEmpty(Path.Combine(Home, "runtime"));
             RemoveEmpty(Home);

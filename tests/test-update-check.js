@@ -34,9 +34,13 @@ assert.match(asciiJSON({summary:'燕小北'}),/^\{"summary":"\\u[0-9a-f]{4}/);
 assert.deepEqual(JSON.parse(asciiJSON({summary:'燕小北'})),{summary:'燕小北'});
 assert.equal(REQUEST_DEADLINE_MS,5000);
 assert.equal(selectAtomRelease(atom(['0.2.9','0.2.10']),'0.2.4').latest,'0.2.10');
-// A portable EXE preview must never be offered to the script or macOS updaters.
-assert.equal(selectAtomRelease(atom(['0.3.0-beta.2','0.3.0-beta.1','0.2.12']),'0.2.11').latest,'0.2.12');
-assert.equal(selectRelease([release('0.3.0-beta.2'),release('0.3.0-beta.1'),release('0.2.12')],'0.2.12').status,'current');
+// EXE previews must never be offered to the script or macOS updaters, even without a prerelease flag.
+const previews=['0.3.0-beta.3','0.3.0-beta.2','0.3.0-beta.1'];
+const previewReleases=previews.map(tag=>release(tag));
+assert.equal(selectAtomRelease(atom([...previews,'0.2.12']),'0.2.11').latest,'0.2.12');
+assert.equal(selectRelease([...previewReleases,release('0.2.12')],'0.2.12').status,'current');
+assert.equal(selectAtomRelease(atom(previews),'0.2.12').status,'no-release');
+assert.equal(selectRelease(previewReleases,'0.2.12').status,'no-release');
 assert.equal(selectAtomRelease(atom(['0.2.3']),'0.2.4').status,'ahead');
 assert.equal(selectAtomRelease(atom([]),'0.2.4').status,'no-release');
 assert.match(selectAtomRelease(atom(),'0.2.4').summary,/修复代理 & 更新检查/);

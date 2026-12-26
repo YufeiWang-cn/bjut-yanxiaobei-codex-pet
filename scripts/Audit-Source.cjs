@@ -96,7 +96,10 @@ function audit(root, { syntax = true, complete = true } = {}) {
     }
     for (const file of ['scripts/Build-WindowsSetup.ps1', 'tests/Test-WindowsSetup.ps1',
       'windows-exe/setup/Installation.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
-      'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs']) {
+      'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs', 'windows-exe/setup/TempCleanup.cs',
+      'windows-exe/setup/Upgrade.cs', 'windows-exe/UpdateTransfer.cs', 'windows-exe/UpdateDownload.cs',
+      'windows-exe/UpdatePrompt.cs', 'windows-exe/DownloadTests.cs', 'tests/SetupUpdateTests.cs',
+      'tests/UpdateFixture.cs', 'tests/Test-ExeHandoff.ps1']) {
       if (!texts.has(file)) fail(file, 'missing Windows installer source');
     }
     // Historical versions in upgrade instructions must not satisfy the current release checks.

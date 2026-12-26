@@ -44,6 +44,7 @@ internal static class SelfTest
                     app.TestLiveWindow();
                 var release = Updates.FetchAsync(CancellationToken.None).GetAwaiter().GetResult();
                 Require(release != null, "GitHub release feed empty");
+                if (release?.Warning != null) Console.WriteLine("WARN partial GitHub result: " + release.Warning);
                 Console.WriteLine($"PASS live desktop, GitHub {release!.Version}, newer={release.Number.CompareTo(Updates.Number.Parse(Program.Version)!.Value) > 0}");
             }
             Console.WriteLine($"PASS all ({clock.ElapsedMilliseconds} ms)");
