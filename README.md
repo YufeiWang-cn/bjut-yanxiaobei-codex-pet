@@ -30,7 +30,9 @@
 
 ### 候选版
 
-[v0.3.0-rc.2 已预发布](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。下面的安装包和便携包都自带运行环境，无需另外安装 Node.js。Mac 可在苹果菜单 → 关于本机查看芯片。
+当前开发版本为 **0.3.0-rc.3**，尚未发布。下载链接指向已发布的 [rc.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。 下面的安装说明也适用于本地构建。
+
+安装包和便携包都自带运行环境，无需另外安装 Node.js。Mac 可在苹果菜单 → 关于本机查看芯片。
 
 | 系统 | 安装包 | 便携包 | 校验 |
 | --- | --- | --- | --- |
@@ -40,7 +42,7 @@
 
 Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer ID 签名和 Apple 公证。下载后核对来源及对应版本的校验清单（[正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/SHA256SUMS.txt) / [候选版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt)）。遇到系统拦截，请保留系统安全保护。
 
-> **Windows 0.2.6 / 0.2.7 用户请点“暂时忽略”，不要点旧弹窗的“立即更新”。** 升到正式版请把[离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)解压到旧目录外，保留内层 ZIP，运行 `Repair.cmd` 并选中含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。直接试用 rc.2 可跳过修复，按下方步骤安装。
+> **Windows 0.2.6 / 0.2.7 用户请点“暂时忽略”，不要点旧弹窗的“立即更新”。** 升到正式版请把[离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)解压到旧目录外，保留内层 ZIP，运行 `Repair.cmd` 并选中含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。要切换到 EXE，请保留设置并手动运行 Setup。脚本版原地更新后仍使用 Start.vbs。
 
 ## 桌面上的燕小北
 
@@ -79,7 +81,7 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 
 ## 安装和迁移
 
-**Windows EXE 候选版 0.3.0-rc.2** · [Windows 安装指南](docs/INSTALL.md)
+**Windows EXE 候选版 0.3.0-rc.3** · [Windows 安装指南](docs/INSTALL.md)
 
 1. 让 Codex 保持运行，右键旧版燕小北选择“关闭桌宠”。保留原目录和个人设置。
 2. 运行 Setup。向导会识别原来的跟随选择。希望安装版接管时，保持勾选“由安装版跟随 Codex 启动”，点击“安装”。
@@ -91,7 +93,7 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 
 只想试用可以把便携 ZIP 完整解压到新目录，保留 `runtime`，双击 `YanXiaoBei.exe`。Windows 安装、更新和卸载需要 .NET Framework 4.8，同一时间只能运行一个增强版。
 
-**macOS 候选版 0.3.0-rc.2** · [Mac 安装指南](docs/MACOS.md)
+**macOS 候选版 0.3.0-rc.3** · [Mac 安装指南](docs/MACOS.md)
 
 - **首次安装**，打开对应芯片的 DMG 或解压 ZIP，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，再从安装位置打开。可用菜单栏图标找回桌宠。
 - **从 beta.4 升级**，退出旧桌宠，保留原应用，双击新版 DMG 中的应用，核对位置后选择“升级并启动”。如果自行构建过 0.2.12，请先按 Mac 指南备份旧应用。
@@ -99,7 +101,7 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 
 ## 检查更新
 
-已经在用 **rc.1** 的 Windows 安装版、便携版或已安装的 Mac 应用，可右键选择 **检查更新**。确认目标为 `0.3.0-rc.2` 后点 **立即更新**。从 0.2.12 或 beta 版首次切换到候选版，需要手动安装一次。
+已安装的 Mac 应用、Windows 安装版和便携版都可从右键菜单选择 **检查更新**。核对发布页和目标版本后点 **立即更新**。下图以 rc.1 升级到 rc.2 为例。开发分支和演练产物不会触发更新。
 
 | 核对版本和更新内容 | 下载、校验和自动重启 |
 | :---: | :---: |
@@ -115,9 +117,10 @@ Windows 安装版先右键“关闭桌宠”，再到 **设置 → 应用 → �
 | :---: | :---: |
 | ![卸载向导中清除设置的选项保持未勾选](docs/images/windows-uninstall.png) | ![卸载完成，显示已恢复旧版的跟随 Codex 启动](docs/images/windows-restored.png) |
 
+- **切换副本**　从 rc.3 起，试用其他 EXE 时会保留原来有效的跟随入口。希望改用当前副本时，先关闭跟随，等待至少 3 秒再开启。若安装向导提示无法备份，请保留旧程序，卸载后手动恢复跟随。
 - **自动恢复**　从 rc.2 起，安装版接管已开启跟随的脚本版或便携版时才会备份旧入口。卸载时入口仍指向安装版、原程序仍在原处且校验通过，就会恢复旧版跟随。Codex 正在运行时，旧桌宠可能马上出现。
 - **手动恢复**　rc.1 及更早的安装程序无法补建旧入口备份。启动原版 `windows-companion/Start.vbs` 或便携版 `YanXiaoBei.exe`，右键开启跟随。若已勾选，先取消，等待至少 3 秒再开启。
-- **macOS 已安装的 rc.2**　在右键菜单或菜单栏选择“卸载燕小北…”。默认保留设置，切回旧版后请重新核对登录项。
+- **macOS 已安装的应用**　在右键菜单或菜单栏选择“卸载燕小北…”。默认保留设置，切回旧版后请重新核对登录项。
 
 [脚本版、便携版和原生素材的移除方法](docs/BEGINNER.md) · [升级与故障排查](docs/FAQ.md)
 

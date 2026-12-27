@@ -73,13 +73,45 @@ internal static class DesktopTests
         File.WriteAllBytes(Path.Combine(old, "autostart-enabled.flag"), []);
         var legacy = File.ReadAllBytes(shortcut);
         previous.InitializeFollow();
-        Check(previous.IsLegacyFollow && previous.IsFollowing &&
+        Check(previous.IsOtherFollow && previous.IsFollowing &&
             legacy.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)), "preserve legacy shortcut until opt-in");
         previous.SetFollow(false);
         Check(!previous.IsFollowing && !File.Exists(shortcut), "disable legacy follow");
         previous.SetFollow(true);
-        Check(previous.IsFollowing && !previous.IsLegacyFollow && File.Exists(shortcut), "activate EXE follow");
+        Check(previous.IsFollowing && !previous.IsOtherFollow && File.Exists(shortcut), "activate EXE follow");
         previous.SetFollow(false);
+
+        foreach (var owner in new[] { @"Programs\BJUT-YanXiaoBei", "便携版 (2)" })
+        {
+            string other = Directory.CreateDirectory(Path.Combine(root, owner)).FullName;
+            string image = Path.Combine(other, "YanXiaoBei.exe");
+            File.WriteAllText(image, "inert");
+            SaveTestLink(shortcut, root, legacy: false, otherExe: image);
+            File.WriteAllBytes(Path.Combine(old, "autostart-enabled.flag"), []);
+            var otherBytes = File.ReadAllBytes(shortcut);
+            previous.InitializeFollow();
+            previous.ResumeOwnWatcher();
+            Check(previous.IsOtherFollow && previous.IsFollowing &&
+                otherBytes.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)), "leave another EXE in charge " + owner);
+            if (owner == "便携版 (2)")
+            {
+                // A genuine move leaves no executable at the original location.
+                File.Delete(image);
+                previous.InitializeFollow();
+            }
+            else
+            {
+                previous.SetFollow(false);
+                Check(!previous.IsFollowing && !File.Exists(shortcut), "explicitly disable previous EXE");
+                previous.SetFollow(true);
+            }
+            Check(previous.IsFollowing && !previous.IsOtherFollow && File.Exists(shortcut) &&
+                !otherBytes.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)), "select current EXE " + owner);
+            var selected = File.ReadAllBytes(shortcut);
+            previous.InitializeFollow();
+            Check(selected.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)), "keep selected EXE " + owner);
+            previous.SetFollow(false);
+        }
 
         SaveTestLink(shortcut, root, legacy: false);
         var foreign = File.ReadAllBytes(shortcut);
@@ -88,7 +120,7 @@ internal static class DesktopTests
         Check(foreign.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)), "unrelated shortcut remains intact");
     }
 
-    private static void SaveTestLink(string shortcut, string root, bool legacy)
+    private static void SaveTestLink(string shortcut, string root, bool legacy, string? otherExe = null)
     {
         // Only exercise the original link format, without invoking the launcher.
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
@@ -97,9 +129,9 @@ internal static class DesktopTests
             dynamic link = shell.CreateShortcut(shortcut);
             try
             {
-                link.TargetPath = Path.Combine(Environment.SystemDirectory, "wscript.exe");
-                link.Arguments = "\"" + Path.Combine(root, @"windows-companion\Start.vbs") + "\" watch";
-                link.Description = legacy ? "Start BJUT YanXiaoBei when Codex Desktop opens" : "Another application";
+                link.TargetPath = otherExe ?? Path.Combine(Environment.SystemDirectory, "wscript.exe");
+                link.Arguments = otherExe == null ? "\"" + Path.Combine(root, @"windows-companion\Start.vbs") + "\" watch" : "--watch";
+                link.Description = legacy || otherExe != null ? "Start BJUT YanXiaoBei when Codex Desktop opens" : "Another application";
                 link.Save();
             }
             finally { Marshal.FinalReleaseComObject((object)link); }

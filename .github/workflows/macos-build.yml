@@ -1,24 +1,31 @@
 name: Build and verify macOS
 on:
   push:
-    branches: ['develop/v0.3.0-rc.2']
+    branches: ['develop/v0.3.0-rc.3']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   macos:
+    name: macOS ${{ matrix.arch }} · ${{ matrix.version }}
     strategy:
       fail-fast: false
       matrix:
+        arch: [arm64, x64]
+        version: ['0.3.0-rc.3', '0.3.0']
         include:
           - runner: macos-26
             arch: arm64
             rc1_sha256: c84f80b9372faee9084e87d13fd5e45c36a5e7a84cbd0339f5fbfa8770856432
+            rc2_sha256: 2da1dcf97b773c99b302bcf761320004fb8342f39cfc0f8759218ae94b2aeed0
           - runner: macos-15-intel
             arch: x64
             rc1_sha256: 4a8c9a46e5aa1f098eac6664841403f7b5a72edd6e01470b3cc8b5962ae2dca0
+            rc2_sha256: 0869d18013657a2973b9e937278f69531d03d40612fefd7fe7a6065587270184
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      YXB_TEST_VERSION: ${{ matrix.version }}
     defaults:
       run:
         working-directory: macos-companion
@@ -30,8 +37,13 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Require native architecture
-        run: node -e "if (process.arch !== '${{ matrix.arch }}') process.exit(1)"
+      - name: Prepare isolated stable release rehearsal
+        if: matrix.version == '0.3.0'
+        working-directory: .
+        run: node scripts/Set-ReleaseVersion.cjs 0.3.0
+      - name: Require requested version and native architecture
+        run: |
+          node -e "const a=require('node:assert/strict'); a.equal(process.arch, '${{ matrix.arch }}'); a.equal(require('./package.json').version, process.env.YXB_TEST_VERSION)"
       - run: npm ci
       - run: npm run prepare-assets
       - run: npm test
@@ -39,7 +51,7 @@ jobs:
         run: |
           node ../tests/test-activity-state.js
           node ../tests/test-task-scope.js
-          node --test ../tests/test-source-audit.cjs
+          node --test ../tests/test-source-audit.cjs ../tests/test-release-assets.cjs ../tests/test-release-version.cjs
           node ../scripts/Audit-Source.cjs
       - name: Syntax-check source commands
         run: |
@@ -49,17 +61,22 @@ jobs:
         run: npx --no-install electron . --demo --smoke-test
         env:
           YANXIAOBEI_DATA_DIR: ${{ runner.temp }}/yanxiaobei-smoke
-      - name: Build DMG, verify signature and run packaged smoke test
+      - name: Build DMG and ZIP, verify signatures and run the unpacked application
         run: npm run dist:${{ matrix.arch }}
-      - name: Download and verify the published rc.1 DMG
+      - name: Download and verify the published rc.1 and rc.2 DMGs
         run: |
           set -euo pipefail
-          mkdir -p ../.test-output/rc1
-          cd ../.test-output/rc1
-          dmg=bjut-yanxiaobei-macos-0.3.0-rc.1-${{ matrix.arch }}.dmg
-          curl --fail --location --retry 3 --max-time 240 --proto '=https' --proto-redir '=https' \
-            --output "$dmg" "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.1/$dmg"
-          printf '%s  %s\n' '${{ matrix.rc1_sha256 }}' "$dmg" | shasum -a 256 --check
+          mkdir -p ../.test-output/published
+          cd ../.test-output/published
+          verify_baseline() {
+            local version="$1"
+            local dmg="bjut-yanxiaobei-macos-$version-${{ matrix.arch }}.dmg"
+            curl --fail --location --retry 3 --max-time 240 --proto '=https' --proto-redir '=https' \
+              --output "$dmg" "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v$version/$dmg"
+            printf '%s  %s\n' "$2" "$dmg" | shasum -a 256 --check
+          }
+          verify_baseline 0.3.0-rc.1 '${{ matrix.rc1_sha256 }}'
+          verify_baseline 0.3.0-rc.2 '${{ matrix.rc2_sha256 }}'
       - name: Check out the unmodified beta.4 upgrade baseline
         uses: actions/checkout@v7
         with:
@@ -71,23 +88,38 @@ jobs:
           set -euo pipefail
           (cd ../.test-output/previous/macos-companion && npm ci && npm run pack:${{ matrix.arch }})
           cd ..
-          mkdir .test-output/next
-          git archive HEAD macos-companion | tar -x -C .test-output/next
-          cd .test-output/next/macos-companion
+          # Include the stable rehearsal edits. Never copy dist, node_modules or .git.
+          node <<'NODE'
+          const fs=require('node:fs'),path=require('node:path');
+          const files=require('node:child_process').execFileSync('git',['ls-files','-z'],{encoding:'utf8'});
+          for (const file of files.split('\0').filter(Boolean)) {
+            const copy=path.join('.test-output','next',file);
+            fs.mkdirSync(path.dirname(copy),{recursive:true});
+            fs.copyFileSync(file,copy);
+          }
+          NODE
+          cd .test-output/next
+          if [[ "$YXB_TEST_VERSION" == '0.3.0-rc.3' ]]; then
+            node scripts/Set-ReleaseVersion.cjs 0.3.0
+          else
+            # Only the updater's local future fixture is stamped 0.3.1.
+            (cd macos-companion && npm version 0.3.1 --no-git-tag-version --ignore-scripts)
+          fi
+          cd macos-companion
           npm ci
-          npm pkg set version=0.3.0-rc.3
           npm run dist:${{ matrix.arch }}
-      - name: Verify beta.4 migration, rc.1 to rc.2 and next RC updates, rollback and uninstall
+      - name: Verify beta.4 migration, both published candidates, next stable update, rollback and uninstall
         run: |
           node scripts/test-installed.cjs ${{ matrix.arch }} \
-            ../.test-output/previous/macos-companion/dist ../.test-output/next/macos-companion/dist ../.test-output/rc1
+            ../.test-output/previous/macos-companion/dist ../.test-output/next/macos-companion/dist ../.test-output/published
       - uses: actions/upload-artifact@v7
         with:
-          name: bjut-yanxiaobei-macos-${{ matrix.arch }}-adhoc
+          name: bjut-yanxiaobei-macos-${{ matrix.version }}-${{ matrix.arch }}
           path: |
-            macos-companion/dist/*.dmg
-            macos-companion/dist/*.dmg.sha256
-            macos-companion/dist/*.zip
+            macos-companion/dist/bjut-yanxiaobei-macos-${{ matrix.version }}-${{ matrix.arch }}.dmg
+            macos-companion/dist/bjut-yanxiaobei-macos-${{ matrix.version }}-${{ matrix.arch }}.dmg.sha256
+            macos-companion/dist/bjut-yanxiaobei-macos-${{ matrix.version }}-${{ matrix.arch }}.zip
+            macos-companion/dist/bjut-yanxiaobei-macos-${{ matrix.version }}-${{ matrix.arch }}.zip.sha256
           compression-level: 0
           if-no-files-found: error
           retention-days: 14

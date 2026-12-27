@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$ReleaseDirectory)
+﻿param([Parameter(Mandatory=$true)][string]$ReleaseDirectory, [string]$NodeExecutable)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo = Split-Path -Parent $PSScriptRoot
@@ -16,7 +16,26 @@ $specs = @(
     @{Name='bjut-yanxiaobei-windows'; Dirs=@('windows-companion','docs'); Files=@('LICENSE.md','CHANGELOG.md','VERSION.txt','START-HERE.html'); Template='windows'},
     @{Name='bjut-yanxiaobei-macos'; Dirs=@('macos-companion','docs'); Files=@('LICENSE.md','CHANGELOG.md','VERSION.txt','START-HERE.html'); Template='macos'}
 )
-$checksums = Get-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt')
+$checksums = @(Get-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt'))
+$legacyCount = $specs.Count + 1
+# Package.ps1 produces only five ZIPs and a manifest. The combined directory
+# must pass a complete app, sidecar, archive and filename audit as well.
+$releaseFiles = @(Get-ChildItem -LiteralPath $release -File -Force)
+if ($releaseFiles.Count -ne $legacyCount + 1 -or $checksums.Count -ne $legacyCount) {
+    $appVersion = ([xml][IO.File]::ReadAllText((Join-Path $repo 'windows-exe/YanXiaoBei.csproj'))).Project.PropertyGroup.Version
+    $mac = [IO.File]::ReadAllText((Join-Path $repo 'macos-companion/package.json')) | ConvertFrom-Json
+    if (!$appVersion -or $appVersion -cne $mac.version) { throw 'Application versions differ' }
+    if (!$NodeExecutable) {
+        . (Join-Path $repo 'windows-companion/Runtime.ps1')
+        $NodeExecutable = Get-CompanionNode
+    }
+    & $NodeExecutable (Join-Path $repo 'scripts/Assemble-Release.cjs') --version $appVersion --verify $release
+    if ($LASTEXITCODE -ne 0) { throw 'Combined release verification failed' }
+    if ($appVersion -cmatch '-rc\.') { return }
+    if ($version -cne $appVersion) { throw 'Stable scripts and desktop versions differ' }
+    # Keep the original ZIP-by-ZIP source comparison and nested repair checks.
+    $checksums = @($checksums | Where-Object { $_ -cmatch '  bjut-yanxiaobei-(codex-pet|native|windows|macos|repair-0\.2\.6-0\.2\.7-to-[0-9.]+)\.zip$' })
+}
 foreach ($spec in $specs) {
     $expected = @{}
     foreach ($name in $spec.Files) { $expected[$name] = Join-Path $repo $name }
@@ -57,7 +76,7 @@ foreach ($spec in $specs) {
 $name = "bjut-yanxiaobei-repair-0.2.6-0.2.7-to-$version"
 $archive = Join-Path $release "$name.zip"
 $sha = (Get-FileHash -LiteralPath $archive).Hash
-if ($checksums.Count -ne ($specs.Count + 1) -or $checksums -notcontains "$sha  $name.zip") { throw 'Repair ZIP or checksum list mismatch' }
+if ($checksums.Count -ne $legacyCount -or $checksums -notcontains "$sha  $name.zip") { throw 'Repair ZIP or checksum list mismatch' }
 $files = @{
     'Repair.cmd' = Join-Path $repo 'scripts\Repair.cmd'
     'Repair-Legacy.ps1' = Join-Path $repo 'scripts\Repair-Legacy.ps1'

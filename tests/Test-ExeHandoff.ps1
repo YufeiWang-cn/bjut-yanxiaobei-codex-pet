@@ -6,8 +6,11 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $base = (Resolve-Path -LiteralPath $Baseline).Path
 $version = [IO.File]::ReadAllText((Join-Path $base VERSION.txt)).Trim()
-if ($version -cnotmatch '^(\d+\.\d+\.\d+)-(beta|rc)\.([1-9]\d*)$') { throw 'Expected a beta or RC baseline' }
-$target = if ($ToStable) { $Matches[1] } else { $Matches[1] + '-' + $Matches[2] + '.' + ([int]$Matches[3]+1) }
+if ($version -cmatch '^(\d+\.\d+\.\d+)-(beta|rc)\.([1-9]\d*)$') {
+    $target = if ($ToStable) { $Matches[1] } else { $Matches[1] + '-' + $Matches[2] + '.' + ([int]$Matches[3]+1) }
+} elseif ($version -cmatch '^(\d+\.\d+)\.(\d+)$') {
+    $target = $Matches[1] + '.' + ([int]$Matches[2]+1)
+} else { throw 'Expected a beta, RC or stable baseline' }
 $id = [guid]::NewGuid().ToString('N')
 $work = Join-Path $root ".test-output\upgrade-$id"
 $src = Join-Path $work 'windows-exe'

@@ -275,7 +275,7 @@ internal sealed partial class Installation
         }
         // The named mutex must be closed, not just released, before launching the old pet.
         if (uninstall && migration.Previous != null) progress("正在恢复旧版跟随启动…", 95);
-        FollowResult = uninstall ? migration.ResumePrevious() : null;
+        FollowResult = uninstall ? migration.ResumePrevious() : migration.FollowResult;
         progress("已完成", 100);
     }
 

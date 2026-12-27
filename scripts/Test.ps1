@@ -45,7 +45,7 @@ $macTests = @(foreach ($directory in @('macos-companion\tests','macos-companion\
 if (-not $macTests.Count) { throw 'Missing macOS regression tests' }
 & $NodeExecutable --test @macTests
 if ($LASTEXITCODE -ne 0) { throw 'Mac/shared release tests failed' }
-& $NodeExecutable --test (Join-Path $repoRoot 'tests\test-source-audit.cjs')
+& $NodeExecutable --test (Join-Path $repoRoot 'tests\test-source-audit.cjs') (Join-Path $repoRoot 'tests\test-release-version.cjs') (Join-Path $repoRoot 'tests\test-release-assets.cjs')
 if ($LASTEXITCODE -ne 0) { throw 'Source audit regression tests failed' }
 & $NodeExecutable (Join-Path $repoRoot 'scripts\Audit-Source.cjs') --report (Join-Path $repoRoot '.test-output\source-audit.json')
 if ($LASTEXITCODE -ne 0) { throw 'Per-file source audit failed' }

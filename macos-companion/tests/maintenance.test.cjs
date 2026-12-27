@@ -50,9 +50,9 @@ test('manual upgrade only accepts one verified, strictly older installation with
   assert.equal(existing.target,target);
   assert.equal(existing.local,oldVersion);
   await assert.rejects(findUpgrade(oldVersion,inspect),{code:'EEXIST'});
-  await assert.rejects(findUpgrade(version,{...inspect,readVersion:async()=>'0.2.12'}),{code:'EEXIST'});
   await assert.rejects(findUpgrade(version,{...inspect,roots:[...options.roots,temp]}),{code:'EEXIST'});
   await assert.rejects(prepareUpgrade(source,existing,version,{...options,check:async()=>null}),/Invalid/);
+  await assert.rejects(prepareUpgrade(source,existing,version,{...options,check:async()=>'TESTTEAM02'}),/Invalid/);
   assert.equal(await read(target),oldVersion);
   const tx=await prepareUpgrade(source,existing,version,options);
   await assert.rejects(handoff(tx,version,oldVersion),/Invalid/);
@@ -61,6 +61,42 @@ test('manual upgrade only accepts one verified, strictly older installation with
   await fs.rename(target,target+'.saved');
   await bundleAt(target,oldVersion);
   await assert.rejects(prepareUpgrade(source,existing,version,options),/Invalid/);
+});
+
+test('a stable installation can only migrate to a verified newer stable bundle',async t=>{
+  const {target,source,options}=await fixture(t);
+  const inspect={...options,readVersion:read};
+  await fs.writeFile(path.join(target,'version'),'0.2.12');
+  for(const candidate of ['0.3.0-beta.4','0.3.0-rc.3']){
+    await assert.rejects(findUpgrade(candidate,inspect),{code:'EEXIST'});
+  }
+  await assert.rejects(findUpgrade('0.3.0',{...inspect,check:async()=>{throw new Error('Unsigned');}}),/Unsigned/);
+  const stable=await findUpgrade('0.3.0',inspect);
+  assert.equal(stable.local,'0.2.12');
+  assert.equal(stable.team,'TESTTEAM01');
+  await fs.writeFile(path.join(source,'version'),'0.3.0');
+  const tx=await prepareUpgrade(source,stable,'0.3.0',options);
+  await swap(tx,async()=>assert.equal(await read(target),'0.3.0'));
+  await cleanup(tx);
+  assert.equal((await findUpgrade('0.3.1',inspect)).local,'0.3.0');
+  await assert.rejects(findUpgrade('0.4.0-rc.1',inspect),{code:'EEXIST'});
+});
+
+test('a verified ad-hoc build may adopt a Developer ID, but a signed build must retain its team',async t=>{
+  const {target,source,options}=await fixture(t);
+  const adHoc=await findUpgrade(version,{...options,readVersion:read,check:async()=>null});
+  const tx=await prepareUpgrade(source,adHoc,version,options);
+  assert.equal(tx.team,'TESTTEAM01');
+  await swap(tx,async()=>assert.equal(await read(target),version));
+  await cleanup(tx);
+  const newer='9.0.0';
+  await fs.writeFile(path.join(source,'version'),newer);
+  const signed=await findUpgrade(newer,{...options,readVersion:read});
+  assert.equal(signed.team,'TESTTEAM01');
+  for(const issuer of ['TESTTEAM02',null]){
+    await assert.rejects(prepareUpgrade(source,signed,newer,{...options,check:async()=>issuer}),/Invalid/);
+    assert.equal(await read(target),version);
+  }
 });
 
 test('verified bundle replaces only the installed app and must acknowledge once', async t => {

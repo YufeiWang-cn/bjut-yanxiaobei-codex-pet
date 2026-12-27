@@ -255,7 +255,7 @@ internal sealed class Desktop : IDisposable
     }
 
     public bool IsFollowing => File.Exists(enabledPath);
-    public bool IsLegacyFollow { get; private set; }
+    public bool IsOtherFollow { get; private set; }
     public bool LegacyWatcherActive => !isolated && MutexExists(WatcherMutex) && !MutexExists(ExeWatcherMutex);
 
     private static bool MutexExists(string name)
@@ -265,7 +265,25 @@ internal sealed class Desktop : IDisposable
         return true;
     }
 
-    private enum LinkKind { Absent, Current, PreviousExe, Legacy, Foreign }
+    private enum LinkKind { Absent, Current, PreviousExe, MissingExe, Legacy, Foreign }
+
+    // A portable folder may have been moved. Only repair an absent local
+    // target. A detached drive or an access error is not evidence of a move.
+    private static bool MissingLocalExe(string path)
+    {
+        if (path.Length < 4 || path[1] != ':' || path[2] != '\\' || !char.IsAsciiLetter(path[0]))
+            return false;
+        try
+        {
+            var drive = new DriveInfo(path[..3]);
+            if (drive.DriveType != DriveType.Fixed || !drive.IsReady) return false;
+            try { File.GetAttributes(path); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+        return false;
+    }
+
     private LinkKind ShortcutKind()
     {
         if (!File.Exists(shortcutPath)) return LinkKind.Absent;
@@ -284,7 +302,8 @@ internal sealed class Desktop : IDisposable
             if (args == "--watch")
             {
                 if (path.Equals(Executable, StringComparison.OrdinalIgnoreCase)) return LinkKind.Current;
-                if (Path.GetFileName(path).Equals("YanXiaoBei.exe", StringComparison.OrdinalIgnoreCase)) return LinkKind.PreviousExe;
+                if (Path.GetFileName(path).Equals("YanXiaoBei.exe", StringComparison.OrdinalIgnoreCase))
+                    return MissingLocalExe(path) ? LinkKind.MissingExe : LinkKind.PreviousExe;
             }
             if (Path.GetFileName(path).Equals("wscript.exe", StringComparison.OrdinalIgnoreCase) &&
                 args.StartsWith('"') && args.EndsWith("\\windows-companion\\Start.vbs\" watch", StringComparison.OrdinalIgnoreCase))
@@ -324,10 +343,10 @@ internal sealed class Desktop : IDisposable
         if (!enabled && (File.Exists(configuredPath) ||
             (Directory.Exists(data) && Directory.EnumerateFileSystemEntries(data).Any()))) return;
         var kind = ShortcutKind();
-        if (kind == LinkKind.Legacy || LegacyWatcherActive)
+        if (kind is LinkKind.Legacy or LinkKind.PreviousExe || LegacyWatcherActive)
         {
-            // A preview must not silently take over a user's stable copy at login.
-            IsLegacyFollow = true;
+            // Opening a different copy must leave the existing owner in place.
+            IsOtherFollow = true;
             return;
         }
         SetFollow(true, kind);
@@ -339,21 +358,21 @@ internal sealed class Desktop : IDisposable
     {
         if (kind == LinkKind.Foreign)
             throw new InvalidOperationException("启动目录中已有同名的其他快捷方式，未覆盖或删除。");
-        if (enabled && LegacyWatcherActive)
-            throw new InvalidOperationException("旧版仍在跟随 Codex。请先关闭跟随，等待 3 秒再开启。");
+        if (enabled && !isolated && (kind != LinkKind.Current ? MutexExists(WatcherMutex) : LegacyWatcherActive))
+            throw new InvalidOperationException("原跟随程序仍在运行。请先关闭跟随，等待 3 秒再开启。");
         Directory.CreateDirectory(data);
         if (!enabled)
         {
             if (kind != LinkKind.Absent) File.Delete(shortcutPath);
             File.WriteAllBytes(configuredPath, []);
             File.Delete(enabledPath);
-            IsLegacyFollow = false;
+            IsOtherFollow = false;
             return;
         }
         if (kind != LinkKind.Current) SaveShortcut(kind);
         if (!File.Exists(configuredPath)) File.WriteAllBytes(configuredPath, []);
         if (!IsFollowing) File.WriteAllBytes(enabledPath, []);
-        IsLegacyFollow = false;
+        IsOtherFollow = false;
         if (!isolated && !MutexExists(WatcherMutex)) StartPet(true);
     }
 
@@ -373,8 +392,10 @@ internal sealed class Desktop : IDisposable
     {
         try
         {
-            if (!isolated && IsFollowing && !MutexExists(WatcherMutex) && ShortcutKind() == LinkKind.Current)
-                StartPet(true);
+            if (!IsFollowing) return;
+            var kind = ShortcutKind();
+            IsOtherFollow = kind is LinkKind.Legacy or LinkKind.PreviousExe;
+            if (!isolated && kind == LinkKind.Current && !MutexExists(WatcherMutex)) StartPet(true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or COMException)
         {

@@ -23,6 +23,7 @@ assert.equal(releaseDownload('0.2.6','windows'),'https://github.com/YufeiWang-cn
 assert.equal(selectRelease([release('0.2.6')],'0.2.5').downloads.windows,releaseDownload('0.2.6','windows'));
 assert.equal(selectRelease([],'0.2.4').status,'no-release');
 assert.equal(selectRelease([{...release('9.0.0'),draft:true},release('0.2.4')],'0.2.3').latest,'0.2.4');
+assert.equal(selectRelease([{...release('9.0.0'),prerelease:true},release('0.2.4')],'0.2.3').latest,'0.2.4');
 assert.equal(selectRelease([{...release('9.0.0'),assets:[]},release('0.2.4')],'0.2.3').latest,'0.2.4');
 assert.equal(selectRelease([{...release('9.0.0'),html_url:'https://evil.example/bad'},release('0.2.4')],'0.2.3').latest,'0.2.4');
 assert.match(selectRelease([release('0.2.4')],'0.2.3').summary,/修复审批/);

@@ -232,8 +232,8 @@ internal sealed partial class PetWindow : IDisposable
             quota.Header = quotaVisible ? "隐藏额度气泡" : "显示额度气泡";
             tasks.Header = tasksVisible ? "隐藏任务队列" : "显示任务队列";
             follow.IsChecked = desktop.IsFollowing;
-            follow.ToolTip = desktop.IsLegacyFollow
-                ? "沿用旧版跟随，关闭后等待 3 秒再开启可改为 EXE。" : null;
+            follow.ToolTip = desktop.IsOtherFollow
+                ? "正在沿用另一份燕小北的跟随入口。关闭跟随，等待 3 秒再开启可切换到当前程序。" : null;
         };
         window.ContextMenu = menu;
         foreach (var surface in new UIElement[] { pet, Control<Grid>("HeaderDragArea") })

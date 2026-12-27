@@ -107,10 +107,16 @@ function audit(root, { syntax = true, complete = true } = {}) {
     else for (const [file, marker] of Object.entries({
       'windows-exe/START-HERE.html': /<title>燕小北 Windows EXE · ([^<]+)<\/title>/,
       'windows-exe/README.md': /^# 燕小北 Windows EXE · (\S+)/m,
-      'README.md': /^\*\*Windows EXE 候选版 ([^*]+)\*\*/m,
-      'CHANGELOG.md': /^## Windows EXE 与 macOS ([\w.-]+)/m,
+      'README.md': windowsVersion.includes('-') ? /^\*\*Windows EXE 候选版 ([^*]+)\*\*/m : /^\*\*Windows EXE 正式版 ([^*]+)\*\*/m,
+      'CHANGELOG.md': windowsVersion.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : /^## (\d+\.\d+\.\d+)(?:\s|$)/m,
     })) {
-      if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE preview version differs from project');
+      if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE version differs from project');
+    }
+    if (windowsVersion && !windowsVersion.includes('-') && version !== windowsVersion) fail('VERSION.txt', 'stable EXE and script versions differ');
+    for (const file of ['scripts/Assemble-Release.cjs','scripts/Set-ReleaseVersion.cjs','scripts/Render-ReleaseDocs.cjs',
+      'tests/test-release-version.cjs','tests/test-release-assets.cjs','tests/Test-LegacyUpgrade.ps1',
+      'tests/test-windows-signing.ps1','docs/RELEASE.md']) {
+      if (!texts.has(file)) fail(file, 'missing release tool, documentation or test');
     }
     for (const file of ['scripts/Build-WindowsSetup.ps1', 'scripts/WindowsExeVersion.ps1', 'tests/Test-WindowsSetup.ps1', 'tests/Test-ExeMigration.ps1',
       'windows-exe/setup/Installation.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
@@ -155,10 +161,10 @@ function audit(root, { syntax = true, complete = true } = {}) {
       'docs/MACOS.md': /^当前源码 ([\w.-]+)。/m,
       'macos-companion/README.md': /^当前源码 ([\w.-]+)。/m,
       'macos-companion/START-HERE.html': /<title>燕小北 · macOS 使用说明 · ([^<]+)<\/title>/,
-      'CHANGELOG.md': /^## Windows EXE 与 macOS ([\w.-]+)/m,
+      'CHANGELOG.md': macVersion?.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : /^## (\d+\.\d+\.\d+)(?:\s|$)/m,
       [macReadme]: /^当前源码 \*\*([^*]+)\*\*/m,
     };
-    if (repository) macMarkers['README.md'] = /^\*\*macOS 候选版 ([^*]+)\*\*/m;
+    if (repository) macMarkers['README.md'] = macVersion?.includes('-') ? /^\*\*macOS 候选版 ([^*]+)\*\*/m : /^\*\*macOS 正式版 ([^*]+)\*\*/m;
     for (const [file, marker] of Object.entries(macMarkers)) {
       if (texts.get(file)?.match(marker)?.[1] !== macVersion) fail(file, 'Mac version differs from package.json');
     }

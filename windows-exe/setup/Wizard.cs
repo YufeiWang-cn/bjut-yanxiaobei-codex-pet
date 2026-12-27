@@ -95,7 +95,7 @@ internal sealed class Wizard : Window
         Find<TextBlock>("ErrorText").Text = error;
         Find<TextBlock>("Heading").Text = done ? operation + "完成" : busy ? "正在" + operation + "…" : operation + "燕小北";
         Find<TextBlock>("Outcome").Text = !uninstall
-            ? "请先打开 Codex 并登录。以后也可以从开始菜单启动燕小北。"
+            ? "请先打开 Codex 并登录。以后也可以从开始菜单启动燕小北。" + (done ? followResult?.Invoke() : null)
             : clear.IsChecked == true ? "已移除安装版并清除个人设置。已切回旧版的跟随入口将保留。"
             : "已移除安装版。个人设置已保留。" + (done ? followResult?.Invoke() : null);
         primary.Content = done ? "立即启动" : failed ? "重试" : operation;

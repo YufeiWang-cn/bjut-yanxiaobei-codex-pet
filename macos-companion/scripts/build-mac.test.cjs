@@ -15,16 +15,18 @@ function temp(t) {
   return dir;
 }
 
-test('DMG names for both architectures and SHA256 sidecars agree with the updater', async t => {
+test('DMG and ZIP names for both architectures and SHA256 sidecars agree with the updater', async t => {
   const dir = temp(t);
   for (const arch of ['x64', 'arm64']) {
-    const name = pkg.build.artifactName.replace('${version}', pkg.version).replace('${arch}', arch).replace('${ext}', 'dmg');
-    assert.equal(name, assetName(pkg.version, arch));
-    const dmg = path.join(dir, name);
-    fs.writeFileSync(dmg, 'abc');
-    await writeChecksum(dmg);
-    assert.equal(fs.readFileSync(dmg + '.sha256', 'utf8'),
-      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  ' + name + '\n');
+    for (const ext of ['dmg','zip']) {
+      const name = pkg.build.artifactName.replace('${version}', pkg.version).replace('${arch}', arch).replace('${ext}', ext);
+      assert.equal(name, assetName(pkg.version, arch).replace(/\.dmg$/, '.' + ext));
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, 'abc');
+      await writeChecksum(file);
+      assert.equal(fs.readFileSync(file + '.sha256', 'utf8'),
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  ' + name + '\n');
+    }
   }
   await assert.rejects(writeChecksum(path.join(dir, 'missing.dmg')), { code: 'ENOENT' });
   assert(!fs.existsSync(path.join(dir, 'missing.dmg.sha256')));
@@ -53,6 +55,7 @@ test('ad-hoc and Developer ID signing settings stay separate', t => {
   assert.match(fs.readFileSync(preview.entitlements, 'utf8'), /allow-jit/);
   assert.match(fs.readFileSync(preview.entitlements, 'utf8'), /disable-library-validation/);
   assert.throws(() => signingOptions(dir, { YXB_MAC_NOTARIZE: '1' }), /Developer ID/);
+  assert.throws(() => signingOptions(dir, { YXB_MAC_NOTARIZE: 'true' }), /0 or 1/);
   const release = signingOptions(dir, { YXB_MAC_IDENTITY: 'Example', YXB_MAC_NOTARIZE: '1' });
   assert.equal(release.identity, 'Example');
   assert.equal(release.forceCodeSigning, true);

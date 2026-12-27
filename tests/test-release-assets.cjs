@@ -1,0 +1,190 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { crc32, deflateRawSync } = require('node:zlib');
+const { verify, assemble } = require('../scripts/Assemble-Release.cjs');
+
+const sums = 'SHA256SUMS.txt';
+const sha = bytes => createHash('sha256').update(bytes).digest('hex').toUpperCase();
+const read = (dir, name) => fs.readFileSync(path.join(dir, name));
+function put(dir, name, data) { fs.writeFileSync(path.join(dir, name), data); }
+function setSums(dir, files, manifest = sums) {
+  put(dir, manifest, files.map(name => sha(read(dir, name)) + '  ' + name + '\n').join(''));
+}
+
+// Tiny fixtures cover both stored and deflated members without a ZIP dependency.
+function zip(files) {
+  const members = [], records = [];
+  let offset = 0;
+  for (const [file, value] of Object.entries(files)) {
+    const name = Buffer.from(file), raw = Buffer.from(value);
+    const method = raw.length > 10 ? 8 : 0;
+    const data = method ? deflateRawSync(raw) : raw;
+    const header = Buffer.alloc(30), index = Buffer.alloc(46);
+    header.writeUInt32LE(0x04034b50);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt16LE(method, 8);
+    header.writeUInt32LE(crc32(raw), 14);
+    header.writeUInt32LE(data.length, 18);
+    header.writeUInt32LE(raw.length, 22);
+    header.writeUInt16LE(name.length, 26);
+    index.writeUInt32LE(0x02014b50);
+    header.copy(index, 6, 4);
+    index.writeUInt32LE(offset, 42);
+    records.push(index, name);
+    members.push(header, name, data);
+    offset += header.length + name.length + data.length;
+  }
+  const end = Buffer.alloc(22), directory = Buffer.concat(records);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(records.length / 2, 8);
+  end.writeUInt16LE(records.length / 2, 10);
+  end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...members, directory, end]);
+}
+
+function example(t, version = '0.3.0-rc.3', broken = {}) {
+  const parent = path.resolve(__dirname, '../.test-output');
+  fs.mkdirSync(parent, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(parent, '汇总测试 (1) '));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const files = { version, out: path.join(dir, 'release') };
+  const make = key => { files[key] = path.join(dir, key); fs.mkdirSync(files[key]); };
+  const bridge = "const BRIDGE_VERSION = '" + version + "';";
+  make('windows');
+  const win = 'YanXiaoBei-' + version + '-win-x64';
+  const portable = zip({
+    [win + '/VERSION.txt']: broken.portable || version,
+    [win + '/runtime/quota-bridge.js']: bridge,
+    [win + '/runtime/node.exe']: 'node',
+    [win + '/YanXiaoBei.exe']: 'app'
+  });
+  const length = Buffer.alloc(4);
+  length.writeUInt32LE(portable.length);
+  const installer = Buffer.concat([Buffer.from('MZ'), Buffer.from(sha(broken.setup || portable), 'utf16le'), length, portable]);
+  if (broken.payload) installer[installer.length - 1] ^= 1;
+  put(files.windows, win + '.zip', portable);
+  put(files.windows, win + '-Setup.exe', installer);
+  setSums(files.windows, [win + '.zip', win + '-Setup.exe']);
+  for (const arch of ['x64', 'arm64']) {
+    make(arch);
+    const dir = files[arch], name = 'bjut-yanxiaobei-macos-' + version + '-' + arch;
+    const binary = Buffer.alloc(8);
+    binary.writeUInt32LE(0xfeedfacf);
+    binary.writeUInt32LE((broken.arch || arch) === 'arm64' ? 0x0100000c : 0x01000007, 4);
+    const prefix = 'BJUT YanXiaoBei.app/Contents/';
+    put(dir, name + '.zip', zip({
+      [prefix + 'MacOS/BJUT YanXiaoBei']: binary,
+      [prefix + 'Resources/runtime/quota-bridge.js']: bridge,
+      [prefix + 'Info.plist']: '<key>CFBundleShortVersionString</key>\n<string>' + (broken.mac || version) + '</string>'
+    }));
+    const dmg = Buffer.alloc(512);
+    dmg.write((broken.dmg || 'koly') + arch);
+    put(dir, name + '.dmg', dmg);
+    for (const ext of ['.zip', '.dmg']) setSums(dir, [name + ext], name + ext + '.sha256');
+  }
+  if (!version.includes('-')) {
+    make('legacy');
+    const names = ['native', 'macos', 'windows', 'codex-pet'].map(k => 'bjut-yanxiaobei-' + k);
+    for (const base of names) {
+      const entries = { [base + '/VERSION.txt']: broken.legacy || version };
+      if (base.endsWith('-windows')) entries[base + '/windows-companion/quota-bridge.js'] = bridge;
+      put(files.legacy, base + '.zip', zip(entries));
+    }
+    const script = 'bjut-yanxiaobei-windows.zip';
+    const original = read(files.legacy, script);
+    const repair = 'bjut-yanxiaobei-repair-0.2.6-0.2.7-to-' + version;
+    const kit = {
+      [repair + '/Repair.cmd']: 'start',
+      [repair + '/README.txt']: 'guide',
+      [repair + '/Repair-Legacy.ps1']: '/releases/download/v' + (broken.url || version) + '/' + script +
+        "\n-TargetVersion '" + (broken.target || version) + "'",
+      [repair + '/Updater.ps1']: "$TargetVersion -ne '" + (broken.updater || version) +
+        "'\n$expectedHash -ne '" + (broken.pin || sha(original)) + "'",
+      [repair + '/SHA256SUMS.txt']: sha(original) + '  ' + script,
+      [repair + '/' + script]: broken.inner || original
+    };
+    put(files.legacy, repair + '.zip', zip(kit));
+    setSums(files.legacy, [...names, repair].map(n => n + '.zip'));
+  }
+  return files;
+}
+
+for (const [version, count] of [['0.3.0-rc.3', 9], ['0.3.0', 14]]) {
+  test(version + ' produces the exact release, verifies all hashes and leaves original builds intact', async t => {
+    const opts = example(t, version);
+    const original = read(opts.windows, sums);
+    assert.equal(await assemble(opts), count);
+    assert.deepEqual(read(opts.windows, sums), original);
+    const names = fs.readdirSync(opts.out);
+    assert.equal(names.length, count);
+    assert.equal(names.filter(n => n.endsWith('.sha256')).length, 2);
+    const manifest = read(opts.out, sums).toString().trimEnd().split('\n');
+    assert.equal(manifest.length, count - 3);
+    for (const row of manifest) {
+      const [, digest, name] = /^([0-9A-F]{64})  ([\w.-]+)$/.exec(row);
+      assert.equal(sha(read(opts.out, name)), digest);
+    }
+    assert.equal(await verify(version, opts.out), count);
+    await assert.rejects(assemble(opts), /already exists/);
+    await assert.rejects(verify('0.4.0', opts.out));
+    put(opts.out, 'extra.txt', 'x');
+    await assert.rejects(verify(version, opts.out), /exactly/);
+  });
+}
+
+test('bad input cannot leave a partial release or overwrite source files', async t => {
+  const opts = example(t);
+  await assert.rejects(assemble({ ...opts, version: '../0.3.0' }), /Expected/);
+  await assert.rejects(assemble({ ...opts, version: '0.3.0' }), /legacy/);
+  await assert.rejects(assemble({ ...opts, legacy: opts.windows }), /legacy/);
+  await assert.rejects(assemble({ ...opts, out: opts.windows }), /already exists/);
+  const win = read(opts.windows, sums);
+  put(opts.windows, sums, win.toString().repeat(2));
+  await assert.rejects(assemble(opts), /duplicate/);
+  put(opts.windows, sums, win);
+  const dmg = fs.readdirSync(opts.x64).find(f => f.endsWith('.dmg'));
+  put(opts.x64, dmg, 'changed');
+  await assert.rejects(assemble(opts), /SHA256 mismatch/);
+  assert(!fs.existsSync(opts.out));
+  assert(!fs.readdirSync(path.dirname(opts.out)).some(f => f.startsWith('.assemble-')));
+});
+
+test('reject changes to Mac ZIPs, sidecar contents and the final manifest', async t => {
+  const opts = example(t);
+  const name = fs.readdirSync(opts.arm64).find(f => f.endsWith('.zip'));
+  const original = read(opts.arm64, name);
+  put(opts.arm64, name, 'stale');
+  await assert.rejects(assemble(opts), /SHA256 mismatch/);
+  put(opts.arm64, name, original);
+  await assemble(opts);
+  const sidecar = name.replace('.zip', '.dmg.sha256');
+  const content = read(opts.out, sidecar);
+  put(opts.out, sidecar, content.toString().replace('arm64', 'x64'));
+  await assert.rejects(verify(opts.version, opts.out), /Unexpected/);
+  put(opts.out, sidecar, '\uFEFF' + content.toString());
+  await assert.rejects(verify(opts.version, opts.out), /Unexpected/);
+  put(opts.out, sidecar, content);
+  const rows = read(opts.out, sums).toString().split('\n');
+  put(opts.out, sums, rows.slice(1).join('\n'));
+  await assert.rejects(verify(opts.version, opts.out), /Missing checksum/);
+});
+
+for (const [issue, expected] of [
+  ['setup', /Setup was not built/], ['portable', /Windows application/],
+  ['payload', /Setup was not built/], ['dmg', /Invalid DMG trailer/],
+  ['arch', /Mac ZIP architecture/], ['mac', /Mac ZIP version/],
+  ['legacy', /Stale package/], ['target', /Wrong repair target/],
+  ['url', /Wrong repair target/], ['updater', /Wrong repair target/],
+  ['pin', /Repair payload/], ['inner', /Repair payload/]
+]) {
+  test('a fresh outer checksum cannot hide mismatched ' + issue, async t => {
+    const opts = example(t, '0.3.0', { [issue]: issue === 'arch' ? 'x64' : '0.2.12' });
+    await assert.rejects(assemble(opts), expected);
+    assert(!fs.existsSync(opts.out));
+  });
+}

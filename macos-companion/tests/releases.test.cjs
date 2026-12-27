@@ -85,21 +85,36 @@ test('RC ordering, channels and numeric revisions apply to API, Atom and downloa
   assert.equal(await run(fetcher,{local:rc,version:next}),path.join(folder,file));
 });
 
-test('published rc.1 selects this build for each Mac architecture without changing the stable channel',async()=>{
-  const previous = '0.3.0-rc.1', current = require('../package.json').version;
+test('published candidates and stable installations select the correct build for both architectures',async()=>{
+  const previous = ['0.3.0-rc.1','0.3.0-rc.2'], current = require('../package.json').version;
   const universal = v => {
     const release = entry(v);
     release.assets.push(...entry(v,'x64').assets);
     return release;
   };
-  const rows = [universal(previous), universal(current), universal('0.2.12')];
+  const rows = [...previous.map(universal),universal(current),universal('0.2.12')];
   for(const chip of ['arm64','x64']){
-    const query = local => checkRelease(local,async()=>Response.json(rows),chip);
-    const found = await query(previous);
-    assert.equal(found.status,'update');
-    assert.equal(found.latest,current);
+    const query = (local,items=rows) => checkRelease(local,async()=>Response.json(items),chip);
+    for (const installed of previous){
+      const found = await query(installed);
+      assert.equal(found.status,'update');
+      assert.equal(found.latest,current);
+    }
     assert.equal((await query(current)).status,'current');
-    assert.equal((await query('0.2.12')).latest,'0.2.12');
+    const stable=await query('0.2.12');
+    assert.equal(stable.latest,current.includes('-')?'0.2.12':current);
+    assert.equal(stable.status,current.includes('-')?'current':'update');
+    const staged=[...previous.map(universal),universal('0.3.0-rc.3'),universal('0.2.12')];
+    assert.equal((await query('0.2.12',staged)).latest,'0.2.12');
+    const published=[...staged,universal('0.3.0')];
+    for (const installed of [...previous,'0.3.0-rc.3','0.2.12']){
+      const found=await query(installed,published);
+      assert.equal(found.latest,'0.3.0');
+      assert.equal(found.status,'update');
+    }
+    const withPreview=[...published,universal('0.4.0-rc.1')];
+    assert.equal((await query('0.3.0',[...withPreview,{...universal('0.3.1'),prerelease:true}])).status,'current');
+    assert.equal((await query('0.3.0',[...withPreview,universal('0.3.1')])).latest,'0.3.1');
   }
 });
 
@@ -142,6 +157,11 @@ test('rate-limited API uses Atom only after confirming the matching checksum and
     assert.equal(response.status,'partial');
     assert.match(response.summary,/暂时限制/);
   }
+  calls.length=0;
+  const stable=await checkRelease('0.3.0',fallback('0.3.1'),arch);
+  assert.equal(stable.status,'partial');
+  assert.equal(stable.latest,'0.3.1');
+  assert.equal(calls.length,2,'a stable app cannot confirm the release channel through Atom');
   await assert.rejects(checkRelease(local,denied,arch),/限制/);
   await assert.rejects(checkRelease(local,()=>{ throw new Error('PRIVATE_USER'); },arch),error=>error instanceof UserError && !error.message.includes('PRIVATE_USER'));
 });

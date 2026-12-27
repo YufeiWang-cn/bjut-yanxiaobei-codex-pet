@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.3.0-rc.2</Version>
+    <Version>0.3.0-rc.3</Version>
     <Product>BJUT 燕小北</Product>
     <Company>BJUT YanXiaoBei project author</Company>
     <Description>燕小北 · Codex 桌面助手</Description>

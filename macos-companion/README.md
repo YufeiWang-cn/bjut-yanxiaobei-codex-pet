@@ -1,6 +1,8 @@
 # BJUT 燕小北 · macOS 增强版
 
-当前源码 0.3.0-rc.2。[下载 v0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，可选 DMG 或包含完整应用的 ZIP。需要 macOS 13+ 与已登录的 Codex。运行应用无需另装 Node.js。
+当前源码 0.3.0-rc.3。当前开发版本为 **0.3.0-rc.3**，尚未发布。下载链接指向已发布的 [rc.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。
+
+[下载 v0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，可选 DMG 或包含完整应用的 ZIP。需要 macOS 13+ 与已登录的 Codex。运行应用无需另装 Node.js。
 
 应用使用本地临时签名，尚未做 Developer ID 签名和 Apple 公证。下载后请按完整使用指南核对 SHA256。遇到系统拦截请先核实来源，不要绕过 Gatekeeper。登录项需在本机系统设置中确认。
 
@@ -8,10 +10,10 @@
 
 ## 安装和首次升级
 
-苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。**已安装 rc.1** 的用户可右键选择“检查更新”，再点“立即更新”，无需卸载或清除设置。
+苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。**已安装 rc.1 或 rc.2** 的用户可右键选择“检查更新”，确认有更高的兼容发布版本后点“立即更新”，无需卸载或清除设置。
 
 1. 首次安装时双击 DMG 或完整解压 ZIP，将整个 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`，保留原名。
-2. 从 beta.4 升级或手动更新 rc.1 时，先退出旧桌宠，保留原应用和设置目录。双击新 DMG 中的应用，核对位置并点“升级并启动”。若两个目录都有旧版，或应用标识、架构、版本或签名不匹配，请先核对应用并备份，避免直接拖放覆盖。
+2. 从 beta.4 升级或手动更新旧候选版时，先退出旧桌宠，保留原应用和设置目录。双击新 DMG 中的应用，核对位置并点“升级并启动”。若两个目录都有旧版，或应用标识、架构、版本或签名不匹配，请先核对应用并备份，避免直接拖放覆盖。
 3. 从自行构建的 0.2.12 应用切换时，请先关闭旧登录项并退出桌宠，将旧应用移到上述两个目录之外备份，再按首次安装步骤操作。仅运行过源码的用户退出桌宠即可。
 
 从安装位置启动，检查位置、面板和连接，核实登录项，再推出磁盘映像。新用户默认跟随 Codex 显示。菜单栏图标可找回桌宠。连接失败时右键选择 Codex 应用和 CLI，或运行诊断。
@@ -42,5 +44,7 @@ npm run dist:arm64
 生成文件在 `dist`。只需要 .app 时可将最后一条换成 `npm run pack:arm64` 或 `npm run pack:x64`。源码前台调试用 `npm start`，离线演示用 `npm run demo`。装好依赖后可 `chmod +x Start.command` 再运行后台启动器。
 
 [隐私](../docs/PRIVACY.md) · [代码许可](assets/LICENSE.md) · [常见问题与角色使用限制](../docs/FAQ.md)
+
+安装包验证覆盖 Apple Silicon 和 Intel 两种芯片。详见[发布验收](../docs/RELEASE.md)。
 
 维护时 runtime/assets 从 windows-companion 规范源同步，不单独修改副本。独立 Mac 包已携带所需资源。

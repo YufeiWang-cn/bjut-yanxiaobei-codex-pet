@@ -1,4 +1,6 @@
-# 燕小北 Windows EXE · 0.3.0-rc.2
+# 燕小北 Windows EXE · 0.3.0-rc.3
+
+当前开发版本为 **0.3.0-rc.3**，尚未发布。下载链接指向已发布的 [rc.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。
 
 [Windows x64 预发布版 0.3.0-rc.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 提供 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe)、[便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64.zip) 和 [校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt)。已使用 rc.1 时，可从右键菜单选择“检查更新”，核对版本后点“立即更新”。[查看安装、诊断和卸载图解](../docs/PREVIEW.md)。
 
@@ -7,15 +9,15 @@
 ## 安装和首次启动
 
 1. 保持 Codex 桌面端运行并登录。如果正在使用旧版燕小北，右键角色选择“关闭桌宠”。无需删除旧目录。
-2. 双击 `YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe`。安装位置固定为 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，只对当前用户生效，无需管理员权限。
+2. 双击本版 `YanXiaoBei-0.3.0-rc.3-win-x64-Setup.exe`（使用已发布包时按实际版本号选择）。安装位置固定为 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，只对当前用户生效，无需管理员权限。
 3. 核对跟随选项和桌面快捷方式，点击“安装”。已安装时可点“重新安装”修复缺失的程序文件。
 4. 选“立即启动”或从开始菜单打开“燕小北”。若只点“完成”且开启了跟随，下一次打开 Codex 时会自动启动。
 
-想免安装试用，可将 `YanXiaoBei-0.3.0-rc.2-win-x64.zip` 完整解压到独立目录，保留 `runtime` 文件夹，双击 `YanXiaoBei.exe`。便携版没有系统卸载记录。请勿将两种程序混放。
+想免安装试用，可将 `YanXiaoBei-0.3.0-rc.3-win-x64.zip` 完整解压到独立目录，保留 `runtime` 文件夹，双击 `YanXiaoBei.exe`。便携版没有系统卸载记录。请勿将两种程序混放。
 
 ## 从 Windows 脚本版或 beta 版迁移
 
-**首次升级到候选版 请手动安装一次。** beta.1 和 beta.2 只能打开发布页。beta.3 支持桌宠内更新，但无法识别候选版号。0.2.12 脚本版仍可继续使用。
+**从脚本版切换到 EXE 请手动安装一次。** beta.1 和 beta.2 只能打开发布页。beta.3 支持桌宠内更新，但无法识别候选版号。0.2.12 脚本版仍可继续使用。
 
 1. 保持 Codex 运行，右键旧桌宠选择“关闭桌宠”。无需卸载或清除设置。
 2. 按上节操作。旧安装版直接运行新版 Setup。便携版将新版 ZIP 完整解压到独立目录，保留原目录以便回退。脚本用户任选其一。
@@ -23,6 +25,7 @@
 
 - 脚本版、便携版和安装版共用当前用户的 `%LOCALAPPDATA%\BJUT-YanXiaoBei`。不用选择旧目录。安装时原样保留窗口位置、额度气泡和任务面板开关、已忽略的更新版本与本地状态缓存。后续修改偏好会影响共用它的其他版本。Codex 账号文件和会话不参与迁移。
 - 新用户默认跟随 Codex 启动。已有用户默认沿用原来的选择。保持勾选会让安装版接管原来的跟随入口，取消勾选会关闭共用的跟随开关。遇到同名的其他应用快捷方式，请先改名或取消对应选项。
+- 试用其他 EXE 时会保留原来有效的跟随入口。希望改用当前副本时，先关闭跟随，等待至少 3 秒再开启。若安装向导提示无法备份，请保留旧程序，卸载后手动恢复跟随。
 - 从 rc.2 起，安装版接管已开启跟随的脚本版或便携版时会将原入口路径和关键启动文件的 SHA256 保存到当前用户的 Windows 卸载记录。若打算稍后切回，请保留旧程序目录。重新安装和应用内更新会沿用已有备份。
 - 安装和卸载会等待本项目的跟随程序正常退出。提示文件被占用时，先关闭桌宠，再点“重试”。常规失败会恢复原程序、注册记录、快捷方式和设置。如果原跟随程序已退出，回滚后可手动启动原版一次，或下次登录恢复。若提示回滚不完整，请保留提示的备份目录。
 - 同一时间只能运行一个燕小北。桌宠右键菜单中的“运行诊断”会检查本机运行环境、任务、额度和 GitHub，报告不包含会话标题、账号、路径或原始错误。
@@ -59,7 +62,7 @@
 pwsh -NoProfile -File scripts/Build-WindowsExe.ps1
 pwsh -NoProfile -STA -File tests/test-exe-parity.ps1
 pwsh -NoProfile -File tests/Test-FollowRestore.ps1
-$folder = 'dist/0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64'
+$folder = 'dist/0.3.0-rc.3/YanXiaoBei-0.3.0-rc.3-win-x64'
 pwsh -NoProfile -File tests/Test-WindowsSetup.ps1 -Setup "$folder-Setup.exe"
 pwsh -NoProfile -File tests/Test-ExeHandoff.ps1 -Baseline $folder
 pwsh -NoProfile -File tests/Test-ExeHandoff.ps1 -Baseline $folder -ToStable
@@ -68,16 +71,18 @@ pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $folder
 
 跟随恢复测试在独立目录中使用原版 `Start.vbs` 启动测试观察器，检查启动参数、工作目录、进程和关闭跟随后的退出行为。不会替换当前用户的启动项。
 
-如有 beta.3 和 rc.1 的原版安装包，请将每一版的 `SHA256SUMS.txt` 放在同版 Setup 旁，分别执行迁移测试。请按实际位置修改示例路径。
+如有 beta.3、rc.1 和 rc.2 的原版安装包，请将每一版的 `SHA256SUMS.txt` 放在同版 Setup 旁，分别执行迁移测试。请按实际位置修改示例路径。
 
 ```powershell
 $previous = 'dist/0.3.0-beta.3/YanXiaoBei-0.3.0-beta.3-win-x64-Setup.exe'
 pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup $previous -Setup "$folder-Setup.exe"
 $previous = 'dist/0.3.0-rc.1/YanXiaoBei-0.3.0-rc.1-win-x64-Setup.exe'
 pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup $previous -Setup "$folder-Setup.exe"
+$previous = 'dist/0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe'
+pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup $previous -Setup "$folder-Setup.exe" -LegacyWindowsZip 'dist/0.2.12/bjut-yanxiaobei-windows.zip'
 ```
 
-迁移测试使用独立目录和临时注册表项，验证旧设置、覆盖安装、回滚和卸载。beta.3 覆盖关闭跟随后的手动升级，rc.1 覆盖原先开启跟随但没有入口备份的情况。前面的 `Test-ExeHandoff.ps1` 默认测试 rc.2 升级到模拟 rc.3，追加 `-ToStable` 则测试升级到模拟 0.3.0 正式版。两次测试均不发布新版本。
+迁移测试使用独立目录和临时注册表项，验证旧设置、覆盖安装、回滚和卸载。beta.3 覆盖关闭跟随后的手动升级，rc.1 覆盖原先开启跟随但没有入口备份的情况。rc.2 用例先接管 0.2.12 的旧跟随入口，再检查跨版本更新和卸载恢复。跨进程测试使用隔离程序与模拟下载。完整步骤见[发布验收](../docs/RELEASE.md)。
 
 - 构建时使用 [项目文件](YanXiaoBei.csproj) 的版本号，只改写发布副本中的数据桥版本。原始 XAML、57 帧素材、动画时间表和数据桥均取自 `windows-companion`。
 - 如需提供应用内更新，请在本项目的 GitHub Release 中使用 `v<版本号>` 标签，上传同一次构建的 `YanXiaoBei-<版本号>-win-x64-Setup.exe` 和 `SHA256SUMS.txt`，保留原文件名。建议同时上传便携 ZIP 供手动下载。beta 和 rc 请勾选预发布。

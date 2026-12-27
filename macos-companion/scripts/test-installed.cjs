@@ -12,8 +12,8 @@ const { version } = require('../package.json');
 const { assetName,checkRelease,downloadDmg,RELEASES } = require('../lib/releases.cjs');
 const { Readable } = require('node:stream');
 const preview = '0.3.0-beta.4';
-const released = '0.3.0-rc.1';
-const candidate = '0.3.0-rc.3';
+const releasedVersions = ['0.3.0-rc.1','0.3.0-rc.2'];
+const nextVersion = version.includes('-') ? version.split('-')[0] : version.replace(/\d+$/,patch=>String(Number(patch)+1));
 const mac = require('../lib/maintenance.cjs');
 
 async function checkHash(dmg) {
@@ -58,7 +58,8 @@ async function exercise(source, work, arch, previous, nextDir) {
   assert.equal(await fs.readlink(path.join(path.dirname(source), 'Applications')), '/Applications');
   const target = await mac.install(previous, preview, root);
   assert.equal(target, path.join(root, mac.filename));
-  assert.equal(await mac.verify(target, preview, arch), team);
+  const previousTeam = await mac.verify(target, preview, arch);
+  if (previousTeam) assert.equal(previousTeam, team);
   const oldID = await mac.identity(target);
   await assert.rejects(mac.install(source, version, root), { code: 'EEXIST' });
   assert.equal(await mac.identity(target), oldID);
@@ -74,6 +75,7 @@ async function exercise(source, work, arch, previous, nextDir) {
   const roots = [root];
   const existing=await mac.findUpgrade(version,{roots});
   assert.equal(existing.local,preview);
+  assert.equal(existing.team,previousTeam);
   const tx = await mac.prepareUpgrade(source, existing, version, { roots });
   assert.equal(tx.team, team);
   assert.notEqual(tx.nextID, tx.oldID);
@@ -87,7 +89,7 @@ async function exercise(source, work, arch, previous, nextDir) {
     assert.equal(await fs.readFile(settings, 'utf8'), prefs);
     console.log('Restored the original installation after simulated launch failure.');
 
-    // Load the beta preferences through the real packaged RC renderer.
+    // Load the beta preferences through the real packaged renderer.
     await mac.swap(tx, async () => {
       const child = await mac.startAndWait(tx, version, ['--smoke-test', '--verify-preferences']);
       await confirmSmoke(child, data);
@@ -103,8 +105,8 @@ async function exercise(source, work, arch, previous, nextDir) {
   await assert.rejects(mac.findUpgrade(version,{roots}),{code:'EEXIST'});
   console.log('Migrated beta.4 to '+version+' and verified the restored window, panels and settings.');
 
-  await automaticUpdate(target,work,arch,nextDir,data,version,candidate);
-  await confirmMigration(data,candidate);
+  await automaticUpdate(target,work,arch,nextDir,data,version,nextVersion);
+  await confirmMigration(data,nextVersion);
   assert.equal(await fs.readFile(settings,'utf8'),prefs);
   assert.equal(JSON.parse(await fs.readFile(ignored,'utf8')).ignoredVersion,preview);
   const finalID=await mac.identity(target);
@@ -112,7 +114,7 @@ async function exercise(source, work, arch, previous, nextDir) {
 
   let login = true;
   const trash = path.join(work, 'Trash.app');
-  await mac.uninstall(target, candidate, {
+  await mac.uninstall(target, nextVersion, {
     roots, getLogin: () => login, setLogin: value => { login = value; },
     trash: file => {
       assert.equal(file, target);
@@ -144,7 +146,7 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   // Only the HTTP transport is simulated. Feed the signed test DMG and its
   // checksum through the real streamed download and mounting implementation.
   const fetcher=async url=>{
-    if(url.startsWith('https://api.github.com/'))return Response.json([{tag_name:'v'+goal,prerelease:true,
+    if(url.startsWith('https://api.github.com/'))return Response.json([{tag_name:'v'+goal,prerelease:goal.includes('-'),
       html_url:RELEASES+'/tag/v'+goal,draft:false,assets}]);
     const asset=assets.find(a=>a.browser_download_url===url);
     assert(asset,'Unexpected download URL');
@@ -183,7 +185,7 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   console.log('Verified '+local+' to '+goal+' via streamed DMG, detached update, relaunch and cleanup.');
 }
 
-async function exerciseReleased(work,arch,baselineDir,dist) {
+async function exerciseReleased(work,arch,baselineDir,dist,released) {
   const {data,settings,prefs,ignored} = await seedSettings(work,released);
   const dmg = path.resolve(baselineDir,assetName(released,arch));
   const target = await mac.withDmg(dmg,source=>mac.install(source,released,path.join(work,'Applications')));
@@ -205,13 +207,17 @@ async function testInstalled(arch,previousDir,nextDir,baselineDir) {
   assert.equal(process.arch, arch);
   const dmg = path.resolve(__dirname, '../dist', assetName(version, arch));
   await checkHash(dmg);
+  await checkHash(dmg.replace(/\.dmg$/,'.zip'));
+  await checkHash(path.resolve(nextDir,assetName(nextVersion,arch)));
   const scratch = path.resolve(__dirname, '../.test-output');
   await fs.mkdir(scratch, { recursive: true });
   const work = await fs.mkdtemp(path.join(await fs.realpath(scratch), 'Mac 安装 (CI)-'));
   try {
     const previous=path.resolve(previousDir,arch==='arm64'?'mac-arm64':'mac',mac.filename);
     await mac.withDmg(dmg, source => exercise(source, work, arch,previous,path.resolve(nextDir)));
-    await exerciseReleased(path.join(work,'published'),arch,baselineDir,path.dirname(dmg));
+    for (const released of releasedVersions){
+      await exerciseReleased(path.join(work,'published-'+released),arch,baselineDir,path.dirname(dmg),released);
+    }
   } finally {
     // The DMG mount is outside this tree even on a failed detach.
     await fs.rm(work, { recursive: true, force: true });

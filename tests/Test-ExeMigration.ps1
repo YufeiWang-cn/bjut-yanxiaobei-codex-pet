@@ -3,7 +3,9 @@
 # installation logic with an isolated root, never the interactive production entry.
 param(
     [Parameter(Mandatory)][string]$PreviousSetup,
-    [Parameter(Mandatory)][string]$Setup
+    [Parameter(Mandatory)][string]$Setup,
+    [string]$LegacyWindowsZip,
+    [string]$PreviousPortable
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
@@ -12,8 +14,13 @@ if (!$IsWindows -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') 
 $root = Split-Path -Parent $PSScriptRoot
 $version = ([xml][IO.File]::ReadAllText((Join-Path $root 'windows-exe\YanXiaoBei.csproj'))).Project.PropertyGroup.Version
 $old = (Get-Item -LiteralPath $PreviousSetup).VersionInfo.ProductVersion
-if ($old -cnotin '0.3.0-beta.3','0.3.0-rc.1') { throw 'Expected a beta.3 or rc.1 Windows installer.' }
-$followExpected = $old -ceq '0.3.0-rc.1'
+if ($old -cnotin '0.3.0-beta.3','0.3.0-rc.1','0.3.0-rc.2') { throw 'Expected a beta.3, rc.1 or rc.2 Windows installer.' }
+$followExpected = $old -cne '0.3.0-beta.3'
+$restoreExpected = $old -ceq '0.3.0-rc.2'
+if ($restoreExpected -and (!$LegacyWindowsZip -or (Get-FileHash -LiteralPath $LegacyWindowsZip -Algorithm SHA256).Hash -cne
+    '1BE0E7FEC8457AB448FA69CFD477DCDDEFB49359A18AB1178290ABEE4F629CC8')) {
+    throw 'The rc.2 migration test needs -LegacyWindowsZip pointing at the published 0.2.12 Windows script ZIP.'
+}
 $testParent = Join-Path $root '.test-output'
 $null = [IO.Directory]::CreateDirectory($testParent)
 $work = Join-Path $testParent ('跨版本 (1) ' + [guid]::NewGuid().ToString('N'))
@@ -57,6 +64,29 @@ function Invoke-TestInstall($App, [bool]$Remove = $false) {
     $action = [Action[string,int]]{ param($text,$progress) }
     $App.Type.GetMethod('Execute',$members).Invoke($App.Instance,@($Remove,$follow,$true,$false,$action))
 }
+function Test-LegacyLink([switch]$Create) {
+    # Read or write only the disposable Startup folder checked by Open-TestInstaller.
+    # The installed app is isolated, so the script is never executed.
+    if (!$Create) { Assert-Migration ([IO.File]::Exists($watcher)) 'Script follow shortcut was not restored' }
+    $hostPath = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
+    $arguments = '"' + $legacyEntry + '" watch'
+    $description = 'Start BJUT YanXiaoBei when Codex Desktop opens'
+    $shell = New-Object -ComObject WScript.Shell
+    try {
+        $link = $shell.CreateShortcut($watcher)
+        try {
+            if ($Create) {
+                $link.TargetPath = $hostPath
+                $link.Arguments = $arguments
+                $link.WorkingDirectory = Split-Path -Parent $legacyEntry
+                $link.Description = $description
+                $link.Save()
+            }
+            Assert-Migration ($link.TargetPath -ieq $hostPath -and $link.Arguments -ceq $arguments -and
+                $link.WorkingDirectory -ieq (Split-Path -Parent $legacyEntry) -and $link.Description -ceq $description) 'Wrong script follow entry'
+        } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) }
+    } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+}
 function Assert-TestInstallation($App, [string]$Expected) {
     foreach ($file in $App.Exe,(Join-Path $App.Home 'Uninstall.exe')) {
         Assert-Migration ([Diagnostics.FileVersionInfo]::GetVersionInfo($file).ProductVersion -ceq $Expected) "Wrong version in $file"
@@ -65,6 +95,16 @@ function Assert-TestInstallation($App, [string]$Expected) {
     try {
         Assert-Migration ($key.GetValue('DisplayVersion') -ceq $Expected -and
             $key.GetValue('InstallLocation') -ceq $App.Home) 'Registration mismatch'
+        $record = $key.GetValue('PreviousFollowV1')
+        if ($restoreExpected) {
+            Assert-Migration ($record -is [string[]] -and $record.Count -eq 17 -and $record[0] -ceq $legacyEntry -and
+                $record[1] -ceq '0.2.12') 'Wrong previous script follow registration'
+            if ($savedRecord) {
+                Assert-Migration ([Linq.Enumerable]::SequenceEqual([string[]]$record,[string[]]$savedRecord)) 'Previous follow registration changed'
+            }
+        } else {
+            Assert-Migration ($null -eq $record) 'Invented a previous script follow registration'
+        }
     } finally { $key.Dispose() }
     Assert-Migration ([IO.File]::ReadAllText((Join-Path $App.Home 'VERSION.txt')).Trim() -ceq $Expected) 'Stamp mismatch'
     Assert-Migration ([IO.File]::Exists($App.MenuLink) -and [IO.File]::Exists($App.DesktopLink)) 'Missing shortcut'
@@ -79,6 +119,53 @@ function Assert-TestSettings {
         Assert-Migration ((Get-FileHash -LiteralPath $file).Hash -ceq $hashes[$name]) "Modified setting $name"
     }
 }
+function Test-PortableUpgrade {
+    $archive = Get-Item -LiteralPath $PreviousPortable
+    $name = "YanXiaoBei-$old-win-x64"
+    Assert-Migration ($restoreExpected -and $archive.Name -ceq "$name.zip" -and
+        $archive.DirectoryName -ieq (Get-Item -LiteralPath $PreviousSetup).DirectoryName) 'Expected the original rc.2 portable ZIP alongside its Setup'
+    $digest = (Get-FileHash -LiteralPath $archive.FullName).Hash
+    Assert-Migration ($digest -ceq '0E9918B8477D6EDCF50C6F531A84CAF038EDB1AFB46568DACE6C9E2347230698' -and
+        [IO.File]::ReadAllLines((Join-Path $archive.DirectoryName 'SHA256SUMS.txt')) -contains "$digest  $name.zip") 'Unexpected rc.2 portable checksum'
+    $folder = Join-Path $work '便携 (2)'
+    [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName,$folder)
+    $portable = Join-Path $folder $name
+    $exe = Join-Path $portable 'YanXiaoBei.exe'
+    $note = Join-Path $portable 'personal.txt'
+    [IO.File]::WriteAllText($note,'keep')
+    $files = @{}
+    foreach ($item in Get-ChildItem -LiteralPath $portable -Recurse -File -Force) {
+        $files[[IO.Path]::GetRelativePath($portable,$item.FullName)] = (Get-FileHash -LiteralPath $item.FullName).Hash
+    }
+    Assert-Migration ($files.Count -eq 13 -and [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -ceq $old) 'Wrong portable baseline'
+    $factory = $current.Type.GetMethod('FromImage',[Reflection.BindingFlags]'Static,NonPublic')
+    $instance = $factory.Invoke($null,@($exe.PSObject.BaseObject,$work.PSObject.BaseObject))
+    foreach ($field in 'Data','Startup','RegistryPath','Home') {
+        $expected = if ($field -eq 'Home') { $portable } else { $current.$field }
+        Assert-Migration ($current.Type.GetField($field,$members).GetValue($instance) -ceq $expected) "Unexpected portable $field"
+    }
+    $update = $current.Type.GetMethod('Update',$members)
+    foreach ($fail in $true,$false) {
+        $failed = $false
+        $confirm = if ($fail) { $reject } else { $accept }
+        try { $update.Invoke($instance,@($accept,$confirm)) }
+        catch {
+            if ($_.Exception.ToString() -notmatch 'Simulated startup failure') { throw }
+            $failed = $true
+        }
+        Assert-Migration ($failed -eq $fail) 'Wrong portable update outcome'
+        foreach ($file in $files.Keys) {
+            $hash = if ($fail -or $file -eq 'personal.txt') { $files[$file] }
+                else { (Get-FileHash -LiteralPath (Join-Path $current.Home $file)).Hash }
+            Assert-Migration ((Get-FileHash -LiteralPath (Join-Path $portable $file)).Hash -ceq $hash) "Portable update mismatch for $file"
+        }
+        Assert-Migration (@(Get-ChildItem -LiteralPath $portable -Recurse -File -Force).Count -eq $files.Count -and
+            !(Get-ChildItem -LiteralPath $portable -Force -Filter '.yanxiaobei-*')) 'Portable update left unexpected files'
+        Assert-TestInstallation $current $version
+        Assert-TestSettings
+    }
+    Write-Output "PASS original $old portable rollback and upgrade to $version with matching payload, settings, personal file and installed watcher"
+}
 
 try {
     $previous = Open-TestInstaller $PreviousSetup $old
@@ -89,6 +176,7 @@ try {
     # 0.2.12 stores settings in the same folder. Exercise both follow states.
     $watcher = Join-Path $current.Startup 'BJUT-YanXiaoBei-Codex.lnk'
     $watcherHash = $null
+    $savedRecord = $null
     $settings = @{
         'badge-position.json' = '{"left":-240.5,"top":112}'
         'ui-settings.json' = '{"quotaVisible":false,"tasksVisible":true,"other":42}'
@@ -103,15 +191,25 @@ try {
         [IO.File]::WriteAllText($file,$settings[$name],[Text.UTF8Encoding]::new($name -eq 'badge-position.json'))
         $hashes[$name] = (Get-FileHash -LiteralPath $file).Hash
     }
+    if ($restoreExpected) {
+        $legacy = Join-Path $work '旧版 (1)'
+        [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $LegacyWindowsZip).Path,$legacy)
+        $legacyEntry = Join-Path $legacy 'bjut-yanxiaobei-windows\windows-companion\Start.vbs'
+        $null = [IO.Directory]::CreateDirectory($current.Startup)
+        Test-LegacyLink -Create
+        $scriptHash = (Get-FileHash -LiteralPath $watcher).Hash
+    }
     Invoke-TestInstall $previous
     Assert-TestInstallation $previous $old
     if ($followExpected) { $watcherHash = (Get-FileHash -LiteralPath $watcher).Hash }
+    if ($restoreExpected) { Assert-Migration ($watcherHash -cne $scriptHash) 'rc.2 did not take over script follow' }
     Assert-TestSettings
     # Each assembly generates its own unique HKCU test key. Carry only the
     # isolated install record across, as happens automatically in production.
     $source = $registry.OpenSubKey($previous.RegistryPath)
     $target = $registry.CreateSubKey($current.RegistryPath)
     try {
+        if ($restoreExpected) { $savedRecord = $source.GetValue('PreviousFollowV1') }
         foreach ($name in $source.GetValueNames()) { $target.SetValue($name,$source.GetValue($name),$source.GetValueKind($name)) }
     } finally { $target.Dispose(); $source.Dispose() }
     $oldExeHash = (Get-FileHash -LiteralPath $current.Exe).Hash
@@ -127,7 +225,7 @@ try {
     Assert-TestInstallation $current $old
     Assert-TestSettings
     if ($followExpected) {
-        # rc.1 can upgrade in-app. Exercise both update and same-version repair.
+        # Release candidates can upgrade in-app. Also test same-version repair.
         $current.Type.GetMethod('Update',$members).Invoke($current.Instance,@($accept,$accept))
         Assert-TestInstallation $current $version
         Assert-TestSettings
@@ -135,11 +233,15 @@ try {
     Invoke-TestInstall $current
     Assert-TestInstallation $current $version
     Assert-TestSettings
+    if ($PreviousPortable) { Test-PortableUpgrade }
     Invoke-TestInstall $current $true
     Assert-TestSettings
-    # Neither previous release saved a legacy target. Retaining preferences
-    # must not leave the installed watcher or invent a link to another pet.
-    Assert-Migration (![IO.File]::Exists($watcher)) 'Uninstall left a watcher without a legacy backup'
+    if ($restoreExpected) {
+        Test-LegacyLink
+        Write-Output 'PASS original 0.2.12 script follow entry restored after rc.2 takeover, rollback, update, repair and uninstall'
+    } else {
+        Assert-Migration (![IO.File]::Exists($watcher)) 'Uninstall left a watcher without a legacy backup'
+    }
     Assert-Migration (![IO.File]::Exists($current.Exe) -and ![IO.File]::Exists($current.MenuLink) -and
         ![IO.File]::Exists($current.DesktopLink) -and !$registry.OpenSubKey($current.RegistryPath)) 'Removal incomplete'
     $route = if ($followExpected) { 'in-app upgrade and repair' } else { 'manual upgrade' }

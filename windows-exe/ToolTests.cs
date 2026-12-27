@@ -52,6 +52,15 @@ internal static class ToolTests
         var candidate = Parse("0.3.0-rc.1");
         Require(beta.CanUpgradeTo(local), "beta.3 upgrade");
         Require(candidate.CanUpgradeTo(local) && !local.CanUpgradeTo(candidate), "rc.1 upgrade and downgrade prevention");
+        var rc2 = Parse("0.3.0-rc.2");
+        Require(rc2.CanUpgradeTo(local) && !local.CanUpgradeTo(rc2), "rc.2 upgrade and downgrade prevention");
+        Require(Updates.Select(ApiBody(Program.Version, beta: !local.Stable), false, rc2)?.Version == Program.Version,
+            "published rc.2 cannot discover the current installer");
+        var stable = Parse("0.3.0");
+        Require(rc2.CanUpgradeTo(stable) && stable.CanUpgradeTo(Parse("0.3.1")) &&
+            !stable.CanUpgradeTo(Parse("0.3.1-rc.1")), "stable upgrade channel");
+        Require(Updates.Select(ApiBody("0.3.1"), false, stable)?.Version == "0.3.1" &&
+            Updates.Select(ApiBody("0.3.1", beta: true), false, stable) == null, "stable release flags");
         foreach (var invalid in new[] { "0.3", "0.3.0.0", "0.3.00", "1.2.3-beta.x", "0.3.0-beta.0", "0.3.0\n",
             "0.3.0-rc.0", "0.3.0-rc.02", "0.3.0-RC.1", "0.3.0-rc.1+test", "0.3.0#tag", "0.3.0/../x" })
             Require(ReleaseVersion.Parse(invalid) == null, "accepted an invalid version");
@@ -132,14 +141,21 @@ internal static class ToolTests
                 3 => new string('a',64) + "  " + file, _ => "header only" }) };
         }));
         var result = Updates.FetchAsync(CancellationToken.None, fallback).GetAwaiter().GetResult();
-        Require(calls == 4 && result?.Version == "0.3.2" && result.Warning == null, "Atom fallback");
+        if (local.Stable)
+            Require(calls == 2 && result?.Version == "0.3.2" && result.Warning?.Contains("发布列表") == true,
+                "stable Atom fallback must warn and avoid probing unclassified assets");
+        else
+            Require(calls == 4 && result?.Version == "0.3.2" && result.Warning == null, "preview Atom fallback");
         using var delayedFeed = new HttpClient(new Handler(url => new(HttpStatusCode.OK)
         {
             Content = new StringContent(url == Updates.Feed
                 ? FeedHeader + Entry("0.2.12") + "</feed>" : ApiBody("0.3.0-rc.12", beta: true))
         }));
-        Require(Updates.FetchAsync(CancellationToken.None, delayedFeed).GetAwaiter().GetResult()?.Version == "0.3.0-rc.12",
-            "outdated feed concealed a newer preview");
+        var delayed = Updates.FetchAsync(CancellationToken.None, delayedFeed).GetAwaiter().GetResult();
+        if (local.Stable)
+            Require(delayed == null, "stable installation offered a preview");
+        else
+            Require(delayed?.Version == "0.3.0-rc.12", "outdated feed concealed a newer preview");
         using var limitedApi = new HttpClient(new Handler(url => url == Updates.Feed
             ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.2.12") + "</feed>") }
             : new(HttpStatusCode.Forbidden)));

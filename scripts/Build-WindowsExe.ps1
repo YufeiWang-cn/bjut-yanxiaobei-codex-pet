@@ -4,7 +4,10 @@ param(
     [string]$Dotnet = 'dotnet.exe',
     [string]$NodeArchive,
     [switch]$NoRestore,
-    [switch]$SkipArchive
+    [switch]$SkipArchive,
+    [string]$SignTool,
+    [string]$SignThumbprint,
+    [string]$TimestampUrl
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
@@ -13,6 +16,7 @@ if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'windows-exe\YanXiaoBei.csproj'
 . (Join-Path $PSScriptRoot 'WindowsExeVersion.ps1')
+$signing = Get-WindowsSigningOptions $PSBoundParameters
 $build = Get-WindowsExeVersion $project
 $version = $build.Version
 $name = "YanXiaoBei-$version-win-x64"
@@ -84,6 +88,7 @@ $actual = Get-ChildItem -LiteralPath $publish -Recurse -Force -File |
     ForEach-Object { [IO.Path]::GetRelativePath($publish, $_.FullName).Replace('\','/') }
 $diff = Compare-Object $expected $actual
 if ($diff) { throw "Unexpected package layout: $($diff.InputObject -join ', ')" }
+if ($signing.Count) { Set-WindowsReleaseSignature (Join-Path $publish 'YanXiaoBei.exe') $signing }
 & (Join-Path $root 'tests\Test-WindowsExe.ps1') -Folder $publish
 if ($SkipArchive) { Write-Output $publish; return }
 
@@ -97,7 +102,7 @@ if ((Test-Path -LiteralPath $installer) -or (Test-Path -LiteralPath $zip) -or (T
 }
 $staged = Join-Path $work "$name.zip"
 [IO.Compression.ZipFile]::CreateFromDirectory($publish, $staged, [IO.Compression.CompressionLevel]::Optimal, $true)
-& (Join-Path $root 'scripts\Build-WindowsSetup.ps1') -Archive $staged -Icon $icon -Work $work -Dotnet $Dotnet
+& (Join-Path $root 'scripts\Build-WindowsSetup.ps1') -Archive $staged -Icon $icon -Work $work -Dotnet $Dotnet @signing
 [IO.Compression.ZipFile]::ExtractToDirectory($staged, $dist)
 foreach ($file in $expected) {
     if ((Get-FileHash -LiteralPath (Join-Path $publish $file)).Hash -ne

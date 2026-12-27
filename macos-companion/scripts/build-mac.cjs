@@ -11,10 +11,10 @@ const root = path.resolve(__dirname, '..');
 const output = path.join(root, pkg.build.directories.output);
 const archNames = { arm64: 'arm64', x64: 'x86_64' };
 
-async function writeChecksum(dmg) {
+async function writeChecksum(file) {
   const hash = createHash('sha256');
-  for await (const chunk of fs.createReadStream(dmg)) hash.update(chunk);
-  fs.writeFileSync(dmg + '.sha256', hash.digest('hex') + '  ' + path.basename(dmg) + '\n');
+  for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
+  fs.writeFileSync(file + '.sha256', hash.digest('hex') + '  ' + path.basename(file) + '\n');
 }
 
 function stampBridge(resources) {
@@ -47,6 +47,7 @@ function makeIcon(work) {
 function signingOptions(work, env) {
   const identity = env.YXB_MAC_IDENTITY?.trim() || '-';
   const adhoc = identity === '-';
+  assert(['0','1',undefined].includes(env.YXB_MAC_NOTARIZE), 'YXB_MAC_NOTARIZE must be 0 or 1');
   const notarize = env.YXB_MAC_NOTARIZE === '1';
   assert(!notarize || !adhoc, 'Apple notarization requires a Developer ID signing identity');
   // The ad-hoc app and Electron frameworks have no Team ID for library validation.
@@ -64,7 +65,7 @@ function signingOptions(work, env) {
   };
 }
 
-function verifyBundle(bundle, arch, identity) {
+function verifyBundle(bundle, arch, sign) {
   const contents = path.join(bundle, 'Contents');
   const plist = path.join(contents, 'Info.plist');
   const read = key => execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', plist], { encoding: 'utf8' }).trim();
@@ -76,8 +77,16 @@ function verifyBundle(bundle, arch, identity) {
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
   const details = spawnSync('/usr/bin/codesign', ['-dv', '--verbose=4', bundle], { encoding: 'utf8' });
   assert.equal(details.status, 0, details.stderr);
-  assert.match(details.stderr, identity === '-' ? /^Signature=adhoc$/m : /^Authority=Developer ID Application:/m);
+  if (sign.identity === '-') {
+    assert.match(details.stderr, /^Signature=adhoc$/m);
+  } else {
+    assert.match(details.stderr, /^Authority=Developer ID Application:/m);
+    assert.match(details.stderr, /^TeamIdentifier=[A-Z0-9]{10}$/m);
+    if (sign.notarize) execFileSync('/usr/bin/xcrun', ['stapler','validate',bundle], { timeout: 120000 });
+  }
   const resources = path.join(contents, 'Resources');
+  const bridge = fs.readFileSync(path.join(resources, 'runtime', 'quota-bridge.js'), 'utf8');
+  assert(bridge.includes("const BRIDGE_VERSION = '" + pkg.version + "';"), 'Bundled bridge version mismatch');
   assert(fs.readFileSync(path.join(resources, 'version.cjs')).equals(fs.readFileSync(path.join(root, 'lib/version.cjs'))));
   for (const { from, to } of pkg.build.extraResources) {
     if (to !== 'runtime') assert(fs.readFileSync(path.join(resources, to)).equals(fs.readFileSync(path.join(root, from))), to);
@@ -102,6 +111,7 @@ async function buildMac(mode, arch) {
   assert.equal(process.platform, 'darwin', 'Build the macOS app on a Mac');
   assert(['pack', 'dist'].includes(mode), 'Expected pack or dist');
   const dmg = path.join(output, assetName(pkg.version, arch));
+  const zip = dmg.replace(/\.dmg$/, '.zip');
   const { build, Platform, Arch } = require('electron-builder');
   const scratch = path.join(root, '.test-output');
   fs.mkdirSync(scratch, { recursive: true });
@@ -110,7 +120,7 @@ async function buildMac(mode, arch) {
     let bundle;
     const sign = signingOptions(work, process.env);
     const targets = mode === 'pack' ? ['dir'] : ['dmg', 'zip'];
-    if (mode === 'dist') fs.rmSync(dmg + '.sha256', { force: true });
+    if (mode === 'dist') for (const file of [dmg,zip]) fs.rmSync(file + '.sha256', { force: true });
     const files = await build({
       projectDir: root, publish: 'never', targets: Platform.MAC.createTarget(targets, Arch[arch]),
       config: {
@@ -124,13 +134,19 @@ async function buildMac(mode, arch) {
         }
       }
     });
-    const exe = verifyBundle(bundle, arch, sign.identity);
+    const exe = verifyBundle(bundle, arch, sign);
     if (process.env.CI === 'true' && arch === process.arch) smoke(exe, work);
     if (mode === 'dist') {
       assert(files.includes(dmg), 'Missing new artifact ' + dmg);
+      assert(files.includes(zip), 'Missing new artifact ' + zip);
       execFileSync('/usr/bin/hdiutil', ['verify', dmg], { stdio: 'inherit' });
+      const unpacked = path.join(work, 'ZIP 解压验证');
+      execFileSync('/usr/bin/ditto', ['-x', '-k', zip, unpacked], { timeout: 180000 });
+      const portable = verifyBundle(path.join(unpacked, pkg.build.productName + '.app'), arch, sign);
+      if (process.env.CI === 'true' && arch === process.arch) smoke(portable, unpacked);
       await writeChecksum(dmg);
-      console.log('Verified ' + dmg + ' and generated .sha256');
+      await writeChecksum(zip);
+      console.log('Verified ' + dmg + ' and ' + zip + ' and generated SHA256 checksums.');
     }
   } finally {
     fs.rmSync(work, { recursive: true, force: true });

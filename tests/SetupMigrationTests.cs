@@ -81,6 +81,7 @@ internal static class SetupMigrationTests
         Check(legacy.FollowDefault, "legacy follow preference");
         legacy.Install(true);
         VerifyLink(app);
+        Check(legacy.Previous == null && legacy.FollowResult?.Contains("无法备份") == true, "missing script backup notice");
         legacy.Rollback();
         Check(previous.SequenceEqual(File.ReadAllBytes(link)) && New().FollowDefault, "restore exact script shortcut");
         legacy = New();
@@ -113,6 +114,7 @@ internal static class SetupMigrationTests
         migrate.Install(true);
         migrate.Commit();
         VerifyLink(app);
+        Check(migrate.Previous == null && migrate.FollowResult?.Contains("无法备份") == true, "missing portable backup notice");
         Unchanged();
 
         var cancel = New();
@@ -193,6 +195,7 @@ internal static class SetupMigrationTests
             takeover.Commit();
             string[] record = takeover.Previous;
             Check((record != null) == (mode != "no-flag"), "capture " + mode);
+            Check(takeover.FollowResult == null, "unexpected failed backup notice " + mode);
             var installed = File.ReadAllBytes(link);
             if (mode == "corrupt") record[0] += "\" --follow";
             if (mode == "missing") File.Delete(entry);

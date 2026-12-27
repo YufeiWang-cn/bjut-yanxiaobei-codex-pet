@@ -4,12 +4,16 @@ param(
     [Parameter(Mandatory)][string]$Archive,
     [Parameter(Mandatory)][string]$Icon,
     [Parameter(Mandatory)][string]$Work,
-    [string]$Dotnet = 'dotnet.exe'
+    [string]$Dotnet = 'dotnet.exe',
+    [string]$SignTool,
+    [string]$SignThumbprint,
+    [string]$TimestampUrl
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'windows-exe\YanXiaoBei.csproj'
 . (Join-Path $PSScriptRoot 'WindowsExeVersion.ps1')
+$signing = Get-WindowsSigningOptions $PSBoundParameters
 $build = Get-WindowsExeVersion $project
 $version = $build.Version
 $setupDir = Join-Path $root 'windows-exe\setup'
@@ -72,5 +76,10 @@ internal static class Build
     }
     & $Dotnet @common @options
     if ($LASTEXITCODE -ne 0) { throw "Error compiling $label" }
+    # Sign before hashing and embedding the uninstaller in Setup.
+    if ($signing.Count) {
+        $image = if ($uninstall) { $remove } else { $setup }
+        Set-WindowsReleaseSignature $image $signing
+    }
 }
 & (Join-Path $root 'tests\Test-WindowsSetup.ps1') -Setup $setup

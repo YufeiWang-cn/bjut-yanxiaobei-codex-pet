@@ -204,6 +204,8 @@ internal sealed partial class Migration
         {
             Inspect(backups[shortcut], out var entry);
             Previous = Capture(entry);
+            if (Previous == null)
+                FollowResult = "未能核实旧版跟随入口，无法备份。卸载后如需切回，请在旧版中关闭跟随，等待 3 秒再开启。";
         }
         if (follow && link != Link.Installed) AddShortcut();
         if (!chosen) AddMarker(configured);
