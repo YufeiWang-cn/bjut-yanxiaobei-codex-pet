@@ -1,8 +1,9 @@
 'use strict';
 // This file is also the standalone updater in Contents/Resources. Keep it
 // independent of app.asar: the running app exits before its bundle is moved.
-const fs = (process.versions.electron && !process.env.ELECTRON_RUN_AS_NODE
-  ? require('original-fs') : require('node:fs')).promises;
+// Electron also patches fs in ELECTRON_RUN_AS_NODE mode. A recursive walk
+// must treat app.asar as one file, never as a mounted read-only directory.
+const fs = (process.versions.electron ? require('original-fs') : require('node:fs')).promises;
 const path = require('node:path');
 const os = require('node:os');
 const {execFile,spawn} = require('node:child_process');
@@ -196,7 +197,10 @@ async function swap(tx,launch) {
     throw error;
   }
   // Never roll a healthy new version back because of a cleanup error.
-  if(await identity(tx.backup)===tx.oldID)await fs.rm(tx.backup,{recursive:true,force:true}).catch(()=>{});
+  if(await identity(tx.backup)===tx.oldID){
+    try{await fs.rm(tx.backup,{recursive:true,force:true,maxRetries:3,retryDelay:200});}
+    catch(error){tx.cleanupError=error;}
+  }
 }
 function launchApp(target,args=[]) {
   const env={...process.env};
@@ -288,7 +292,8 @@ async function helper() {
       '更新未完整完成，请检查应用程序目录中的备份 '+stageName+'，再手动安装。';
     await run('/usr/bin/osascript',['-e','display alert "燕小北更新" message "'+message+'"']).catch(()=>{});
   }finally{
-    await cleanup(tx).catch(async()=>{
+    await cleanup(tx).catch(async error=>{
+      if(test)console.error('Cleanup failed:',tx.cleanupError?.code||error.code);
       if(!test)await run('/usr/bin/osascript',['-e','display alert "燕小北更新" message "已保留升级目录 '+stageName+'，请确认应用正常后再清理。"']).catch(()=>{});
     });
   }

@@ -172,6 +172,7 @@ async function automaticUpdate(target,work,arch,nextDir,data){
   assert(summary.weeklyOnly&&summary.isolated&&summary.tasksRemoved&&summary.layouts.length===4);
   assert.equal(await mac.identity(target),tx.nextID);
   await mac.verify(target,candidate,arch);
+  if(await fs.stat(tx.stage).catch(()=>null))console.error('Remaining stage entries:',await fs.readdir(tx.stage));
   assert.deepEqual(await fs.readdir(roots[0]),[mac.filename]);
   console.log('Verified '+version+' to '+candidate+' via streamed DMG, detached update, relaunch and cleanup.');
 }
