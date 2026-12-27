@@ -3,6 +3,12 @@ on:
   push:
     branches: ['develop/v0.3.0-rc.3']
   workflow_dispatch:
+    inputs:
+      arm_runner:
+        description: Native Apple Silicon runner
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
 permissions:
   contents: read
 jobs:
@@ -14,7 +20,7 @@ jobs:
         arch: [arm64, x64]
         version: ['0.3.0-rc.3', '0.3.0']
         include:
-          - runner: macos-26
+          - runner: ${{ inputs.arm_runner || 'macos-15' }}
             arch: arm64
             rc1_sha256: c84f80b9372faee9084e87d13fd5e45c36a5e7a84cbd0339f5fbfa8770856432
             rc2_sha256: 2da1dcf97b773c99b302bcf761320004fb8342f39cfc0f8759218ae94b2aeed0

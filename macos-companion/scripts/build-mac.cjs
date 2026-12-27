@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
 const { createHash } = require('node:crypto');
 const { assetName } = require('../lib/releases.cjs');
 const pkg = require('../package.json');
@@ -153,8 +154,22 @@ async function buildMac(mode, arch) {
   }
 }
 
-if (require.main === module) buildMac(...process.argv.slice(2)).catch(error => {
+// dmgbuild can lose a race with Finder while detaching its own temporary disk.
+// Retry the whole build once on an ephemeral runner. Never force-eject a device.
+async function buildOnRunner(mode, arch, run = buildMac, wait = delay, ci = process.env.CI) {
+  try {
+    await run(mode, arch);
+  } catch (error) {
+    if (ci !== 'true' || mode !== 'dist' ||
+        !/dmgbuild\.core\.DMGError: Unable to detach device cleanly: hdiutil: couldn't eject "[^"\r\n]+" - Resource busy/.test(error.message)) throw error;
+    console.warn('Temporary DMG still busy on runner. Waiting before one full rebuild.');
+    await wait(15000);
+    await run(mode, arch);
+  }
+}
+
+if (require.main === module) buildOnRunner(...process.argv.slice(2, 4)).catch(error => {
   console.error(error);
   process.exit(1);
 });
-module.exports = { writeChecksum, stampBridge, signingOptions };
+module.exports = { buildOnRunner, writeChecksum, stampBridge, signingOptions };

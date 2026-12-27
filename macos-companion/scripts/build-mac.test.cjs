@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const pkg = require('../package.json');
 const { assetName } = require('../lib/releases.cjs');
-const { writeChecksum, stampBridge, signingOptions } = require('./build-mac.cjs');
+const { buildOnRunner, writeChecksum, stampBridge, signingOptions } = require('./build-mac.cjs');
 
 function temp(t) {
   const parent = path.resolve(__dirname, '../.test-output');
@@ -72,4 +72,28 @@ test('DMG includes the app and Applications link, bundled guide and maintenance 
   assert(pkg.build.files.includes('lib/**'));
   assert.notEqual(pkg.build.electronFuses?.runAsNode, false);
   assert.equal(pkg.build.mac.hardenedRuntime, true);
+});
+
+test('only a transient dmgbuild eject conflict on CI gets one complete rebuild', async () => {
+  const busy = new Error('dmgbuild.core.DMGError: Unable to detach device cleanly: hdiutil: couldn\'t eject "disk2" - Resource busy');
+  const other = new Error('codesign: Resource busy');
+  for (const [mode, ci, failure, retry] of [
+    ['dist', 'true', busy, true], ['dist', 'false', busy, false],
+    ['pack', 'true', busy, false], ['dist', 'true', other, false]
+  ]) {
+    const calls = [];
+    const result = buildOnRunner(mode, 'x64', async (goal, arch) => {
+      calls.push([goal, arch]);
+      if (calls.length === 1) throw failure;
+    }, async ms => calls.push(ms), ci);
+    if (retry) await result;
+    else await assert.rejects(result, error => error === failure);
+    assert.deepEqual(calls, retry ? [[mode, 'x64'], 15000, [mode, 'x64']] : [[mode, 'x64']]);
+  }
+  let attempts = 0;
+  await assert.rejects(buildOnRunner('dist', 'arm64', async () => {
+    attempts++;
+    throw busy;
+  }, async () => {}, 'true'), error => error === busy);
+  assert.equal(attempts, 2);
 });
