@@ -5,7 +5,9 @@ const {execFile}=require('child_process');
 const {preferences,sizeFor,clampBounds,threadURI,dragState,safeSnapshot,quotaTooltip,samePetView}=require('./lib/model.cjs');
 const {UserError,actionError,bridgeError,updateError,diagnosticReport}=require('./lib/diagnostics.cjs');
 const {checkRelease,downloadDmg,electronFetcher,RELEASES}=require('./lib/releases.cjs');
-const maintenance=require('./lib/maintenance.cjs');
+// electron-builder excludes extraResources from app.asar. Both the main
+// process and the detached updater must use the same signed file on disk.
+const maintenance=require(app.isPackaged?path.join(process.resourcesPath,'maintenance.cjs'):'./lib/maintenance.cjs');
 const local=require('./package.json').version;
 const smoke=process.argv.includes('--smoke-test'),demo=smoke||process.argv.includes('--demo');
 const root=__dirname;
@@ -544,6 +546,7 @@ async function smokeTest() {
 }
 if(!app.requestSingleInstanceLock()){app.quit();}
 else {
+  if(smoke)console.log('Smoke: loaded '+(app.isPackaged?'packaged':'source')+' entry and updater');
   app.on('second-instance',()=>{win?.show();win?.focus();});
   app.whenReady().then(async()=>{
     if(process.platform!=='darwin'&&!demo) {dialog.showErrorBox('macOS 版本','Windows 请使用 windows-companion；开发预览可使用 --demo。');app.quit();return;}
@@ -586,6 +589,7 @@ else {
     app.dock?.hide();installIPC();
     screen.on('display-metrics-changed',()=>layout());screen.on('display-removed',()=>layout());
     await win.loadURL(entry);
+    if(smoke)console.log('Smoke: renderer loaded');
     if(!smoke)win.showInactive();
     if(demo){demoState();demoTimer=setInterval(demoState,4000);}else startBridge();
     const stageName=process.argv.find(arg=>arg.startsWith('--yanxiaobei-updated='))?.split('=')[1];

@@ -88,8 +88,10 @@ function verifyBundle(bundle, arch, identity) {
 
 function smoke(exe, work) {
   const data = path.join(work, 'smoke');
+  console.log('Checking packaged startup with isolated settings');
   execFileSync(exe, ['--demo', '--smoke-test'], {
-    env: { ...process.env, YANXIAOBEI_DATA_DIR: data }, cwd: work, stdio: 'inherit', timeout: 60000
+    env: { ...process.env, YANXIAOBEI_DATA_DIR: data, ELECTRON_ENABLE_LOGGING: '1' },
+    cwd: work, stdio: 'inherit', timeout: 60000
   });
   const result = JSON.parse(fs.readFileSync(path.join(data, 'smoke-result.json'), 'utf8'));
   assert(result.weeklyOnly && result.isolated && result.tasksRemoved && result.layouts.length === 4);
@@ -133,6 +135,6 @@ async function buildMac(mode, arch) {
 
 if (require.main === module) buildMac(...process.argv.slice(2)).catch(error => {
   console.error(error);
-  process.exitCode = 1;
+  process.exit(1);
 });
 module.exports = { writeChecksum, stampBridge, signingOptions };
