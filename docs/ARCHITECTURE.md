@@ -97,9 +97,11 @@ Windows 数据桥进程由 `BridgeSupervisor.ps1` 在现有 250 毫秒 UI 定时
 
 Windows 卸载入口同样脱离安装工作目录并使用安装路径互斥锁，逐文件删除且拒绝链接目录、Git 仓库；混合源码发布包保留其他平台与共享文档。被占用的空目录允许保留并提示，文件删除失败则不清除用户设置；卸载不是事务回滚，可能需要关闭占用程序后重新执行。Mac 源码包的 `Uninstall.command` 使用明确的核心目标清单而不移动整个解压根目录，设置清除也可从废纸篓恢复；已复制的 .app 需单独移除。
 
-Windows EXE 与 Mac 应用从 `0.3.0-rc.1` 起统一版本号，当前开发版为 `0.3.0-rc.2`。两端分别读取 `windows-exe/YanXiaoBei.csproj` 和 `macos-companion/package.json`。稳定版脚本、原生素材包及共享数据桥的规范源仍为 0.2.12。应用打包时只修改构建副本中的数据桥版本。
+Windows EXE 与 Mac 应用从 `0.3.0-rc.1` 起统一版本号，已发布 [0.3.0-rc.2 候选版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。两端分别读取 `windows-exe/YanXiaoBei.csproj` 和 `macos-companion/package.json`。稳定版脚本、原生素材包及共享数据桥的规范源仍为 0.2.12。应用打包时只修改构建副本中的数据桥版本。
 
 相同主、次、修订号下，版本按 beta、rc、正式版的顺序递增，同一阶段按数字序号比较。候选版只接收更高的候选版或正式版，正式版只接收更高的正式版。Windows beta.3 和 Mac beta.4 的原更新器都无法解析 `-rc.1`，需手动迁移一次。分支推送及 Actions 产物不会触发用户端更新。
+
+[更新记录](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/CHANGELOG.md) 列出已验证的迁移路径。[界面图解](PREVIEW.md) 标明预览数据和各平台差异。变更安装、更新或卸载入口时，请同步核对新手指南、平台说明、离线帮助和包内说明。
 
 - Windows EXE 安装时保留 `%LOCALAPPDATA%\BJUT-YanXiaoBei` 中的偏好，按原选择迁移跟随入口。便携版与安装版共用设置，偏好按需写入并保留未知字段。两种程序都通过 GitHub API 查找对应 Setup 和 `SHA256SUMS.txt`。候选版回退到 Atom 订阅时，先核实清单文件名和 Setup 响应头。便携版不会创建安装记录。
 - 从 rc.2 起，Windows Setup 接管脚本版或便携版已启用的跟随入口时，将旧入口路径和关键启动文件的 SHA256 写入当前用户的 Windows 卸载记录。重装和应用内更新保留备份，卸载成功后随登记项清除。

@@ -2,7 +2,9 @@
 
 [返回首页](../README.md) · [常见问题](FAQ.md) · [隐私](PRIVACY.md)
 
-当前源码 0.3.0-rc.2。rc.2 尚未发布，可从 [0.3.0-rc.1 预发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.1) 下载两种芯片的 DMG 和 ZIP。Developer ID 签名和 Apple 公证待完成。登录项和系统权限还需在实际使用环境中验证。已发布的 [0.2.12](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) 中，`bjut-yanxiaobei-macos.zip` 仍为源码包，需要按第 3 节构建。首次使用终端可看 [零基础安装步骤](BEGINNER.md) 的 C 部分。
+当前源码 0.3.0-rc.2。[v0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 提供 Apple Silicon 和 Intel 两种架构的完整应用。已安装 rc.1 的用户可右键选择“检查更新”，确认目标版本后点“立即更新”。
+
+[v0.2.12 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) 的 `bjut-yanxiaobei-macos.zip` 是源码包，继续使用正式版无需操作。首次运行源码可看 [零基础安装步骤](BEGINNER.md) 的 C 部分。正式版不会自动切换到候选版。
 
 ## 1. 确认系统与芯片
 
@@ -10,26 +12,48 @@
 - 点苹果菜单 → 关于本机。显示 Apple M 系列芯片时选 `arm64`，显示 Intel 处理器时选 `x64`。
 - 完整的 `.app` 自带 Electron，日常运行不需要 Node.js、终端或 API Key。
 
-## 2. 从 DMG 安装或首次升级
+## 2. 下载、安装或升级
 
-从可信的构建产物中选择与本机芯片匹配的 DMG 和同名 `.dmg.sha256`。可按第 3 节核对 SHA256。下表以本分支构建的文件为例。预发布页对应文件的版本号为 `0.3.0-rc.1`。
+按芯片选择一行。首次安装推荐 DMG。ZIP 也包含完整的应用，适合需要解压后复制的用户。
 
-| 设备 | rc.2 安装包 |
-| --- | --- |
-| Apple Silicon | `bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg` |
-| Intel | `bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg` |
+| 芯片 | 安装包 | 便携包 | DMG 校验文件 |
+| --- | --- | --- | --- |
+| Apple Silicon | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.zip) | [arm64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg.sha256) |
+| Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.zip) | [x64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg.sha256) |
 
-1. **首次安装**。双击 DMG，把完整的 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`。若没有系统目录写权限，双击映像内的应用可按提示复制到个人目录。
-2. **从 beta.4 升级**。旧更新器无法识别候选版号。请先右键关闭旧桌宠，保留原应用和设置目录。双击新 DMG 中的应用，核对原安装位置和版本，选择“升级并启动”。无需先卸载。
-3. **启动后核对**。确认桌宠或菜单栏图标出现，检查位置、面板开关和 Codex 连接。若曾设置登录时启动，请在系统设置中核实登录项。使用已安装的应用后即可推出磁盘映像。
+### 核对下载文件
 
-升级只处理上述两个标准目录中唯一的 `BJUT YanXiaoBei.app`。程序会核对应用标识、芯片架构、签名和版本。两处都装过、同名应用不匹配或没有写权限时，请先备份并核实安装位置，避免拖放覆盖。若仅运行过源码，退出旧桌宠后按首次安装步骤操作。新版沿用同一用户的数据目录。
+将 DMG 与同名的 `.dmg.sha256` 放在同一目录，在该目录运行与芯片对应的一条命令。看到 `OK` 后再安装。若校验失败，请重新下载两份文件。
 
-**如果安装过自行构建的 0.2.12 应用**，请先关闭旧登录项并退出桌宠，把原应用完整移到上述两个目录之外留作备份，再按首次安装步骤操作。稳定版不会自动切换到候选版。同一用户的设置可以沿用，无需删除数据目录。
+```sh
+# Apple Silicon
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg.sha256
+# Intel
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg.sha256
+```
+
+使用 ZIP 时，在终端输入 `shasum -a 256 `（末尾留一个空格），将 ZIP 拖入终端后回车。与 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt) 中同名文件的校验值逐位比对，字母大小写不影响结果。
 
 ### 签名与系统安全
 
-默认构建使用本地临时签名，未做 Developer ID 签名和 Apple 公证。SHA-256 用来核对下载内容，无法证明发布者身份。系统拦截时请核对来源和架构，优先使用自己审阅后在 Mac 上构建的应用，或等候经签名、公证的版本。请勿关闭 Gatekeeper 或删除隔离属性来绕过检查。
+rc.2 使用本地临时签名，尚未做 Developer ID 签名和 Apple 公证。SHA256 用来核对下载内容，无法证明发布者身份。系统拦截时请核对来源和架构，选择自行审阅源码后在 Mac 上构建，或等候经签名、公证的版本。请勿关闭 Gatekeeper 或删除隔离属性来绕过检查。
+
+### 首次安装
+
+1. 双击 DMG 或完整解压 ZIP。将整个 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`，保留原名。系统目录不可写时，可双击映像中的应用，按提示选择“安装并启动”。
+2. 从安装位置打开应用。选择“仅本次运行”可以试用，登录时启动、应用内更新和菜单卸载都需要安装到上述目录。
+3. 确认桌宠或菜单栏图标出现，检查位置、面板开关和 Codex 连接。使用已安装的应用后即可推出磁盘映像。
+
+### 从旧版升级
+
+| 正在使用 | 操作 |
+| --- | --- |
+| 已安装 rc.1 | 右键选择“检查更新” → “立即更新”。等待校验、替换和重启。无法自动升级时，可按下一行手动操作。 |
+| 已安装 beta.4 | 旧更新器无法识别候选版号。先退出桌宠，保留原应用。打开新 DMG，双击其中的应用，核对原安装位置和版本后选择“升级并启动”。 |
+| 自行构建的 0.2.12 应用 | 先关闭旧登录项并退出桌宠，将原应用完整移到上述两个目录之外备份，再按首次安装步骤操作。 |
+| 仅运行过源码 | 退出源码版桌宠，保留设置目录，再按首次安装步骤操作。 |
+
+手动升级只处理两个标准目录中唯一的 `BJUT YanXiaoBei.app`。程序会核对应用标识、芯片架构、签名和版本。两处都装过、同名应用不匹配或没有写权限时，请先备份并核实安装位置，避免直接拖放覆盖。新版沿用同一用户的设置，升级后请到系统设置中核实登录项。
 
 ## 3. 从源码构建
 
@@ -49,12 +73,6 @@ npm test
 | 构建 DMG 和 ZIP | `npm run dist:arm64` | `npm run dist:x64` |
 
 在 `macos-companion/dist` 中找到对应文件，按第 2 节复制整个应用。候选版 DMG 会配套生成同名 `.dmg.sha256`。构建不会自动发布到 GitHub。
-
-手动核对安装包时，把 DMG 与校验文件放在同一目录，在该目录运行以下命令。对照实际文件名填写版本号。Intel 设备把 `arm64` 换为 `x64`。如果校验没有显示 `OK`，请停止安装并重新获取两份文件。
-
-```sh
-shasum -a 256 -c bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg.sha256
-```
 
 维护者本机可用 `YXB_MAC_IDENTITY` 指定 Developer ID Application 签名身份，另设 `YXB_MAC_NOTARIZE=1` 并按 electron-builder 要求提供本机公证凭据。仓库不包含证书或密钥，此流程尚未经真实证书验证。
 
@@ -78,16 +96,18 @@ chmod +x Start.command
 
 ## 5. 首次连接与配置路径
 
-先确认 Codex 登录有效并能执行任务。连接失败时：
+先确认 Codex 已登录并能执行任务。连接失败时按以下顺序排查。
 
 1. 右键 / 菜单栏 → **选择 Codex 应用…**，选择实际使用的 `Codex.app` 或兼容宿主应用包。
-2. **选择 Codex CLI…**，选能执行 app-server 的文件；不能选整个 .app、Windows EXE 或陌生脚本。
-3. 如果终端能运行 codex，用 `command -v codex` 查看位置；在文件选择器中用“前往文件夹”输入所在目录。
+2. **选择 Codex CLI…**，选能执行 app-server 的文件。请勿选择整个 .app、Windows EXE 或陌生脚本。
+3. 如果终端能运行 codex，用 `command -v codex` 查看位置。在文件选择器中用“前往文件夹”输入所在目录。
 4. 选择路径后会重新连接，也可手动选择 **重新连接数据桥**。
 
 Finder 启动不会完整继承终端 PATH，程序会尝试常见 Homebrew / 用户 CLI 目录。不同客户端内部路径不保证自动识别。
 
-源码和已安装的应用沿用同一份用户设置。升级会保留位置、开关、路径和已关闭的选项。保存时保留未知字段，同时将上次有效设置备份为 `mac-settings.json.bak`。读取主文件失败时，会尝试读备份并保留损坏的原件。两份都无法恢复时暂停写入，请退出桌宠，备份现有文件后再修复。
+**运行诊断**。右键角色或点菜单栏，选择“运行诊断”。可核对 Codex 桌面端、数据桥、任务信号、额度数据、配置目录写入权限和上次更新检查结果。修复连接后点“重新检测”，需要反馈时可点“复制诊断报告”。如需最新的 GitHub 检查结果，请先用“检查更新”。
+
+**沿用设置**。从“打开本地配置目录”可找到源码与应用共用的用户设置。升级会保留位置、开关和连接路径。保存时保留未知字段，同时将上次有效设置备份为 `mac-settings.json.bak`。读取主文件失败时，会尝试读备份并保留损坏的原件。两份都无法恢复时暂停写入，请退出桌宠，备份现有文件后再修复。
 
 高级配置文件如下，**退出桌宠后再编辑并先备份**。
 
@@ -114,6 +134,10 @@ Finder 启动不会完整继承终端 PATH，程序会尝试常见 Homebrew / �
 燕小北不读取普通 ChatGPT 聊天状态，也不会为了聊天探测申请 macOS“辅助功能”权限。必要目录读取遭拒时只为 Codex 任务和额度所需位置处理权限，不要关闭全局安全功能。
 
 ## 6. 日常操作
+
+<img src="images/macos-electron-preview.png" width="410" alt="Mac 任务活动、额度和重置时间示例">
+
+图中使用 Mac 界面代码和示例数据渲染。更多示例见[界面图解](PREVIEW.md)。
 
 任务活动只跟踪 Codex，已删除或归档的会话会从列表移除。只有周额度的 Pro 账号在 5H 行显示“无 5H 限制”，7D 行和菜单栏显示剩余周额度。右键选择“使用说明”可离线阅读应用版指南，源码中对应 `macos-companion/START-HERE.html`。
 
@@ -153,13 +177,14 @@ Mac 只识别 Codex 桌面日志，并从 app-server 返回的近期本机根任
 
 启动时自动检查 GitHub Release，也可右键 → **检查更新**。查询使用 macOS 系统代理。候选版只接收更高的候选版或正式版，正式版只接收更高的正式版。分支提交和 CI 产物不会触发更新。发布页有新标签时，仍需有相应架构的安装包和校验文件才能在桌宠内升级。GitHub API 不可用时，程序会尝试从发布订阅读取版本，并可能提前读取校验文件和安装包响应头确认附件。
 
-- **已安装的 候选版应用**。点击“立即更新”后读取同一版本、同一架构的 `.dmg.sha256` 并下载 DMG，下载期间可取消。校验通过后原地替换并重启，保留用户数据。新版界面就绪后才清理旧应用。替换或重启失败会尝试回滚。
+- **已安装的候选版应用**。点击“立即更新”后读取同一版本、同一架构的 `.dmg.sha256` 并下载 DMG，下载期间可在菜单选择“取消下载更新”。校验通过后原地替换并重启，保留用户数据。新版界面就绪后才清理旧应用。替换或重启失败会尝试回滚。
 - **源码运行或 0.2.12 应用**。更新提示只打开 [发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)，不会覆盖源码。首次安装新版请按第 2 或第 3 节操作。
 - **更新失败**。先确认安装位置可写、芯片架构匹配且发布附件齐全。右键 → “运行诊断”查看最近一次检查结果。需要最新结果时先手动检查，再运行诊断。
 
 ## 10. 卸载与个人设置
 
-- **已安装的 候选版应用**。右键或打开菜单栏菜单，选择“卸载燕小北…”。确认后会关闭登录项，只将当前安装的 `BJUT YanXiaoBei.app` 移到废纸篓。默认保留个人设置。另行确认清除数据时，只移除已知偏好、设置备份和缓存，保留未知文件。
+- **已安装的候选版应用**。右键角色或点菜单栏，选择“卸载燕小北…” → “卸载并保留设置”。应用会关闭登录项，只将当前安装的 `BJUT YanXiaoBei.app` 移到废纸篓。切回旧版时，打开备份的应用并重新核实“登录时启动”和“跟随 Codex 显示”。macOS 不会自动重建旧登录项。
+- **清除个人设置**。使用默认数据目录时，可选“同时清除设置…”并再次确认“卸载并清除设置”。这会永久移除已知偏好、设置备份和缓存，也会影响同一用户的源码版。未知文件会保留。
 - **独立源码包**。先退出桌宠，再双击解压根目录的 `Uninstall.command`。它只处理 `macos-companion` 及随包提供的对应入口，保留共享文档、其他平台和根目录个人文件。已复制到应用程序目录的 `.app` 需另行处理。Git 仓库及 worktree 拒绝通过该入口卸载，可用 `Uninstall.command --dry-run` 预览目标。
 - 源码和应用沿用同一用户数据目录。只清理旧源码时请选择保留设置。两种卸载均无需删除 Codex、`.codex`、账号或任务。
 

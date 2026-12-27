@@ -1,6 +1,8 @@
 # 燕小北 Windows EXE · 0.3.0-rc.2
 
-本分支的 Windows x64 候选版 0.3.0-rc.2 尚未发布。已发布的 [0.3.0-rc.1](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.1) 可按相同方式安装，文件名中的版本号为 `0.3.0-rc.1`。应用内置 .NET 10 和 Node.js。安装、更新和卸载使用 Windows 的 .NET Framework 4.8，更新和卸载时还会调用系统自带的 Windows PowerShell 5.1 清理临时文件。安装版与便携版任选其一。当前 EXE 未签名，手动下载时请核对来源，并对照同一版本的 `SHA256SUMS.txt` 校验文件。
+[Windows x64 预发布版 0.3.0-rc.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 提供 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe)、[便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64.zip) 和 [校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt)。已使用 rc.1 时，可从右键菜单选择“检查更新”，核对版本后点“立即更新”。[查看安装、诊断和卸载图解](../docs/PREVIEW.md)。
+
+应用内置 .NET 10 和 Node.js。安装、更新和卸载使用 Windows 的 .NET Framework 4.8，更新和卸载时还会调用系统自带的 Windows PowerShell 5.1 清理临时文件。安装版与便携版任选其一。当前 EXE 未签名，手动下载时请核对来源，并对照同一版本的 `SHA256SUMS.txt` 校验文件。
 
 ## 安装和首次启动
 

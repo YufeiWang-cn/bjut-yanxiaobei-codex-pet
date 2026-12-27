@@ -1,6 +1,6 @@
 # 常见问题
 
-[返回首页](../README.md)
+[返回首页](../README.md) · [查看诊断、更新和卸载界面](PREVIEW.md)
 
 第一次使用请先看 [零基础安装步骤](BEGINNER.md)。不会打开 .md 文件时，双击解压目录的 START-HERE.html 即可。
 
@@ -14,7 +14,7 @@
 
 ### 适配 Mac 吗？
 
-Mac 增强版需要 macOS 13+。已发布的 0.2.12 提供源码包。0.3.0-rc.1 预发布版提供 Apple Silicon 和 Intel 两种 DMG。Developer ID 签名、Apple 公证和登录项实机验收待完成。兼容 v2 的宿主也可直接加载原生素材。见 [Mac 指南](MACOS.md)。
+Mac 增强版需要 macOS 13+。已发布的 0.2.12 提供源码包。[0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 提供 Apple Silicon 和 Intel 两种 DMG 与应用 ZIP。Developer ID 签名、Apple 公证和登录项实机验收待完成。兼容 v2 的宿主也可直接加载原生素材。见 [Mac 指南](MACOS.md)。
 
 ### 删除或归档的会话还会留在任务活动中吗？
 
@@ -34,7 +34,7 @@ Mac 增强版需要 macOS 13+。已发布的 0.2.12 提供源码包。0.3.0-rc.1
 
 ### 为什么检查更新提示“未终止的字符串”？
 
-早期 0.2.4 包在 Windows PowerShell 5.1 中可能把 GitHub 的中文更新说明按系统旧编码读取，导致 JSON 解析失败。请用重新打包的 0.2.4 完整覆盖旧文件，退出并重新启动桌宠。若本地 0.2.4 高于 GitHub 上仍为 0.2.3 的 Release，应提示“没有更高的新版本”，而不是报错；原生素材版没有独立更新菜单。
+早期 0.2.4 脚本包在 Windows PowerShell 5.1 中可能按错误的编码读取 GitHub 中文更新说明，导致 JSON 解析失败。请关闭旧版的跟随启动并退出桌宠，保留原目录，把 [0.2.12 Windows 脚本包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-windows.zip) 完整解压到新目录，双击 `windows-companion/Start.vbs`。需要跟随时在新版重新开启。
 
 ### 为什么检查更新提示连接 GitHub 超时？
 
@@ -44,7 +44,11 @@ Windows 脚本版先读取 `github.com` 的发布订阅，订阅不可用时才�
 
 ### 为什么检查不到候选版？
 
-[0.3.0-rc.1](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.1) 已预发布。稳定版只接收正式版，Windows EXE beta.3 和 Mac beta.4 的更新器也无法识别候选版号。请按下列步骤手动迁移一次。当前开发中的 0.3.0-rc.2 尚未发布，分支提交或构建产物不会触发更新。
+[0.3.0-rc.2 已预发布](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。如果 0.2.12 提示“已是最新”，说明你在正式版更新通道。正式版只接收更高的正式版。分支提交和测试构建不会触发更新。
+
+如果已经在用 rc.1，可右键选择“检查更新”。确认到 rc.2 后点“立即更新”，重启后在“运行诊断”中核对版本。Windows 便携版的解压目录名可能仍带有旧版本号。
+
+从正式版切换到候选版，或从不支持候选版号的 Windows EXE beta.3 和 Mac beta.4 升级，需要手动操作一次。
 
 - **Windows**。右键关闭旧桌宠，运行新版 Setup 或把便携版 ZIP 解压到新目录。脚本用户也可以继续使用 0.2.12。详情见 [安装指南](INSTALL.md)。
 - **Mac**。退出旧版，双击新 DMG 中的应用。识别到唯一、匹配的旧版时，核对位置后点“升级并启动”。遇到同名冲突时，请先备份并确认保留哪一份。详情见 [Mac 指南](MACOS.md)。
@@ -133,7 +137,7 @@ Windows EXE 和已安装的 Mac 候选版只接收更高的候选版和正式版
 
 ### 卸载时保留数据和全部清除有什么区别？
 
-卸载 Mac 应用请选择“卸载燕小北…”。确认后会关闭登录项并把当前安装的应用移入废纸篓。默认保留设置，另行确认清除数据时只移除已知偏好与缓存。解压目录的 `Uninstall.command` 仅用于源码包。两者共用个人设置，卸载其中一份时请保留数据。
+卸载已安装的 Mac 候选版时请选择“卸载燕小北…”。确认后会关闭登录项并把当前应用移入废纸篓。默认保留设置，另行确认清除数据时只移除已知偏好、设置备份和缓存。自行构建的 0.2.12 应用请先关闭登录项并退出，再用访达移走。解压目录的 `Uninstall.command` 仅用于源码包。各版本共用个人设置，卸载其中一份时请保留数据。
 
 Windows EXE 安装版从 Windows“已安装的应用”中卸载。默认保留设置。勾选清除并再次确认后，程序会删除本项目的共享偏好和缓存，其他版本也会受到影响。便携版先取消跟随，再关闭桌宠并移走目录。
 
