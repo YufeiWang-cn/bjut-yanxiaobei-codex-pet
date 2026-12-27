@@ -8,6 +8,12 @@ const { TextDecoder } = require('node:util');
 const excludedDirs = new Set(['.git', '.codex', '.test-output', 'node_modules', 'dist', 'logs', 'sessions', '__pycache__', '.release-backups']);
 const topDirs = new Set(['codex-native', 'windows-companion', 'windows-exe', 'macos-companion', '.github', 'docs', 'scripts', 'tests']);
 const topFiles = new Set(['README.md', 'CHANGELOG.md', 'LICENSE.md', '.gitignore', '.gitattributes', 'VERSION.txt', 'START-HERE.html']);
+// Platform ZIPs include convenience copies at the archive root; accept only byte-identical copies.
+const aliases = new Map([
+  ['Uninstall.command','macos-companion/Uninstall.command'],
+  ['Uninstall.vbs','windows-companion/Uninstall.vbs'],
+  ['Update.vbs','windows-companion/Update.vbs'],
+]);
 const binaryExtensions = new Set(['.png', '.gif', '.webp']);
 const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py', '.cs', '.csproj']);
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
@@ -43,7 +49,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
       }
       if (!entry.isFile()) { fail(relative, 'unsupported filesystem entry'); continue; }
       if (privateFile(entry.name)) { excluded.push(relative); continue; }
-      if (dir === root && !topFiles.has(entry.name)) fail(relative, 'unlisted top-level file would be omitted from release');
+      if (dir === root && !topFiles.has(entry.name) && (complete || !aliases.has(entry.name))) fail(relative, 'unlisted top-level file would be omitted from release');
       const data = fs.readFileSync(absolute), ext = path.extname(entry.name).toLowerCase();
       const item = { path: relative, bytes: data.length, sha256: sha256(data), checks: ['read', 'sha256'] }; files.push(item);
       if (binaryExtensions.has(ext)) {
@@ -82,6 +88,11 @@ function audit(root, { syntax = true, complete = true } = {}) {
   walk(root);
   if (complete) {
     for (const name of [...topFiles, ...topDirs]) if (!fs.existsSync(path.join(root,name))) fail(name, 'required source entry missing');
+  } else {
+    for (const [name, source] of aliases) {
+      const copy=files.find(file=>file.path===name);
+      if (copy && copy.sha256!==files.find(file=>file.path===source)?.sha256) fail(name,'launcher differs from '+source);
+    }
   }
   function json(relative) {
     try { return JSON.parse(texts.get(relative)); } catch { fail(relative,'required metadata missing/invalid'); return null; }
@@ -97,7 +108,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
       'windows-exe/START-HERE.html': /<title>燕小北 Windows EXE · ([^<]+)<\/title>/,
       'windows-exe/README.md': /^# 燕小北 Windows EXE · (\S+)/m,
       'README.md': /^\*\*Windows EXE 开发预览 ([^*]+)\*\*/m,
-      'CHANGELOG.md': /^## Windows EXE ([\d.\w-]+)/m,
+      'CHANGELOG.md': /^## Windows EXE ([\w.-]+)/m,
     })) {
       if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE preview version differs from project');
     }
@@ -151,7 +162,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
       if (texts.get(file)?.match(marker)?.[1] !== macVersion) fail(file, 'Mac version differs from package.json');
     }
     if (!texts.get(macReadme)?.includes('共享脚本版本 '+version+'。')) fail(macReadme,'shared script version differs from VERSION.txt');
-    for (const file of ['lib/releases.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','tests/releases.test.cjs']) {
+    for (const file of ['lib/releases.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','tests/maintenance.test.cjs','tests/releases.test.cjs']) {
       if (!texts.has('macos-companion/'+file)) fail('macos-companion/'+file,'missing Mac application source');
     }
     const manifest=json('macos-companion/assets/manifest.json');

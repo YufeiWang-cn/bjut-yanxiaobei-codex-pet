@@ -17,12 +17,12 @@ test('four panel visibility combinations have bounded explicit sizes',()=>{
   assert.deepEqual(model.sizeFor({quotaVisible:false,tasksVisible:false}),{width:132,height:182});
   assert.deepEqual(model.sizeFor({quotaVisible:true,tasksVisible:false}),{width:410,height:190});
   assert.deepEqual(model.sizeFor({quotaVisible:false,tasksVisible:true}),{width:410,height:256});
-  assert.deepEqual(model.sizeFor({quotaVisible:true,tasksVisible:true}),{width:410,height:374});
+  assert.deepEqual(model.sizeFor({quotaVisible:true,tasksVisible:true}),{width:410,height:382});
 });
 test('all edges, negative-coordinate monitor and removed display clamp safely',()=>{
   for(const area of [{x:0,y:24,width:1440,height:840},{x:-1920,y:-800,width:1920,height:1080},{x:0,y:0,width:200,height:120}])
     for(const x of [-5000,-10,0,100,9999])for(const y of [-5000,0,500,9999]){
-      const b=model.clampBounds({x,y,width:410,height:374},area);
+      const b=model.clampBounds({x,y,width:410,height:382},area);
       assert.ok(b.x>=area.x&&b.y>=area.y&&b.x+b.width<=area.x+area.width&&b.y+b.height<=area.y+area.height);
     }
 });

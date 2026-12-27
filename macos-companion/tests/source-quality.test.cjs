@@ -45,11 +45,35 @@ test('Mac entrypoints use LF and the required Electron OS/runtime floor',()=>{
 });
 test('Mac menu preserves existing controls and restricts uninstall to installed apps',()=>{
   const main=fs.readFileSync(path.join(root,'main.cjs'),'utf8');
-  assert.ok(main.includes("{label:'使用说明'"));
-  assert.match(main,/installedBundle\(\)\s*\?\s*\[\{label:'卸载燕小北…',enabled:!downloadController,click:menuClick\(uninstallApp\)\}\]\s*:\s*\[\]/);
-  assert.equal((main.match(/label:'卸载燕小北/g)||[]).length,1);
-  const menuOrder=['刷新额度与状态','清除完成 / 错误提醒','使用说明','检查更新'].map(label=>main.indexOf(`{label:'${label}'`));
-  assert.ok(menuOrder.every(index=>index>=0)&&menuOrder.every((index,i)=>i===0||menuOrder[i-1]<index));
+  const rebuild=main.slice(main.indexOf('function rebuildMenus()'),main.indexOf('\n}',main.indexOf('function rebuildMenus()'))+2);
+  const simulate=(installed,updateStatus)=>{
+    const noop=()=>{};
+    const context={
+      Menu:{buildFromTemplate:items=>items,setApplicationMenu:noop},tray:null,app:{getLoginItemSettings:()=>({})},
+      prefs:{},demo:false,installedBundle:()=>installed,updateStatus,downloadController:updateStatus?new AbortController():null,
+      menuClick:fn=>fn,openCodex:noop,toggleFollowCodex:noop,loginToggle:noop,showDiagnostics:noop,
+      openGuide:noop,restartBridge:noop,uninstallApp:()=>{context.uninstalled=true;},
+    };
+    const menu=require('node:vm').runInNewContext(rebuild+'\nrebuildMenus()',context);
+    return {get:label=>menu.find(item=>item.label===label),menu,context};
+  };
+  const source=simulate(false),installed=simulate(true);
+  for(const {menu} of [source,installed]){
+    const order=['刷新额度与状态','清除完成 / 错误提醒','使用说明','检查更新'].map(label=>menu.findIndex(item=>item.label===label));
+    assert.ok(order.every((index,i)=>index>=0&&(!i||order[i-1]<index)));
+  }
+  assert.equal(source.get('卸载燕小北…'),undefined);
+  assert.equal(installed.menu.filter(item=>item.label==='卸载燕小北…').length,1);
+  assert.equal(installed.get('卸载燕小北…').enabled,true);
+  installed.get('卸载燕小北…').click();
+  assert.ok(installed.context.uninstalled);
+  const transfer=simulate(true,'downloading');
+  assert.equal(transfer.get('卸载燕小北…').enabled,false);
+  transfer.get('取消下载更新').click();
+  assert.ok(transfer.context.downloadController.signal.aborted);
+  const preparing=simulate(true,'preparing');
+  assert.equal(preparing.get('卸载燕小北…').enabled,false);
+  assert.equal(preparing.get('正在准备更新…').enabled,false);
   assert.ok(main.includes('if(demo||watching||quitting)return;'));
   assert.doesNotMatch(main,/function toggleFollowCodex\(\)\s*\{[^}]*codexWasRunning=null/s);
 });

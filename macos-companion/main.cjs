@@ -511,13 +511,30 @@ async function smokeTest() {
   const restored=await win.webContents.executeJavaScript(`document.getElementById('pro-weekly-note').hidden&&!document.getElementById('five-meter').hidden&&document.getElementById('five-value').textContent==='77% 剩余'`);
   if(!restored)throw new Error('5H meter did not return');
   report.layouts=[];
+  const many=Array.from({length:6},(_,i)=>({...original.tasks[0],id:'00000000-0000-4000-8000-00000000000'+i}));
+  state.pet={...original,fetchedAt:Date.now()/1000,tasks:many,counts:{...original.counts,total:6,running:6}};
   for(const [q,t] of [[true,false],[false,true],[false,false],[true,true]]){
     prefs.quotaVisible=q;prefs.tasksVisible=t;layout();
-    await new Promise(resolve=>setTimeout(resolve,80));
-    const fit=await win.webContents.executeJavaScript(`['quota','tasks','pet-body'].filter(id=>!document.getElementById(id).hidden&&document.getElementById(id).getClientRects().length).every(id=>{const b=document.getElementById(id).getBoundingClientRect();return b.bottom<=innerHeight&&b.right<=innerWidth;})`);
-    if(!fit)throw new Error('Panel clipping: '+q+','+t);report.layouts.push([q,t]);
+    // macOS may coalesce resize events. Wait for the renderer to report the
+    // requested size and visibility before measuring the actual panel edges.
+    const {width,height}=sizeFor(prefs);
+    const result=await win.webContents.executeJavaScript(`(async()=>{
+      const quota=document.querySelector('#quota'),tasks=document.querySelector('#tasks');
+      for(let i=0;i<60;i++){
+        if(Math.abs(innerWidth-${width})<=1&&Math.abs(innerHeight-${height})<=1&&quota.hidden===${!q}&&tasks.hidden===${!t})break;
+        await new Promise(r=>setTimeout(r,50));
+      }
+      const boxes=[quota,tasks,document.querySelector('#pet-body')].filter(el=>!el.hidden).map(el=>{
+        const {top,left,right,bottom}=el.getBoundingClientRect();return {id:el.id,top,left,right,bottom};
+      });
+      return {boxes,w:innerWidth,h:innerHeight,q:!quota.hidden,t:!tasks.hidden,rows:document.querySelectorAll('.task').length};
+    })()`);
+    if(Math.abs(result.w-width)>1||Math.abs(result.h-height)>1||result.q!==q||result.t!==t||(t&&result.rows!==6)||
+      !result.boxes.every(b=>b.left>=0&&b.top>=0&&b.bottom<=result.h&&b.right<=result.w&&b.right>b.left))
+      throw new Error('Panel clipping: '+q+','+t+' '+JSON.stringify(result));
+    report.layouts.push([q,t]);
   }
-  toast=null;broadcast();
+  state.pet={...original,fetchedAt:Date.now()/1000};toast=null;broadcast();
   await new Promise(resolve=>setTimeout(resolve,100));
   const shot=await win.webContents.capturePage();
   fs.writeFileSync(path.join(dataRoot,'macos-ui-preview.png'),shot.toPNG());
