@@ -39,7 +39,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Root task scope regression tests failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Clean-profile activity test failed' }
 & $NodeExecutable (Join-Path $repoRoot 'scripts\Render-StartHere.cjs') --check
 if ($LASTEXITCODE -ne 0) { throw 'Offline installation guide is stale' }
-& $NodeExecutable --test (Join-Path $repoRoot 'macos-companion\tests\model.test.cjs') (Join-Path $repoRoot 'macos-companion\tests\source-quality.test.cjs')
+$macTests = @(foreach ($directory in @('macos-companion\tests','macos-companion\scripts')) {
+    Get-ChildItem -LiteralPath (Join-Path $repoRoot $directory) -File -Filter '*.test.cjs' | Sort-Object Name | ForEach-Object { $_.FullName }
+})
+if (-not $macTests.Count) { throw 'Missing macOS regression tests' }
+& $NodeExecutable --test @macTests
 if ($LASTEXITCODE -ne 0) { throw 'Mac/shared release tests failed' }
 & $NodeExecutable --test (Join-Path $repoRoot 'tests\test-source-audit.cjs')
 if ($LASTEXITCODE -ne 0) { throw 'Source audit regression tests failed' }

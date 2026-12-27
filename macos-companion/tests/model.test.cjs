@@ -85,7 +85,8 @@ test('diagnostics only use fixed labels, verified version numbers and fresh sour
     quota:{fetchedAt:98,planLabel:secret,secondary:{usedPercent:22}},error:{message:secret},update:'update'};
   const report=diagnosticReport(input,100000);
   assert.match(report,/1\.2\.3/);assert.match(report,/数据服务、会话记录、桌面日志/);assert.match(report,/近期已收到/);
-  assert.match(report,/有新版本/);assert.match(report,/重新构建/);
+  assert.match(report,/有新版本/);assert.match(report,/校验 DMG/);
+  assert.match(diagnosticReport({...input,version:'0.3.0-beta.4',update:'partial'},100000),/0\.3\.0-beta\.4.*\n[^]*发布列表不完整/);
   assert.doesNotMatch(report,/secret|22%/);
   const stale=diagnosticReport({...input,version:'1.2.3\n'+secret,node:secret,update:secret},119000);
   assert.doesNotMatch(stale,/secret|已连接|近期已收到|桌面日志/);
@@ -117,7 +118,7 @@ function fixtureMain({showMessageBox,checkRelease,argv=[]}={}){
       if(name==='fs')return fileSystem;
       if(name==='os')return {homedir:()=>'/Users/private'};
       if(name==='child_process')return {};
-      if(name.endsWith('update-check.js'))return {checkWithFetch:checkRelease,RELEASES:'release-page'};
+      if(name==='./lib/releases.cjs')return {checkRelease,RELEASES:'release-page',electronFetcher:()=>()=>{}};
       return name.startsWith('./')?require(path.join(root,name)):require(name);
     },setTimeout:fn=>{timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),
     mockWindow:{isDestroyed:()=>false,webContents:{send:(_channel,value)=>packets.push(value)}},

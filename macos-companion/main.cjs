@@ -4,7 +4,9 @@ const fs=require('fs'),path=require('path'),os=require('os');
 const {execFile}=require('child_process');
 const {preferences,sizeFor,clampBounds,threadURI,dragState,safeSnapshot,quotaTooltip,samePetView}=require('./lib/model.cjs');
 const {UserError,actionError,bridgeError,updateError,diagnosticReport}=require('./lib/diagnostics.cjs');
-const {checkWithFetch:checkRelease,RELEASES}=require(app.isPackaged?path.join(process.resourcesPath,'runtime','update-check.js'):path.join(__dirname,'runtime','update-check.js'));
+const {checkRelease,downloadDmg,electronFetcher,RELEASES}=require('./lib/releases.cjs');
+const maintenance=require('./lib/maintenance.cjs');
+const local=require('./package.json').version;
 const smoke=process.argv.includes('--smoke-test'),demo=smoke||process.argv.includes('--demo');
 const root=__dirname;
 const dataRoot=process.env.YANXIAOBEI_DATA_DIR || path.join(os.homedir(),'Library','Application Support','BJUT-YanXiaoBei');
@@ -17,8 +19,107 @@ const settingsFile=path.join(dataRoot,'mac-settings.json');
 const updatePreferencesFile=path.join(dataRoot,'update-preferences.json');
 let updateCheckPromise=null,manualUpdateRequested=false,refreshTimer=null,autoUpdateAttempts=0,bridgeRestartAttempts=0;
 let updateStatus=null,diagnosticsOpen=false,lastPacket=null,lastTooltip='',lastSettings='',restartPromise=null;
+let downloadController=null,uninstalling=false;
+const packagedMac=!!app.isPackaged&&!demo&&process.platform==='darwin';
+const installedBundle=()=>packagedMac&&maintenance.installed(maintenance.current);
+async function offerInstall(){
+  if(!packagedMac||installedBundle())return false;
+  const {response}=await dialog.showMessageBox({type:'question',message:'将燕小北安装到个人应用程序目录？',
+    detail:'安装后支持登录时启动和自动更新。保留已有设置，不会覆盖同名应用。',
+    buttons:['安装并启动','仅本次运行','退出'],defaultId:0,cancelId:2});
+  if(response===1)return false;
+  if(response===0){
+    try{
+      const target=await maintenance.install(maintenance.current,local);
+      app.releaseSingleInstanceLock();
+      await execute('/usr/bin/open',['-n',target]);
+    }catch(error){
+      dialog.showErrorBox('燕小北安装未完成',error.code==='EEXIST'?'个人应用程序目录已有同名应用，请先检查或备份原版。':
+        actionError(error,'请检查签名和安装位置，或将完整应用拖到“应用程序”后再打开。'));
+    }
+  }
+  app.quit();return true;
+}
+async function uninstallApp(){
+  if(!installedBundle()||quitting||uninstalling)return;
+  if(updateCheckPromise)return notice('请等更新操作结束后再卸载');
+  uninstalling=true;
+  try{
+    const buttons=['卸载并保留设置','取消'];
+    if(dataRoot===maintenance.defaultData)buttons.push('同时清除设置…');
+    const {response}=await dialog.showMessageBox(win,{type:'warning',message:'将燕小北移到废纸篓？',
+      detail:'会关闭燕小北登录项。不会退出 Codex 或删除会话。',buttons,defaultId:0,cancelId:1});
+    if(quitting||response===1)return;
+    if(response===2){
+      const confirm=await dialog.showMessageBox(win,{type:'warning',message:'确定清除本机燕小北设置？',
+        detail:'位置、面板偏好、连接设置和已知缓存将永久删除。源码版也共用这些设置。',
+        buttons:['取消','卸载并清除设置'],defaultId:0,cancelId:0});
+      if(quitting||confirm.response!==1)return;
+    }
+    savePosition();
+    await stopBridge();
+    try{
+      await maintenance.uninstall(maintenance.current,local,{
+        getLogin:()=>app.getLoginItemSettings().openAtLogin,
+        setLogin:openAtLogin=>app.setLoginItemSettings({openAtLogin}),
+        trash:file=>shell.trashItem(file)
+      });
+    }catch(error){
+      if(!quitting)startBridge();
+      dialog.showErrorBox('燕小北卸载未完成',actionError(error,'请检查应用和登录项权限，或退出后在 Finder 手动移到废纸篓。'));
+      return;
+    }
+    quitting=true;
+    if(response===2&&dataRoot===maintenance.defaultData){
+      try{await maintenance.clearData();}
+      catch{dialog.showErrorBox('燕小北已卸载','部分个人设置未清除，请检查配置目录权限。');}
+    }
+    app.quit();
+  }finally{uninstalling=false;}
+}
+async function applyUpdate(result){
+  if(!installedBundle()||quitting||uninstalling||downloadController)return;
+  const controller=downloadController=new AbortController();
+  let folder,file,tx,handedOff=false;
+  try{
+    updateStatus='downloading';rebuildMenus();
+    folder=await fs.promises.mkdtemp(path.join(os.tmpdir(),'yanxiaobei-update-'));
+    file=await downloadDmg({local,version:result.latest,folder,fetcher:electronFetcher(net),signal:controller.signal,
+      onProgress:percent=>{
+        if(quitting)return;
+        if(percent%5===0)notice('正在下载更新 '+percent+'% · 可在菜单取消');
+        win.setProgressBar(percent/100);
+      }});
+    controller.signal.throwIfAborted();
+    updateStatus='installing';rebuildMenus();notice('正在校验应用，完成后将自动重启…');
+    await maintenance.withDmg(file,async source=>{
+      tx=await maintenance.prepare(source,maintenance.current,result.latest);
+    });
+    controller.signal.throwIfAborted();
+    await maintenance.handoff(tx,local,result.latest);
+    handedOff=true;
+  }catch(error){
+    updateStatus=controller.signal.aborted?'cancelled':'install-failed';
+    if(!quitting){
+      if(controller.signal.aborted)notice('已取消下载');
+      else{
+        const {response}=await dialog.showMessageBox(win,{type:'warning',title:'更新未完成',
+          message:actionError(error,'无法安装更新，请核对应用签名、架构和安装目录权限。'),
+          detail:'当前版本仍可使用。也可以从 GitHub 下载完整应用。',buttons:['打开发布页','关闭'],defaultId:1,cancelId:1});
+        if(response===0)await shell.openExternal(result.link);
+      }
+    }
+  }finally{
+    if(tx&&!handedOff)await maintenance.cleanup(tx).catch(()=>{});
+    if(file)await fs.promises.unlink(file).catch(()=>{});
+    if(folder)await fs.promises.rmdir(folder).catch(()=>{});
+    downloadController=null;
+    if(!quitting){win.setProgressBar(-1);rebuildMenus();}
+  }
+  if(handedOff)app.quit();
+}
 function checkUpdates(manual=false) {
-  if(quitting||(updateCheckPromise&&updateStatus!=='checking'))return updateCheckPromise;
+  if(quitting||uninstalling||(updateCheckPromise&&updateStatus!=='checking'))return updateCheckPromise;
   if(manual){manualUpdateRequested=true;notice('正在检查 GitHub 更新…');}
   else autoUpdateAttempts++;
   if(!updateCheckPromise)updateCheckPromise=performUpdateCheck()
@@ -28,10 +129,9 @@ function checkUpdates(manual=false) {
 }
 async function performUpdateCheck() {
   updateStatus='checking';
-  const local=require('./package.json').version;
   let result;
   try {
-    result=await checkRelease(local,(url,options)=>net.fetch(url,options));
+    result=await checkRelease(local,electronFetcher(net));
     updateStatus=result.status;
   } catch(error) {
     updateStatus='failed';
@@ -49,6 +149,14 @@ async function performUpdateCheck() {
   }
   const manual=manualUpdateRequested;manualUpdateRequested=false;
   if(quitting)return;
+  if(result.status==='partial'){
+    if(manual){
+      const {response}=await dialog.showMessageBox(win,{type:'warning',message:result.summary,
+        buttons:['打开发布页','关闭'],defaultId:1,cancelId:1});
+      if(response===0)await shell.openExternal(RELEASES);
+    }
+    return;
+  }
   if(result.status!=='update') {
     if(manual){
       notice(result.latest?'没有更高的新版本':'GitHub 暂无可检查的发布包');
@@ -61,12 +169,19 @@ async function performUpdateCheck() {
   let ignored='';try{ignored=JSON.parse(fs.readFileSync(updatePreferencesFile,'utf8')).ignoredVersion;}catch{}
   if(!manual&&ignored===result.latest)return;
   if(manual)notice('已发现新版本 '+result.latest);
+  const automatic=installedBundle();
+  const hint=automatic?'将下载并校验对应架构的 DMG，完成后自动重启并保留个人设置。':
+    app.isPackaged?'请在发布页下载对应架构的 DMG，安装到应用程序目录。':
+    '请选择 bjut-yanxiaobei-macos.zip，完整解压并重新安装依赖。也可以使用 DMG 或重新构建应用。';
+  const buttons=automatic?['立即更新','打开发布页','忽略此版本','暂时忽略']:['前往更新','忽略此版本','暂时忽略'];
   const {response}=await dialog.showMessageBox(win,{type:'info',title:'燕小北发现新版本',
     message:`当前版本 ${local} → 最新版本 ${result.latest}`,
-    detail:`更新内容：\n${result.summary}\n\n请选择 bjut-yanxiaobei-macos.zip，完整解压并重新安装依赖。使用 .app 时请重新构建。`,
-    buttons:['前往更新','忽略此版本','暂时忽略'],defaultId:0,cancelId:2,noLink:true});
-  if(response===0)await shell.openExternal(result.link);
-  if(response===1)fs.writeFileSync(updatePreferencesFile,JSON.stringify({ignoredVersion:result.latest})+'\n',{mode:0o600});
+    detail:'更新内容：\n'+result.summary+'\n\n'+hint,
+    buttons,defaultId:0,cancelId:buttons.length-1,noLink:true});
+  if(quitting)return;
+  if(automatic&&response===0)return applyUpdate(result);
+  if(response===buttons.length-3)await shell.openExternal(result.link);
+  if(!demo&&response===buttons.length-2)fs.writeFileSync(updatePreferencesFile,JSON.stringify({ignoredVersion:result.latest})+'\n',{mode:0o600});
 }
 async function showDiagnostics() {
   if(diagnosticsOpen||quitting)return;
@@ -159,7 +274,7 @@ async function choose(kind) {
   notice('路径已更新，正在重新连接');save();await restartBridge();
 }
 async function loginToggle() {
-  if(!app.isPackaged||demo) return notice('请先在 Mac 打包安装 .app；源码/演示模式不设置登录项');
+  if(!installedBundle()) return notice('请先安装到应用程序目录');
   const enabled=app.getLoginItemSettings().openAtLogin;
   app.setLoginItemSettings({openAtLogin:!enabled});
   const result=app.getLoginItemSettings();
@@ -182,19 +297,21 @@ function rebuildMenus() {
     {label:'显示额度气泡',type:'checkbox',checked:prefs.quotaVisible,click:()=>{prefs.quotaVisible=!prefs.quotaVisible;layout();}},
     {label:'显示任务队列',type:'checkbox',checked:prefs.tasksVisible,click:()=>{prefs.tasksVisible=!prefs.tasksVisible;layout();}},
     {label:'跟随 Codex 显示',type:'checkbox',checked:prefs.followCodex,enabled:!demo,click:toggleFollowCodex},
-    {label:'登录时启动（安装的 .app）',type:'checkbox',checked:!demo&&app.isPackaged&&app.getLoginItemSettings().openAtLogin,enabled:!demo&&app.isPackaged,click:menuClick(loginToggle)},
+    {label:'登录时启动（安装的 .app）',type:'checkbox',checked:installedBundle()&&app.getLoginItemSettings().openAtLogin,enabled:installedBundle(),click:menuClick(loginToggle)},
     {label:'系统完成通知',type:'checkbox',checked:prefs.notify,enabled:!demo,click:()=>{prefs.notify=!prefs.notify;save();}},
     {type:'separator'},
     {label:'刷新额度与状态',click:()=>command('refresh')},
     {label:'清除完成 / 错误提醒',click:()=>command('clear-ready')},
     {label:'运行诊断',click:menuClick(showDiagnostics)},
     {label:'使用说明',click:menuClick(openGuide)},
-    {label:'检查更新',click:menuClick(()=>checkUpdates(true))},
+    downloadController?{label:updateStatus==='downloading'?'取消下载更新':'正在准备更新…',enabled:updateStatus==='downloading',click:()=>downloadController?.abort()}:
+      {label:'检查更新',click:menuClick(()=>checkUpdates(true))},
     {label:'重新连接数据桥',enabled:!demo,click:menuClick(restartBridge)},
     {label:'选择 Codex 应用…',enabled:!demo,click:menuClick(()=>choose('app'))},
     {label:'选择 Codex CLI…',enabled:!demo,click:menuClick(()=>choose('cli'))},
     {label:'打开本地配置目录',enabled:!demo,click:menuClick(async()=>{const error=await shell.openPath(dataRoot);if(error)throw new UserError('无法打开配置目录，请检查目录权限。');})},
     {type:'separator'},
+    ...(installedBundle()?[{label:'卸载燕小北…',enabled:!downloadController,click:menuClick(uninstallApp)}]:[]),
     {label:'关闭桌宠',click:()=>app.quit()},
   ];
   const menu=Menu.buildFromTemplate(template); tray?.setContextMenu(menu);
@@ -296,7 +413,7 @@ async function checkCodex() {
     const running=listing.split('\n').some(line=>line.trim().startsWith(target+'/Contents/MacOS/'));
     if(running!==codexWasRunning) {
       if(running&&prefs.followCodex)win.showInactive();
-      else if(codexWasRunning===true){quitting=true;await stopBridge();app.quit();return;}
+      else if(codexWasRunning===true){if(!uninstalling)app.quit();return;}
       else if(prefs.followCodex)win.hide();
       codexWasRunning=running;
     }
@@ -414,6 +531,7 @@ else {
   app.whenReady().then(async()=>{
     if(process.platform!=='darwin'&&!demo) {dialog.showErrorBox('macOS 版本','Windows 请使用 windows-companion；开发预览可使用 --demo。');app.quit();return;}
     fs.mkdirSync(dataRoot,{recursive:true});
+    if(await offerInstall())return;
     let previousSettings=null;
     if(!demo)try{previousSettings=JSON.parse(fs.readFileSync(settingsFile,'utf8'));}catch{}
     if(demo)prefs=preferences();
@@ -424,7 +542,7 @@ else {
         ?previousSettings.launchAtLogin:previousLogin});
     } else {
       prefs=preferences();
-      if(app.isPackaged){
+      if(installedBundle()){
         try{app.setLoginItemSettings({openAtLogin:true});prefs.launchAtLogin=!!app.getLoginItemSettings().openAtLogin;}
         catch{prefs.launchAtLogin=false;}
       }
@@ -453,16 +571,29 @@ else {
     await win.loadURL(entry);
     if(!smoke)win.showInactive();
     if(demo){demoState();demoTimer=setInterval(demoState,4000);}else startBridge();
-    if(!demo&&!smoke)setTimeout(()=>{if(!updateStatus)checkUpdates(false);},1500);
+    const stageName=process.argv.find(arg=>arg.startsWith('--yanxiaobei-updated='))?.split('=')[1];
+    if(stageName&&(installedBundle()||smoke&&app.isPackaged)){
+      const ready=await win.webContents.executeJavaScript(`(async()=>{
+        for(let i=0;i<80;i++){
+          if(document.querySelector('#sprite')?.naturalWidth===192 && window.pet)return true;
+          await new Promise(resolve=>setTimeout(resolve,100));
+        }
+        return false;
+      })()`);
+      if(!ready)throw new Error('Renderer startup failed');
+      await maintenance.acknowledge(maintenance.current,stageName,local,smoke?[path.dirname(maintenance.current)]:undefined);
+      if(!smoke)notice('燕小北已更新到 '+local);
+    }else if(!demo&&!smoke)setTimeout(()=>{if(!updateStatus)checkUpdates(false);},1500);
     heartbeat=setInterval(broadcast,1000);watcher=setInterval(checkCodex,1000);checkCodex();
     if(smoke) await smokeTest();
-  }).catch(error=>{if(smoke){console.error(error);app.exit(1);}else {dialog.showErrorBox('燕小北启动失败',actionError(error,'请完整解压源码包并安装依赖。如使用 .app，请重新构建并复制完整应用。'));app.quit();}});
+  }).catch(error=>{if(smoke||process.argv.some(arg=>arg.startsWith('--yanxiaobei-updated='))){console.error(error);app.exit(1);}else {dialog.showErrorBox('燕小北启动失败',actionError(error,'请重新安装完整应用或检查源码依赖。'));app.quit();}});
   app.on('activate',()=>win?.show());
   app.on('window-all-closed',()=>app.quit());
   app.on('before-quit',event=>{
     if(quitting)return;
     quitting=true;event.preventDefault();clearInterval(heartbeat);clearInterval(watcher);clearInterval(demoTimer);clearTimeout(bridgeRestartTimer);
     try{savePosition();}catch{}
-    stopBridge().finally(()=>app.quit());
+    downloadController?.abort();
+    Promise.allSettled([stopBridge(),downloadController?updateCheckPromise:null]).then(()=>app.quit());
   });
 }

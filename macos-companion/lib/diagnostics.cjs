@@ -35,9 +35,11 @@ function updateError(error){
 const updateStates=new Map([
   ['checking','检查中'],['current','已是最新版'],['ahead','本地版本较新'],
   ['no-release','暂无发布包'],['update','有新版本'],['failed','检查失败，请检查网络或代理'],
+  ['partial','发布列表不完整，请前往发布页核对'],['downloading','正在下载安装包'],
+  ['installing','正在校验并准备重启'],['cancelled','已取消下载'],['install-failed','更新失败，请检查安装位置、签名和权限'],
 ]);
 function versionText(value){
-  return typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(value)?value:'未知';
+  return typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-beta\.[1-9]\d{0,3})?$/.test(value)?value:'未知';
 }
 // Build a fixed list of labels, never stringify a snapshot, settings or errors.
 function diagnosticReport({version,node,packaged,demo,appFound,running,writable,alive,pet,quota,error,update},now=Date.now()){
@@ -58,7 +60,7 @@ function diagnosticReport({version,node,packaged,demo,appFound,running,writable,
     '任务信号　'+(demo?'演示数据':sources.join('、')||'尚未检测到'),
     '额度数据　'+(demo?'演示数据':recent?'近期已收到':hasQuota?'仅有上次数据，请刷新':'尚未收到，请检查登录后刷新'),
     '本地配置　'+(writable?'目录可写':'请检查目录写入权限'),
-    '更新环境　下载 macOS 源码包'+(packaged?'后重新构建应用':'后重新安装依赖'),
+    '更新环境　'+(packaged?'安装到应用程序目录后可校验 DMG 并重启':'下载 macOS 源码包后重新安装依赖'),
     'GitHub 上次检查　'+(updateStates.get(update)||'本次启动尚未检查'),
   ].join('\n');
 }

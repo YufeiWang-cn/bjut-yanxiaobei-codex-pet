@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>燕小北 · macOS 使用说明 · 0.3.0-beta.4</title>
+<style>
+:root{--ink:#172f46;--secondary:#415968;--accent:#006d71;--line:#cfdedc;--paper:#fff;--bg:#f4f8f7;--wash:#e1f3ed}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.82 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;word-break:normal;overflow-wrap:anywhere}
+main,footer{max-width:54rem;width:92%;margin:auto}
+header{margin:2rem 0 0;padding:clamp(1.3rem,5vw,3rem);background:linear-gradient(115deg,#102439,#14415a);border-radius:1.6rem 1.6rem 0 0;color:#fff}
+.brand{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;font-size:.88rem;color:#a6e5de;font-weight:600;letter-spacing:.04em}
+.brand:before{content:"";width:.7rem;height:.7rem;border-radius:50%;background:#79efd6;box-shadow:0 0 0 .26rem #ffffff16}
+h1,h2,p{margin:0}
+h1{font-size:clamp(1.85rem,5vw,2.65rem);line-height:1.3;margin:.65rem 0}
+header p{color:#d8eaf1}
+nav{display:flex;flex-wrap:wrap;gap:.35rem 1.5rem;padding:.9rem clamp(1.3rem,5vw,3rem);border-radius:0 0 1.25rem 1.25rem;background:var(--wash);font-weight:600}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:.25em}
+a:focus-visible{outline:2px solid currentColor;outline-offset:.25rem}
+section{padding:clamp(1.35rem,4vw,2.35rem);background:var(--paper);border:1px solid var(--line);border-radius:1.25rem;margin:1.15rem 0;scroll-margin-top:1rem}
+h2{font-size:1.35rem;line-height:1.4;margin-bottom:1rem}
+h2 span{color:var(--accent);font:600 .94rem ui-monospace,monospace;margin-right:.8rem}
+p+p,li+li{margin-top:.7rem}
+ol{padding-left:1.5rem;margin:.85rem 0}
+li::marker{font-weight:bold;color:var(--accent)}
+dl{display:grid;grid-template-columns:fit-content(11rem) 1fr;gap:.75rem 1.5rem;margin:0}
+dd{color:var(--secondary);margin:0}
+dt{font-weight:600}
+code{font: .91em ui-monospace,Menlo,monospace;background:var(--bg);border-radius:.32rem;padding:.13em .32em}
+aside{border-left:.21rem solid var(--accent);margin-top:1rem;padding:.72rem 1rem;border-radius:0 .6rem .6rem 0;background:var(--wash)}
+footer{color:var(--secondary);font-size:.91rem;padding:0 .4rem 2rem}
+footer a{display:inline-block;margin-top:.7rem}
+@media(max-width:34rem){dl{display:block}dd+dt{margin-top:.75rem}header{margin-top:1rem}}
+@media(prefers-color-scheme:dark){:root{--ink:#ebf3fa;--secondary:#c6d6e4;--accent:#83e5d6;--line:#304959;--paper:#192e40;--bg:#101e2b;--wash:#173a40}}
+@media print{body,main,footer,header,section,aside,code{background:white;color:black;width:100%}header{padding:0}header p,.brand,dd,h2 span,footer{color:black}nav,footer a{display:none}section{break-inside:avoid;padding:1rem}}
+</style>
+</head>
+<body>
+<main id="top">
+<header>
+<div class="brand">BJUT 燕小北 · macOS · 0.3.0-beta.4</div>
+<h1>桌宠使用说明</h1>
+<p>右键燕小北打开菜单。找不到桌宠时，点屏幕顶部菜单栏里的图标，选择“显示桌宠 / 找回位置”。</p>
+</header>
+<nav aria-label="页内导航">
+<a href="#daily">日常操作</a><a href="#install">安装</a><a href="#update">更新</a><a href="#help">排查</a><a href="#remove">卸载</a>
+</nav>
+<section id="daily">
+<h2><span>01</span>日常操作</h2>
+<dl>
+<dt>移动与折叠</dt><dd>拖动角色或面板顶部调整位置。点击任务摘要展开或收起列表。额度气泡和任务面板可分别隐藏。</dd>
+<dt>回到 Codex</dt><dd>双击角色激活已有的 Codex 窗口。点击具体任务可跳到相应会话。已归档或删除的会话会从列表移除。</dd>
+<dt>看剩余额度</dt><dd>5H 和 7D 分别对应五小时与一周。只有周额度时，5H 行显示“无 5H 限制”，请看 7D 行。“重置 ×N”仅显示次数。</dd>
+<dt>跟随与登录</dt><dd>“跟随 Codex 显示”控制桌宠显隐，“登录时启动”控制登录 Mac 时是否运行。登录项是否生效请到系统设置中核实。</dd>
+<dt>退出桌宠</dt><dd>右键选择“关闭桌宠”即可单独退出。桌宠检测到 Codex 退出后也会自动关闭。</dd>
+</dl>
+</section>
+<section id="install">
+<h2><span>02</span>安装和首次升级</h2>
+<p>需要 <strong>macOS 13 或更高版本</strong>和已登录的 Codex。打开苹果菜单 → 关于本机。Apple M 系列芯片选 <code>arm64</code>，Intel 处理器选 <code>x64</code>。</p>
+<ol>
+<li>从旧版升级到 beta.4 时，先关闭旧登录项，退出旧桌宠并单独备份旧应用。保留原来的设置目录。</li>
+<li>双击对应芯片的 DMG，将整个 <strong>BJUT YanXiaoBei.app</strong> 拖到 <code>/Applications</code> 或 <code>~/Applications</code>。个人目录可在访达按 Command + Shift + H 后找到。</li>
+<li>推出磁盘映像，从安装目录双击启动。若直接从映像运行，可按提示复制到个人应用程序目录。遇到同名应用时复制会停止。</li>
+</ol>
+<aside>开发预览默认使用本地临时签名，尚未完成 Developer ID 签名和 Apple 公证。系统阻止打开时，请先核对来源与架构，不要绕过 Gatekeeper。</aside>
+</section>
+<section id="update">
+<h2><span>03</span>更新并保留设置</h2>
+<p>启动时会自动检查 GitHub，也可右键选择<strong>“检查更新”</strong>。测试版可以接收更新的测试版和正式版，正式版只接收正式版。</p>
+<p>已安装的应用点击<strong>“立即更新”</strong>后下载对应架构的 DMG，使用同名 <code>.dmg.sha256</code> 核对文件。下载期间可取消。校验通过后原地替换并重启，保留面板、位置与连接设置。替换或启动失败时会尝试回滚。</p>
+<p>源码运行和旧版应用只会打开发布页。首次升级到 beta.4 请按上面的步骤手动安装。</p>
+</section>
+<section id="help">
+<h2><span>04</span>连接或更新遇到问题</h2>
+<dl>
+<dt>看不到角色</dt><dd>先打开 Codex，再用菜单栏找回位置。启用跟随显示后，Codex 未运行时桌宠会隐藏。</dd>
+<dt>额度等待数据</dt><dd>确认 Codex 已登录。右键 → “选择 Codex 应用…”，指定本机 Codex.app。仍失败时用“选择 Codex CLI…”指定可信的可执行文件。</dd>
+<dt>更新失败</dt><dd>确认 GitHub 可访问、安装位置可写、对应架构的包和校验文件齐全。先手动检查更新，再运行诊断。</dd>
+<dt>需要反馈</dt><dd>右键选择“运行诊断”，核对报告后再决定是否复制。请勿上传登录文件、会话记录或私人目录。</dd>
+</dl>
+</section>
+<section id="remove">
+<h2><span>05</span>卸载与个人数据</h2>
+<p>在已安装的应用中选择<strong>“卸载燕小北…”</strong>。确认后会关闭登录项并把当前安装的应用移入废纸篓。默认保留设置，再次确认清除数据时只移除已知偏好与缓存。未知文件和 Codex 数据会保留。</p>
+<p>若要清理旧源码包，请先退出桌宠，再双击解压目录里的 <code>Uninstall.command</code>。它只处理源码包。源码与应用共用设置，继续使用应用时请选择保留数据。</p>
+</section>
+</main>
+<footer>
+<p>本页可离线阅读。燕小北由个人制作与维护，仅跟踪 Codex 任务。</p>
+<a href="#top">回到顶部 ↑</a>
+</footer>
+</body>
+</html>

@@ -8,6 +8,8 @@
 
 当前版本 **0.2.12**。[下载发布包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
 
+**macOS 开发预览 0.3.0-beta.4** · [应用安装、更新与卸载说明](docs/MACOS.md)。可为 Apple Silicon 和 Intel 分别构建 DMG。首次从旧版升级需手动安装，之后可在桌宠内更新。预览版尚未发布，Mac 实机验收和 Apple 签名、公证待完成。
+
 **Windows EXE 开发预览 0.3.0-beta.3** · [安装、迁移、更新与卸载说明](windows-exe/README.md)。安装版和便携版均支持在桌宠内点击“立即更新”，校验通过后原地更新并重启。beta.1 和 beta.2 需先手动升级一次。脚本版可继续使用 0.2.12。
 
 0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
@@ -37,13 +39,13 @@
 | 任务状态 / 折叠列表 | 由官方宿主提供 | 自带 | 自带 |
 | 五小时 / 每周额度 | 不额外添加 | 剩余比例、倒计时 | 剩余比例、倒计时 |
 | 可重置次数 | 不额外添加 | 接口提供时显示 | 接口提供时显示 |
-| 日常入口 | 宿主桌宠设置 | Start.vbs | 构建后的 .app |
+| 日常入口 | 宿主桌宠设置 | Start.vbs | 安装后的 BJUT YanXiaoBei.app |
 | 环境 | 支持 v2 本地宠物的宿主 | Windows、Node.js 22+、PowerShell、Codex | macOS 13+、Codex；源码安装/打包需 Node.js 22.12+ |
 | 验证 | 格式已验证，Mac 宿主待实测 | Windows 回归测试通过 | 代码与跨平台界面已验证，Mac 实机待验证 |
 
-三种版本互不依赖。只想留一只宠物，可隐藏 Codex 原生桌宠，再运行对应系统的增强版。Windows 文件不能直接在 Mac 运行，Mac 请使用新增目录。
+三种版本互不依赖。只想留一只宠物，可隐藏 Codex 原生桌宠，再运行对应系统的增强版。Windows 文件不能直接在 Mac 运行，Mac 请按下方 C 部分安装。
 
-> 0.2.12 提供 Mac **源码运行包与 .app 构建流程**，尚未签名、公证或完成 Mac 实机验收。暂未提供 Linux 增强版。Windows 独立包可原目录自动更新，Mac 源码包会提示并打开 GitHub Release。
+> 已发布的 0.2.12 提供 Mac **源码运行包与 .app 构建流程**，更新提示会打开 GitHub 发布页。Windows 独立包可原目录自动更新。暂未提供 Linux 增强版。
 
 ## 快速开始
 
@@ -66,9 +68,10 @@ Windows 也可运行 `scripts/Install-CodexPet.ps1`；首次不覆盖同名目�
 
 ### C. macOS 增强版（首次安装）
 
-要求 **macOS 13+**、已登录的 Codex。源码安装需 Node.js 22.12+、npm 和网络。系统下限由 [Electron 44 官方说明](https://www.electronjs.org/docs/latest/breaking-changes/#removed-macos-12-support) 确认。
+要求 **macOS 13+**、已登录的 Codex。在苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。
 
-解压后，在终端输入 `cd `（含空格），把 `macos-companion` 文件夹拖入终端，再按回车：
+- **有 beta.4 安装包时**，双击 `bjut-yanxiaobei-macos-0.3.0-beta.4-<arch>.dmg`，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，从安装位置双击启动。日常运行不需要 Node.js 或终端。
+- **使用 0.2.12 源码包或本分支源码时**，先安装 Node.js 22.12+ 和 npm。完整解压，在终端输入 `cd `（含空格），把 `macos-companion` 文件夹拖入终端，按回车后执行下列命令。
 
 ```sh
 npm ci

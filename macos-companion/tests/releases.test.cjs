@@ -1,0 +1,205 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs/promises');
+const {EventEmitter} = require('node:events');
+const {createHash} = require('node:crypto');
+const {checkRelease,downloadDmg,compare,assetName,RELEASES,electronFetcher} = require('../lib/releases.cjs');
+const {UserError} = require('../lib/diagnostics.cjs');
+
+const local='0.3.0-beta.4', version='0.3.0-beta.12', arch='arm64';
+const name=assetName(version,arch), url=RELEASES+'/download/v'+version+'/'+name;
+const body=Buffer.alloc(80000,7);
+const digest=createHash('sha256').update(body).digest('hex');
+const sum=digest+'  '+name+'\n';
+const cdn='https://release-assets.githubusercontent.com/download?sig=example';
+const redirect=location=>new Response(null,{status:302,headers:{location}});
+const image=()=>new Response(body,{headers:{'content-length':String(body.length)}});
+const entry=(v,chip='arm64')=>{
+  const file=assetName(v,chip);
+  return {draft:false,prerelease:v.includes('-beta.'),tag_name:'v'+v,html_url:RELEASES+'/tag/v'+v,
+    body:'- 新增 [功能](https://example.invalid/)\n- 修复错误\n- 修复错误',
+    assets:[file,file+'.sha256'].map(name=>({name,state:'uploaded',browser_download_url:RELEASES+'/download/v'+v+'/'+name}))};
+};
+const feed=v=>'<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:github.com,2008:'+RELEASES+'</id>'+
+  '<entry><link rel="alternate" href="'+RELEASES+'/tag/v'+v+'"/><content type="html">&lt;li&gt;修复周额度&lt;/li&gt;</content></entry></feed>';
+const denied=()=>new Response(null,{status:403});
+
+async function fixture(t) {
+  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'燕小北 更新 (1)-'));
+  t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+  const calls=[], progress=[];
+  function run(transport,options={}) {
+    calls.length=progress.length=0;
+    const fetcher=(address,params)=>{
+      calls.push(address);
+      assert.equal(params.credentials,'omit');
+      assert.equal(params.redirect,'manual');
+      return transport(address,params);
+    };
+    return downloadDmg({local,version,arch,folder,fetcher,onProgress:n=>progress.push(n),...options});
+  }
+  async function reject(handler,error,options) {
+    await assert.rejects(run(handler,options),error);
+    assert.deepEqual(await fs.readdir(folder),[]);
+    assert.ok(!progress.includes(100));
+  }
+  return {run,reject,calls,progress,folder};
+}
+
+test('Mac release versions use numeric beta order and exact bundle names',()=>{
+  assert.equal(compare(local,version),-1);
+  assert.equal(compare(version,'0.3.0'),-1);
+  assert.equal(compare('0.4.0-beta.1','0.3.1'),1);
+  assert.equal(compare(version,version),0);
+  assert.equal(assetName(version,'x64'),'bjut-yanxiaobei-macos-0.3.0-beta.12-x64.dmg');
+  for(const invalid of ['v0.3.0','01.1.1','0.3.0-beta.0','0.3.0\n','0.3.0/../bad','1.2.3-beta.1#','0.3.0-beta.01',{},'1.2.3-beta.999999999']){
+    assert.equal(compare(invalid,local),null);
+    assert.throws(()=>assetName(invalid,arch),UserError);
+  }
+  assert.throws(()=>assetName(local,'arm'),UserError);
+});
+
+test('release selection filters architecture, incomplete assets, drafts, unrelated projects and preview channels',async()=>{
+  const unfinished=entry('2.3.4'); unfinished.assets[1].state='new';
+  const missing=entry('3.0.0'); missing.assets.pop();
+  const duplicate=entry('3.1.0'); duplicate.assets.push(duplicate.assets[0]);
+  const wrong=entry('3.2.0'); wrong.assets[1].browser_download_url='https://other.invalid';
+  const list=[entry('0.3.0-beta.5'),entry(version),entry('1.0.0','x64'),entry('0.2.12'),{...entry('1.0.1'),draft:true},
+    {...entry('2.0.0'),html_url:RELEASES.replace('github.com','other.invalid')+'/tag/v2.0.0'},missing,unfinished,duplicate,wrong];
+  const query=(local,arch,rows=list)=>checkRelease(local,async address=>{
+    assert.match(address,/^https:\/\/api\.github\.com\/repos\/YufeiWang-cn\/bjut-yanxiaobei-codex-pet\/releases\?/);
+    return Response.json(rows);
+  },arch);
+  assert.deepEqual(await query(local,'arm64'),{latest:version,summary:'新增 功能\n修复错误',link:RELEASES+'/tag/v'+version,status:'update'});
+  assert.equal((await query(local,'x64')).latest,'1.0.0');
+  assert.equal((await query('0.2.12','arm64')).status,'current');
+  assert.equal((await query('0.3.0','arm64')).status,'ahead');
+  assert.equal((await query(local,arch,[entry('0.3.0')])).latest,'0.3.0');
+  assert.equal((await query(local,arch,[missing,unfinished,duplicate,wrong])).status,'no-release');
+  assert.equal((await query('0.2.12',arch,[entry(version),{...entry('1.0.0'),prerelease:true}])).status,'no-release');
+});
+
+test('rate-limited API uses Atom only after confirming the matching checksum and DMG',async()=>{
+  const calls=[];
+  const fallback=(v,probe)=>(address,params)=>{
+    calls.push([address,params.method]);
+    if(address.startsWith('https://api.github.com/'))return denied();
+    if(address===RELEASES+'.atom')return new Response(feed(v));
+    return probe(address,params);
+  };
+  const result=await checkRelease(local,fallback(version,address=>address===url+'.sha256'?new Response(sum):image()),arch);
+  assert.equal(result.status,'update');
+  assert.equal(result.summary,'修复周额度');
+  assert.deepEqual(calls.slice(2),[[url+'.sha256','GET'],[url,'HEAD']]);
+  for(const response of [await checkRelease(local,fallback(local),arch),
+    await checkRelease('0.3.0',fallback(version),arch),
+    await checkRelease(local,fallback(version,denied),arch),
+    await checkRelease(local,fallback(version,()=>new Response(sum.replace(name,'other'))),arch)]){
+    assert.equal(response.status,'partial');
+    assert.match(response.summary,/暂时限制/);
+  }
+  await assert.rejects(checkRelease(local,denied,arch),/限制/);
+  await assert.rejects(checkRelease(local,()=>{ throw new Error('PRIVATE_USER'); },arch),error=>error instanceof UserError && !error.message.includes('PRIVATE_USER'));
+});
+
+test('verified Mac download follows only GitHub asset hosts and reports progress after verification',async t=>{
+  const {run,calls,folder,progress}=await fixture(t);
+  const target=await run(address=>address===url+'.sha256'?new Response(sum):address===url?redirect(cdn):image());
+  assert.equal(target,path.join(folder,name));
+  assert.deepEqual(await fs.readdir(folder),[name]);
+  assert.deepEqual(await fs.readFile(target),body);
+  assert.deepEqual(calls,[url+'.sha256',url,cdn]);
+  assert.equal(progress[0],0);
+  assert.ok(progress.includes(99));
+  assert.equal(progress.at(-1),100);
+  await assert.rejects(run(()=>new Response('wrong')),/目录/);
+  assert.deepEqual(await fs.readFile(target),body);
+});
+
+test('rejects invalid manifest, digest, redirect, missing and oversized images without partial files',async t=>{
+  const {reject,calls}=await fixture(t);
+  for(const bad of [sum+sum, sum.slice(1),sum.replace(name,'other.dmg'),sum.replace(name,'dir/'+name),'x'.repeat(4100)]){
+    await reject(()=>new Response(bad),UserError);
+    assert.deepEqual(calls,[url+'.sha256']);
+  }
+  for(const bad of ['http://release-assets.githubusercontent.com/package',cdn.replace('.com/', '.com.invalid/'),
+    'https://other@objects.githubusercontent.com/asset','https://objects.githubusercontent.com:5000/package','/another']){
+    await reject(()=>redirect(bad),/下载地址/);
+    assert.deepEqual(calls,[url+'.sha256']);
+  }
+  for(const bad of [()=>new Response(body.subarray(0,40)),()=>new Response(null,{status:404}),
+    ()=>new Response(body,{headers:{'content-length':'500000000'}}),()=>new Response(body,{status:206}),
+    ()=>redirect(cdn)]){
+    await reject(address=>address===url+'.sha256'?new Response(sum):bad(),UserError);
+  }
+  for(const input of [{version:local},{version:'0.3.0/../bad'},{local:'0.2.12'}]){
+    await reject(()=>new Response(sum),UserError,input);
+    assert.equal(calls.length,0);
+  }
+});
+
+test('Mac downloads clean up cancellation and retry a truncated stream from the release URL',async t=>{
+  const {run,reject,calls,progress}=await fixture(t);
+  const stop=new AbortController();
+  await reject(address=>address===url+'.sha256'?new Response(sum):image(),/取消/,
+    {signal:stop.signal,onProgress:n=>{if(n>0)stop.abort();}});
+  await reject(()=>new Response(sum),/取消/,{signal:stop.signal});
+  assert.equal(calls.length,0);
+  let first=true;
+  const target=await run(address=>{
+    if(address===url+'.sha256')return new Response(sum);
+    if(first){first=false;return new Response('cut',{headers:{'content-length':'300'}});}
+    return new Response(body);
+  });
+  assert.deepEqual(await fs.readFile(target),body);
+  assert.deepEqual(calls,[url+'.sha256',url,url]);
+  assert.ok(progress.at(-1)===100);
+});
+
+test('Electron request adapter handles redirect events and preserves the system network stack',async t=>{
+  const folder=await fs.mkdtemp(path.join(os.tmpdir(),'mac-electron-'));
+  t.after(()=>fs.rm(folder,{recursive:true,force:true}));
+  const addresses=[];
+  const fetcher=electronFetcher({request(options){
+    const req=new EventEmitter();
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'manual');
+    addresses.push(options.url);
+    req.setHeader=()=>{};
+    req.abort=()=>req.emit('close');
+    req.end=()=>{
+      if(options.url===url)return req.emit('redirect',302,'GET',cdn,{});
+      const data=options.url===cdn?body:Buffer.from(sum);
+      const message=new EventEmitter();
+      message.statusCode=200;
+      message.headers={'content-length':[String(data.length)]};
+      req.emit('response',message);
+      message.emit('data',data);
+      message.emit('end');
+    };
+    return req;
+  }});
+  await downloadDmg({folder,fetcher,version,local,arch});
+  assert.deepEqual(addresses,[url+'.sha256',url,cdn]);
+});
+
+test('cancellation interrupts a stalled transfer and never overwrites a concurrent target',async t=>{
+  const {reject,run,folder}=await fixture(t);
+  const stop = new AbortController();
+  await reject(address=>{
+    if (address===url+'.sha256') return new Response(sum);
+    setImmediate(()=>stop.abort());
+    return new Promise(()=>{});
+  },/取消/,{signal:stop.signal});
+  const target=path.join(folder,name);
+  await assert.rejects(run(async address=>{
+    if(address===url+'.sha256')return new Response(sum);
+    await fs.writeFile(target,'private');
+    return image();
+  }),UserError);
+  assert.deepEqual(await fs.readdir(folder),[name]);
+  assert.equal(await fs.readFile(target,'utf8'),'private');
+});

@@ -2,63 +2,59 @@
 
 [返回首页](../README.md) · [常见问题](FAQ.md) · [隐私](PRIVACY.md)
 
-当前源码 0.2.12。删除或归档的会话会从任务活动中移除。右键选择“运行诊断”可查看本地状态和最近一次 GitHub 检查结果。需要最新结果时，请先点“检查更新”，再重新检测。不熟悉终端的人先看 [零基础安装步骤](BEGINNER.md) 的 C 部分：含打开终端、拖入文件夹、逐条命令和成功标志。也可双击包内 START-HERE.html。任务活动只跟踪 Codex，并保留 `Codex` 来源标识。下面的架构/签名内容保留作进阶参考。
+当前源码 0.3.0-beta.4。此开发预览尚未发布，Mac 实机验收、Developer ID 签名和 Apple 公证待完成。已发布的 [0.2.12](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) 中，`bjut-yanxiaobei-macos.zip` 仍为源码包，需要按第 3 节构建。首次使用终端可看 [零基础安装步骤](BEGINNER.md) 的 C 部分。
 
-## 版本与验证边界
+## 1. 确认系统与芯片
 
-0.2.10 为仅有周额度的 Pro 账号增加“无 5H 限制”提示。用量计入周额度，菜单栏和 7D 行会显示剩余比例。升级旧 .app 需要重新构建。
+- 需要 **macOS 13 Ventura 或更新版本** 和已登录的 Codex。Electron 44 的系统要求见 [官方说明](https://www.electronjs.org/docs/latest/breaking-changes/#removed-macos-12-support)。
+- 点苹果菜单 → 关于本机。显示 Apple M 系列芯片时选 `arm64`，显示 Intel 处理器时选 `x64`。
+- 完整的 `.app` 自带 Electron，日常运行不需要 Node.js、终端或 API Key。
 
-0.2.0 新增个人制作的 Electron Mac 增强版：独立桌宠、5H/7D 额度、可重置次数、折叠任务、状态动作、任务跳转和菜单栏入口。不依赖原生桌宠。
+## 2. 从 DMG 安装或首次升级
 
-本次开发环境是 Windows。共享逻辑、资源和实际 Electron 界面已经测试，**Mac 实机、签名/公证、系统通知与登录项尚未验收**。`bjut-yanxiaobei-macos.zip` 是源码运行/构建包，不是现成 DMG 或签名安装器。
+拿到可信的本机构建包或后续正式提供的安装包后，按芯片选择文件。请避免下载来源不明的安装包。
 
-## 1. 运行条件
+| 设备 | beta.4 安装包 |
+| --- | --- |
+| Apple Silicon | `bjut-yanxiaobei-macos-0.3.0-beta.4-arm64.dmg` |
+| Intel | `bjut-yanxiaobei-macos-0.3.0-beta.4-x64.dmg` |
 
-- **macOS 13 Ventura 或更新版本**。Electron 44 不再支持 macOS 12，见 [官方说明](https://www.electronjs.org/docs/latest/breaking-changes/#removed-macos-12-support)。
-- Apple Silicon（M 系列）选 arm64，Intel 选 x64。在“关于本机”检查芯片；Rosetta 终端的 `uname -m` 可能显示兼容架构，不宜只凭它判断。
-- 已安装、已登录且能正常工作的 Codex，以及支持 `app-server --stdio` 的本机 CLI。内部安装路径可能随客户端版本改变。
-- 源码安装/构建需 [Node.js 22.12+ 和 npm](https://nodejs.org/en/download)，首次需要访问 npm 官方仓库和 Electron 下载服务。
-- 完整构建出的 `.app` 自带 Electron，日常运行无需系统 Node.js、PowerShell、Python 或终端。
+1. **从旧版升级时先退出旧桌宠，关闭旧登录项。** 保留原来的数据目录。若目标位置已有同名应用，先将旧应用单独备份到其他位置。首次升级到 beta.4 需要手动安装一次。
+2. 双击 DMG，将完整的 **BJUT YanXiaoBei.app** 拖到 `/Applications` 或 `~/Applications`。没有系统目录写权限时，选择个人目录。在访达按 Command + Shift + H 回到主文件夹，缺少 Applications 时可自行创建。
+3. 推出磁盘映像，从安装目录双击启动。沿用同一用户的面板开关、位置和连接设置。登录项请在系统设置中核实。
 
-不提供账号，也不要求向项目填写 API Key。Windows 的 VBS / PowerShell / WPF 入口不能直接用于 Mac。
+从磁盘映像等临时位置启动时，桌宠会提示复制到 `~/Applications`。若该处已有同名应用，复制会停止。请先核对现有应用，再决定使用哪一份。
 
-## 2. 完整解压与安装依赖
+### 签名与系统安全
 
-解压到长期保留的目录。终端输入 `cd `（带空格），将内层 `macos-companion` 文件夹拖入终端，回车：
+默认构建使用本地临时签名，未做 Developer ID 签名和 Apple 公证。SHA-256 用来核对下载内容，无法证明发布者身份。系统拦截时请核对来源和架构，优先使用自己审阅后在 Mac 上构建的应用，或等候经签名、公证的版本。请勿关闭 Gatekeeper 或删除隔离属性来绕过检查。
+
+## 3. 从源码构建
+
+在 Mac 安装 [Node.js 22.12+ 和 npm](https://nodejs.org/en/download)。首次需要访问 npm 仓库和 Electron 下载服务。完整解压，在终端输入 `cd `（带空格），将 `macos-companion` 文件夹拖入终端并回车。依次运行以下命令。
 
 ```sh
-node --version
-npm --version
 npm ci
 npm run prepare-assets
 npm test
 ```
 
-`npm ci` 根据锁文件安装固定版本；下载体积较大，取决于网络。不要删除锁文件解决下载问题，也不要执行不明镜像脚本。项目自带 HTTPS npm 源配置。
+测试通过后按需选一条命令。资源同步复用 57 张原图、动画时序、数据桥和许可，独立 Mac 源码包已带齐这些资源。
 
-资源同步会复用 57 张原图、动画时序、数据桥和许可。独立 Mac 下载包已带齐这些资源，无需另外下载原生版或 Windows 版。
+| 需要的文件 | Apple Silicon | Intel |
+| --- | --- | --- |
+| 仅生成 .app | `npm run pack:arm64` | `npm run pack:x64` |
+| 构建 DMG 和 ZIP | `npm run dist:arm64` | `npm run dist:x64` |
 
-## 3. 推荐：构建 .app，日常双击启动
+在 `macos-companion/dist` 中找到对应文件，按第 2 节复制整个应用。beta.4 的 DMG 会配套生成同名 `.dmg.sha256`。构建不会自动发布到 GitHub。
 
-仍在上述目录：
+手动核对安装包时，把 DMG 与校验文件放在同一目录，在该目录运行以下命令。Intel 设备把 `arm64` 换为 `x64`。如果校验没有显示 `OK`，请停止安装并重新获取两份文件。
 
 ```sh
-# Apple Silicon 选择这一条
-npm run pack:arm64
-
-# Intel 选择下面这一条；不需要两条都运行
-# npm run pack:x64
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.0-beta.4-arm64.dmg.sha256
 ```
 
-在生成的 `dist` 子目录中找到 **BJUT YanXiaoBei.app**，复制完整应用到 `~/Applications`（用户应用程序目录，没有可在 Finder 创建），或有写权限的 `/Applications`。双击后可以关闭构建终端。
-
-只复制整个 `.app`，不要拆分内部 Electron、runtime 或资源文件。若需生成 DMG/ZIP，在 Mac 上运行 `npm run dist:arm64` 或 `npm run dist:x64`。
-
-### 签名与系统安全
-
-默认构建**未做 Developer ID 签名和 Apple 公证，不自动发布**。自己构建不等于具备可信分发签名。系统拦截下载的未签名应用时，先核验来源、版本和校验值，优先从审阅过的源码本机构建，或等待经签名验证的发布包。
-
-不要全局关闭 Gatekeeper，不要执行批量删除隔离属性的命令。可靠的公开二进制需要发布者在 Mac 上配置证书、公证并实机验收，默认 `identity: null` 需替换为正式配置；仓库不含证书、密钥或账号。
+维护者本机可用 `YXB_MAC_IDENTITY` 指定 Developer ID Application 签名身份，另设 `YXB_MAC_NOTARIZE=1` 并按 electron-builder 要求提供本机公证凭据。仓库不包含证书或密钥，此流程尚未经真实证书验证。
 
 ## 4. 不打包时的源码入口
 
@@ -115,6 +111,8 @@ Finder 启动不会完整继承终端 PATH，程序会尝试常见 Homebrew / �
 
 ## 6. 日常操作
 
+任务活动只跟踪 Codex，已删除或归档的会话会从列表移除。只有周额度的 Pro 账号在 5H 行显示“无 5H 限制”，7D 行和菜单栏显示剩余周额度。右键选择“使用说明”可离线阅读应用版指南，源码中对应 `macos-companion/START-HERE.html`。
+
 | 操作 | 行为与限制 |
 | --- | --- |
 | 拖动角色或两块面板顶部 | 限制到显示器工作区；显示器移除/尺寸变化时重新校正 |
@@ -134,10 +132,10 @@ Finder 启动不会完整继承终端 PATH，程序会尝试常见 Homebrew / �
 ## 7. 自启动的两个不同开关
 
 - **跟随 Codex 显示**：新安装默认开启；桌宠运行时每 1 秒观察所选应用。开启时，Codex 未运行则隐藏桌宠并等待；关闭时不再自动隐藏。无论开关是否开启，观察到 Codex 从运行变为退出后，桌宠进程都会结束。它不帮你启动 Codex。
-- **登录时启动**：新安装的打包 .app 首次运行会尝试启用，菜单可再关闭或重开；源码/演示禁用。先将 .app 放在固定位置。现代 macOS 登录项 API 对签名/公证有要求，未签名包不能保证可用，见 [Electron app 文档](https://www.electronjs.org/docs/latest/api/app#appsetloginitemsettingssettings-macos-windows)。
-- 个人未签名构建可由你在系统“登录项”手动添加可信的已安装 .app，再退出登录验证。菜单勾选不等于验收通过。
+- **登录时启动**：新安装的打包 .app 首次运行会尝试启用，菜单可再关闭或重开；源码/演示禁用。先将 .app 放在固定位置。现代 macOS 登录项 API 对签名/公证有要求，临时签名的构建需实机验证，见 [Electron app 文档](https://www.electronjs.org/docs/latest/api/app#appsetloginitemsettingssettings-macos-windows)。
+- 本地构建可由你在系统“登录项”手动添加可信的已安装 .app，再退出登录验证。菜单勾选不等于验收通过。
 - 想登录后等待 Codex 再显示，需要两项都有效；现有用户的已保存选择会保留。源码包不是可直接登录自启的 .app。
-- 移动、升级或卸载前先关闭登录项；不要把源码调试入口加入登录项。
+- 手动移动或替换应用前先关闭旧登录项。不要把源码调试入口加入登录项。
 
 ## 8. 数据和状态边界
 
@@ -147,11 +145,21 @@ Mac 只识别 Codex 桌面日志，并从 app-server 返回的近期本机根任
 
 额度变动通知到达后立即更新；运行中的任务最多每 20 秒、空闲时最多每 60 秒查询一次，任务结束后还会合并补查一次。元数据每 20 秒、状态每秒检查；手动刷新会立即提示进度，失败保留上次额度并显示错误/时间，不代表更新成功。重置未知为 `--`，明确零次为 `×0`；绝不兑换。
 
-## 9. 更新、卸载与排错
+## 9. 检查更新
 
-更新：关闭桌宠和登录项，保留旧版便于回退；完整解压新版，重新安装依赖、测试、打包，替换自己的 .app，再设置登录项。不要只覆盖单个脚本或帧图。
+启动时自动检查 GitHub Release，也可右键 → **检查更新**。查询使用 macOS 系统代理。beta.4 的测试通道可接收更高的测试版或正式版，正式通道只接收更高的正式版。发布页有新标签时，仍需有相应架构的安装包和校验文件才能在桌宠内升级。GitHub API 不可用时，程序会尝试从发布订阅读取版本，并可能提前读取校验文件和安装包响应头确认附件。
 
-更新检查：启动时检查 GitHub Release，失败会静默重试一次，右键“检查更新”可以主动检查。查询使用 Electron 的系统网络接口并跟随 macOS 系统代理/PAC；新版本可打开网页、忽略该版本或仅暂时忽略。Mac 发布物仍是实验性源码包，不能安全地把源码 ZIP 自动覆盖为已签名 `.app`，因此需按本章重新构建。为避免误触，桌宠菜单不提供卸载入口；需要卸载时双击发布包根目录的 `Uninstall.command`，可选择保留或清除数据，核心目录随后移入废纸篓。**不需要删除 .codex、Codex 的登录或任务。**
+- **已安装的 beta.4 应用**。点击“立即更新”后读取同一版本、同一架构的 `.dmg.sha256` 并下载 DMG，下载期间可取消。校验通过后原地替换并重启，保留用户数据。替换或重启失败会尝试回滚。
+- **源码运行或旧版应用**。更新提示只打开 [发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)，不会覆盖源码。首次安装新版请按第 2 或第 3 节操作。
+- **更新失败**。先确认安装位置可写、芯片架构匹配且发布附件齐全。右键 → “运行诊断”查看最近一次检查结果。需要最新结果时先手动检查，再运行诊断。
+
+## 10. 卸载与个人设置
+
+- **已安装的 beta.4 应用**。右键或打开菜单栏菜单，选择“卸载燕小北…”。确认后会关闭登录项，只将当前安装的 `BJUT YanXiaoBei.app` 移到废纸篓。默认保留个人设置。另行确认清除数据时，只移除已知偏好与缓存，保留未知文件。
+- **独立源码包**。先退出桌宠，再双击解压根目录的 `Uninstall.command`。它只处理 `macos-companion` 及随包提供的对应入口，保留共享文档、其他平台和根目录个人文件。已复制到应用程序目录的 `.app` 需另行处理。Git 仓库及 worktree 拒绝通过该入口卸载，可用 `Uninstall.command --dry-run` 预览目标。
+- 源码和应用沿用同一用户数据目录。只清理旧源码时请选择保留设置。两种卸载均无需删除 Codex、`.codex`、账号或任务。
+
+## 11. 排错
 
 | 问题 | 检查 |
 | --- | --- |
@@ -165,5 +173,3 @@ Mac 只识别 Codex 桌面日志，并从 app-server 返回的近期本机根任
 | 通知/自启动无效 | 系统权限、签名、安装位置；必须实际验证 |
 
 反馈提供系统、芯片、Codex 版本、复现步骤和脱敏错误，不要上传原始会话、任务缓存、私人路径或令牌。维护检查方法见 [架构说明](ARCHITECTURE.md) 的“测试与预览”部分；Mac 实机验收仍待完成。
-
-卸载仅移动 `macos-companion` 核心目录和随包提供的相同根目录入口，保留共享文档、Windows / 原生版和根目录其他文件；全部清除时也将本地设置移入废纸篓。先退出桌宠；已经复制到“应用程序”目录的 `.app` 需要另行移入废纸篓。源码仓库（包括 Git worktree）拒绝通过该入口卸载；`Uninstall.command --dry-run` 可仅列出核心目标而不执行删除。

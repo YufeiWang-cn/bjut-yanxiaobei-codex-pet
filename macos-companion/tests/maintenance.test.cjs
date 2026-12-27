@@ -1,0 +1,283 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const {
+  filename, installed, identity, prepare, install, swap, cleanup, acknowledge,
+  uninstall, clearData, withDmg
+} = require('../lib/maintenance.cjs');
+
+const oldVersion = '0.3.0-beta.4';
+const version = '0.3.0-beta.5';
+const missing = file => assert.rejects(fs.lstat(file), {code:'ENOENT'});
+const read = bundle => fs.readFile(path.join(bundle,'version'),'utf8');
+async function bundleAt(dir,value) {
+  await fs.mkdir(dir);
+  await fs.writeFile(path.join(dir,'version'),value);
+}
+
+// All installations, user data and simulated mounts live under a fresh temporary
+// directory. Never invoke macOS helpers, the real Trash or login item APIs.
+async function fixture(t) {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(),'yanxiaobei-maintenance-'));
+  t.after(() => fs.rm(temp,{recursive:true,force:true}));
+  const root = path.join(temp,'应用程序 (test)');
+  const roots = [root];
+  const target = path.join(root,filename);
+  const source = path.join(temp,filename);
+  await fs.mkdir(root);
+  await bundleAt(target,oldVersion);
+  await bundleAt(source,version);
+  const check = async (dir,expected) => {
+    assert.equal(await read(dir),expected);
+    return 'TESTTEAM01';
+  };
+  const options = {roots,check,copy:(src,dst) => fs.cp(src,dst,{recursive:true})};
+  async function stage() {
+    const tx = await prepare(source,target,version,options);
+    tx.oldID = await identity(target);
+    return tx;
+  }
+  return {temp,root,roots,target,source,options,stage};
+}
+
+test('verified bundle replaces only the installed app and must acknowledge once', async t => {
+  const {root,roots,target,source,stage} = await fixture(t);
+  const tx = await stage();
+  assert.equal(tx.team,'TESTTEAM01');
+  assert.equal(await read(target),oldVersion);
+  const name = path.basename(tx.stage);
+  await assert.rejects(acknowledge(target,name,version,roots));
+  let launches = 0;
+  await swap(tx,async () => {
+    launches++;
+    assert.equal(await identity(target),tx.nextID);
+    assert.equal(await read(target),version);
+    assert.equal(await read(tx.backup),oldVersion);
+    await acknowledge(target,name,version,roots);
+    await assert.rejects(acknowledge(target,name,version,roots),{code:'EEXIST'});
+    assert.equal(await fs.readFile(tx.ready,'utf8'),version);
+  });
+  assert.equal(launches,1);
+  await missing(tx.backup);
+  await cleanup(tx);
+  assert.deepEqual(await fs.readdir(root),[filename]);
+  assert.equal(await read(target),version);
+  assert.equal(await read(source),version);
+});
+
+test('failed restart restores the original bundle before staging cleanup', async t => {
+  const {stage,target} = await fixture(t);
+  const tx = await stage();
+  await assert.rejects(swap(tx,async () => {
+    assert.equal(await read(target),version);
+    throw new Error('test restart failed');
+  }),/test restart failed/);
+  assert.equal(await identity(target),tx.oldID);
+  assert.equal(await identity(tx.next),tx.nextID);
+  await missing(tx.backup);
+  await cleanup(tx);
+  await missing(tx.stage);
+  assert.equal(await read(target),oldVersion);
+});
+
+test('external replacement during launch keeps the new occupant and original backup', async t => {
+  const {temp,target,stage} = await fixture(t);
+  const tx = await stage();
+  const moved = path.join(temp,'moved.app');
+  await assert.rejects(swap(tx,async () => {
+    await fs.rename(target,moved);
+    await bundleAt(target,'external');
+    throw new Error('restart interrupted');
+  }));
+  await assert.rejects(cleanup(tx));
+  assert.equal(await read(target),'external');
+  assert.equal(await read(moved),version);
+  assert.equal(await identity(tx.backup),tx.oldID);
+  assert.equal(await read(tx.backup),oldVersion);
+});
+
+test('external changes to backup after launch leave the working upgrade in place', async t => {
+  const {temp,target,stage} = await fixture(t);
+  const tx = await stage();
+  const saved = path.join(temp,'original.app');
+  await swap(tx,async () => {
+    await fs.rename(tx.backup,saved);
+    await bundleAt(tx.backup,'external');
+  });
+  await assert.rejects(cleanup(tx));
+  assert.equal(await read(target),version);
+  assert.equal(await read(tx.backup),'external');
+  assert.equal(await read(saved),oldVersion);
+});
+
+test('refuses stale identities and pre-existing transaction markers before swapping', async t => {
+  const {stage,target} = await fixture(t);
+  const tx = await stage();
+  const noLaunch = async () => assert.fail('unexpected launch');
+  for (const key of ['oldID','nextID']) {
+    await assert.rejects(swap({...tx,[key]:'obsolete'},noLaunch),/Invalid/);
+    assert.equal(await read(target),oldVersion);
+  }
+  await fs.writeFile(tx.ready,'stale');
+  await assert.rejects(swap(tx,noLaunch),{code:'EEXIST'});
+  assert.equal(await fs.readFile(tx.ready,'utf8'),'stale');
+  await bundleAt(tx.backup,'unrelated backup');
+  await assert.rejects(swap(tx,noLaunch),{code:'EEXIST'});
+  await assert.rejects(cleanup(tx));
+  assert.equal(await read(tx.backup),'unrelated backup');
+  assert.equal(await read(target),oldVersion);
+  assert.equal(await read(tx.next),version);
+});
+
+test('installation and acknowledgement reject paths outside the allowed root', async t => {
+  const {root,roots,target,source,options} = await fixture(t);
+  assert.ok(installed(target,roots));
+  for (const wrong of [source,path.join(root,'sub',filename),path.join(root,'Other.app')]) {
+    assert.ok(!installed(wrong,roots));
+    await assert.rejects(prepare(source,wrong,version,options));
+    await assert.rejects(uninstall(wrong,version,{...options,trash:assert.fail}),/Invalid/);
+  }
+  for (const name of ['..','../.yanxiaobei-ABC123','.yanxiaobei-AB','foreign']) {
+    await assert.rejects(acknowledge(target,name,version,roots),/Invalid/);
+  }
+  // Existing targets fail before any system copy or signature tool is needed.
+  await assert.rejects(install(source,version,root),{code:'EEXIST'});
+  assert.deepEqual(await fs.readdir(root),[filename]);
+  assert.equal(await read(target),oldVersion);
+});
+
+test('a failed verification cleans the staged bundle but not unrelated files', async t => {
+  const {root,target,source,options,stage} = await fixture(t);
+  await assert.rejects(prepare(source,target,version,{
+    ...options,check:async () => { throw new Error('test verification failed'); }
+  }),/test verification failed/);
+  assert.deepEqual(await fs.readdir(root),[filename]);
+  const tx = await stage();
+  const userFile = path.join(tx.stage,'notes.txt');
+  await fs.writeFile(userFile,'keep');
+  await assert.rejects(cleanup(tx),err => ['ENOTEMPTY','EEXIST'].includes(err.code));
+  assert.equal(await fs.readFile(userFile,'utf8'),'keep');
+  assert.equal(await read(target),oldVersion);
+  await missing(tx.next);
+});
+
+test('uninstall disables login and only moves the checked copy to a mock Trash', async t => {
+  const {temp,source,target,options} = await fixture(t);
+  const trash = path.join(temp,'mock-trash');
+  const changes = [];
+  await uninstall(target,oldVersion,{
+    ...options,getLogin:() => true,setLogin:value => changes.push(value),
+    trash:async dir => {
+      assert.deepEqual(changes,[false]);
+      assert.equal(dir,target);
+      await fs.rename(dir,trash);
+    }
+  });
+  assert.deepEqual(changes,[false]);
+  await missing(target);
+  assert.equal(await read(trash),oldVersion);
+  assert.equal(await read(source),version);
+});
+
+test('uninstall failure restores the original login choice and leaves the app intact', async t => {
+  const {target,options,temp} = await fixture(t);
+  for (const login of [true,false]) {
+    const changes = [];
+    await assert.rejects(uninstall(target,oldVersion,{
+      ...options,getLogin:() => login,setLogin:value => changes.push(value),
+      trash:async () => { throw new Error('test trash failed'); }
+    }),/test trash failed/);
+    assert.deepEqual(changes,login ? [false,true] : [false]);
+    assert.equal(await read(target),oldVersion);
+  }
+  const changes = [];
+  await assert.rejects(uninstall(target,oldVersion,{
+    ...options,getLogin:() => true,setLogin:value => changes.push(value),
+    check:async dir => {
+      await fs.rename(dir,path.join(temp,'moved.app'));
+      await bundleAt(dir,'external');
+    },
+    trash:async () => assert.fail('must not trash an external replacement')
+  }),/Invalid/);
+  assert.deepEqual(changes,[false,true]);
+  assert.equal(await read(target),'external');
+});
+
+test('data cleanup deletes only known regular files, preserving directories and symlinks', async t => {
+  const {temp} = await fixture(t);
+  const data = path.join(temp,'settings');
+  await fs.mkdir(data);
+  const known = ['mac-settings.json','bridge-state.json','update-preferences.json','launcher.log'];
+  for (const file of [...known,'notes.txt']) await fs.writeFile(path.join(data,file),'keep');
+  await clearData(data);
+  assert.deepEqual(await fs.readdir(data),['notes.txt']);
+  const other = path.join(temp,'unrelated');
+  await bundleAt(other,'external');
+  const linkType = process.platform==='win32' ? 'junction' : 'dir';
+  const alias = path.join(data,known[0]);
+  await fs.symlink(other,alias,linkType);
+  await bundleAt(path.join(data,known[1]),'folder');
+  await clearData(data);
+  await assert.rejects(clearData(alias),/Invalid/);
+  assert.ok((await fs.lstat(alias)).isSymbolicLink());
+  assert.equal(await read(other),'external');
+  assert.equal(await read(path.join(data,known[1])),'folder');
+  assert.equal(await fs.readFile(path.join(data,'notes.txt'),'utf8'),'keep');
+});
+
+test('DMG action failure still detaches the read-only mount, retrying a busy volume', async t => {
+  const {temp} = await fixture(t);
+  const file = path.join(temp,'test.dmg');
+  const calls = [];
+  let mount;
+  await assert.rejects(withDmg(file,async source => {
+    assert.equal(source,path.join(mount,filename));
+    throw new Error('test invalid bundle');
+  },async (tool,args) => {
+    assert.equal(tool,'/usr/bin/hdiutil');
+    calls.push(args[0]);
+    if (args[0]==='attach') {
+      mount = args.at(-2);
+      assert.equal(path.dirname(mount),temp);
+      assert.deepEqual(args,['attach','-nobrowse','-noautoopen','-readonly','-mountpoint',mount,file]);
+    } else {
+      assert.deepEqual(args,['detach',mount]);
+      if (calls.length===2) throw new Error('test busy volume');
+    }
+  }),/test invalid bundle/);
+  assert.deepEqual(calls,['attach','detach','detach']);
+  await missing(mount);
+});
+
+test('persistent DMG detach failure is surfaced without erasing the mount', async t => {
+  const {temp} = await fixture(t);
+  let marker,attempts = 0;
+  await assert.rejects(withDmg(path.join(temp,'test.dmg'),async source => {
+    marker = path.join(path.dirname(source),'keep.txt');
+    assert.equal(path.dirname(path.dirname(marker)),temp);
+    await fs.writeFile(marker,'keep');
+  },async (_tool,args) => {
+    if (args[0]==='detach') {
+      attempts++;
+      throw new Error('test detach failed');
+    }
+  }),/test detach failed/);
+  assert.equal(attempts,3);
+  assert.equal(await fs.readFile(marker,'utf8'),'keep');
+});
+
+test('DMG attach failure never recursively removes a populated mount point', async t => {
+  const {temp} = await fixture(t);
+  let file;
+  await assert.rejects(withDmg(path.join(temp,'test.dmg'),assert.fail,async (_tool,args) => {
+    assert.equal(args[0],'attach');
+    file = path.join(args.at(-2),'keep.txt');
+    assert.equal(path.dirname(path.dirname(file)),temp);
+    await fs.writeFile(file,'keep');
+    throw new Error('test attach error');
+  }),/test attach error/);
+  assert.equal(await fs.readFile(file,'utf8'),'keep');
+});

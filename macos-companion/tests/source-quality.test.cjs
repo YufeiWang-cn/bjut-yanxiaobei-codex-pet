@@ -1,10 +1,16 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
 const root=path.resolve(__dirname,'..'),repo=path.dirname(root);
-test('current project versions agree without changing native sprite format',()=>{
+test('Mac app metadata and guides agree while shared scripts keep their own version',()=>{
   const version=fs.readFileSync(path.join(repo,'VERSION.txt'),'utf8').trim();
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'))),lock=JSON.parse(fs.readFileSync(path.join(root,'package-lock.json')));
-  assert.equal(pkg.version,version);assert.equal(lock.version,version);assert.equal(lock.packages[''].version,version);
+  const {compare,assetName}=require('../lib/releases.cjs');
+  assert.equal(compare(pkg.version,pkg.version),0);
+  assert.equal(lock.version,pkg.version);assert.equal(lock.packages[''].version,pkg.version);
+  const guide=fs.readFileSync(path.join(repo,'docs/MACOS.md'),'utf8');
+  assert.ok(guide.includes('当前源码 '+pkg.version+'。'));
+  for(const arch of ['arm64','x64']) assert.ok(guide.includes(assetName(pkg.version,arch)));
+  assert.ok(fs.readFileSync(path.join(root,'START-HERE.html'),'utf8').includes('macOS 使用说明 · '+pkg.version+'</title>'));
   const bridge=fs.readFileSync(path.join(root,'runtime/quota-bridge.js'),'utf8');
   assert.ok(bridge.includes("const BRIDGE_VERSION = '"+version+"'"));
   assert.ok(bridge.includes('version: BRIDGE_VERSION'));
@@ -28,16 +34,20 @@ test('documentation links resolve and personal attribution is consistent',()=>{
   }
 });
 test('Mac entrypoints use LF and the required Electron OS/runtime floor',()=>{
-  assert.ok(!fs.readFileSync(path.join(root,'Start.command'),'utf8').includes('\r'));
+  for(const script of ['Start.command','Uninstall.command'])assert.ok(!fs.readFileSync(path.join(root,script),'utf8').includes('\r'));
   const pkg=JSON.parse(fs.readFileSync(path.join(root,'package.json'))),lock=JSON.parse(fs.readFileSync(path.join(root,'package-lock.json')));
-  assert.equal(pkg.engines.node,'>=22.12.0');assert.equal(pkg.build.mac.minimumSystemVersion,'13.0');assert.equal(pkg.build.mac.identity,null);
+  assert.equal(pkg.engines.node,'>=22.12.0');assert.equal(pkg.build.mac.minimumSystemVersion,'13.0');assert.equal(pkg.build.mac.identity,'-');
   assert.equal(pkg.devDependencies.electron,lock.packages['node_modules/electron'].version);
+  assert.equal(pkg.devDependencies['electron-builder'],lock.packages['node_modules/electron-builder'].version);
   assert.equal(pkg.engines.node,lock.packages[''].engines.node);
-  assert.equal(pkg.build.extraResources[0].to,'runtime');assert.ok(pkg.build.files.includes('assets/**'));
-  assert.ok(pkg.build.extraResources.some(item=>item.to==='START-HERE.html'));
+  assert.ok(pkg.build.extraResources.some(item=>item.to==='runtime'));assert.ok(pkg.build.files.includes('assets/**'));
+  for(const item of pkg.build.extraResources)assert.ok(fs.existsSync(path.join(root,item.from)),item.from);
+});
+test('Mac menu preserves existing controls and restricts uninstall to installed apps',()=>{
   const main=fs.readFileSync(path.join(root,'main.cjs'),'utf8');
   assert.ok(main.includes("{label:'使用说明'"));
-  assert.ok(!main.includes("{label:'卸载燕小北"));
+  assert.match(main,/installedBundle\(\)\s*\?\s*\[\{label:'卸载燕小北…',enabled:!downloadController,click:menuClick\(uninstallApp\)\}\]\s*:\s*\[\]/);
+  assert.equal((main.match(/label:'卸载燕小北/g)||[]).length,1);
   const menuOrder=['刷新额度与状态','清除完成 / 错误提醒','使用说明','检查更新'].map(label=>main.indexOf(`{label:'${label}'`));
   assert.ok(menuOrder.every(index=>index>=0)&&menuOrder.every((index,i)=>i===0||menuOrder[i-1]<index));
   assert.ok(main.includes('if(demo||watching||quitting)return;'));
@@ -51,12 +61,15 @@ test('renderer isolation, CSP and restricted navigation stay enabled',()=>{
   assert.match(renderer,/task\.kindLabel\|\|'Codex'/,'Task rows must display the Codex source label');
 });
 
-test('guides do not reference removed README sections or nonexistent uninstall menus',()=>{
+test('guides distinguish installed Mac uninstall from script removal and keep README omissions',()=>{
   for(const name of ['docs/BEGINNER.md','docs/MACOS.md','START-HERE.html']){
     assert.doesNotMatch(fs.readFileSync(path.join(repo,name),'utf8'),/开发与发布/);
   }
   assert.doesNotMatch(fs.readFileSync(path.join(repo,'docs/FAQ.md'),'utf8'),/Uninstall\.vbs` 或使用右键菜单/);
-  assert.doesNotMatch(fs.readFileSync(path.join(repo,'docs/MACOS.md'),'utf8'),/每 2 秒|取消勾选后不再跟随生命周期/);
+  const guide=fs.readFileSync(path.join(repo,'docs/MACOS.md'),'utf8');
+  assert.doesNotMatch(guide,/每 2 秒|取消勾选后不再跟随生命周期/);
+  assert.match(guide,/已安装.*卸载燕小北…/);
+  assert.ok(guide.includes('Uninstall.command'));
 });
 
 test('Mac uninstall dry-run only targets Mac files and rejects Git repositories',()=>{

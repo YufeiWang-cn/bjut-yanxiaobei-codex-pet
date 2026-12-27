@@ -8,7 +8,7 @@
 
 本项目为个人制作。只想换 Codex 自带桌宠外观：选原生素材版；要同时看额度和任务，按系统选 Windows 或 macOS 增强版。三种版本互不依赖，不需要都安装。
 
-Mac 的环境准备、Apple Silicon / Intel 构建、无终端 .app、路径、自启动、卸载和安全限制见 [Mac 完整指南](MACOS.md)。当前为实验性源码版，Mac 实机待验收；以下 PowerShell / VBS 命令仅用于 Windows。
+Mac 的环境准备、DMG 安装、Apple Silicon / Intel 构建、首次升级、自启动和卸载见 [Mac 完整指南](MACOS.md)。已发布的 0.2.12 为源码包，0.3.0-beta.4 仍为开发预览，Mac 实机待验收。以下 PowerShell / VBS 命令仅用于 Windows。
 
 ## 原生素材版
 
@@ -129,7 +129,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 
 若无法原地修复，请保留旧目录，将修复包内的 `bjut-yanxiaobei-windows.zip` 或[发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)的 Windows 独立包解压到新文件夹。若旧桌宠仍在运行，先关闭旧版的“跟随 Codex 启动”并退出旧桌宠，再运行新文件夹的 `windows-companion/Start.vbs`。需要跟随时，在新版右键重新开启。保留原有用户数据，无需清除设置或退出 Codex。
 
-增强版每次启动会联网检查 GitHub Release；启动检查失败会静默重试一次，右键燕小北 →“检查更新”可主动检查。先读取 GitHub 发布订阅，订阅不可用才尝试可能限流的 REST API，无需 GitHub 令牌。Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`；未开代理时尝试直连。Mac 版使用系统代理。发现更高版本后优先展示发布说明里的“新增 / 修复 / 优化”等条目；Windows 的长说明可换行、滚动阅读并点击“立即更新”。“忽略此版本”写入当前版本号，直到下一个更高版本才再提示；“暂时忽略”不写入偏好，下次启动仍会提醒。若作者尚未创建并填写新版 Release，本地改动不会凭空出现在更新提示中。原生素材版无法修改 Codex 宿主的右键菜单。
+增强版每次启动会联网检查 GitHub Release；启动检查失败会静默重试一次，右键燕小北 →“检查更新”可主动检查。Windows 脚本版先读取 GitHub 发布订阅，订阅不可用才尝试可能限流的 REST API，无需 GitHub 令牌。Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`；未开代理时尝试直连。Mac 使用系统代理。beta.4 的 Mac 安装版可校验并替换应用，源码版只打开发布页。发现更高版本后优先展示发布说明里的“新增 / 修复 / 优化”等条目；Windows 的长说明可换行、滚动阅读并点击“立即更新”。“忽略此版本”写入当前版本号，直到下一个更高版本才再提示；“暂时忽略”不写入偏好，下次启动仍会提醒。若作者尚未创建并填写新版 Release，本地改动不会凭空出现在更新提示中。原生素材版无法修改 Codex 宿主的右键菜单。
 
 可选环境变量：`NODE_EXE` 指定 Node 可执行文件，`CODEX_EXE` 指定 Codex 可执行文件，`CODEX_HOME` 指定 Codex 数据目录，`YANXIAOBEI_DATA_DIR` 指定助手运行数据目录。平时不需要设置。
 

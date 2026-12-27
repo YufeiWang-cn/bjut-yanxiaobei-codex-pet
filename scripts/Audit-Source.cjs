@@ -88,11 +88,18 @@ function audit(root, { syntax = true, complete = true } = {}) {
   }
   const version = texts.get('VERSION.txt')?.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version || '')) fail('VERSION.txt','invalid version');
+  // App previews have independent release cadences. VERSION.txt belongs to the shared scripts.
+  const windowsVersion = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+-beta\.[1-9]\d*)<\/Version>/)?.[1];
+  let macVersion;
   if (complete) {
-    const beta = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+-beta\.[1-9]\d*)<\/Version>/)?.[1];
-    if (!beta) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE beta version');
-    else for (const file of ['windows-exe/START-HERE.html','windows-exe/README.md','README.md','CHANGELOG.md']) {
-      if (texts.get(file)?.match(/\b\d+\.\d+\.\d+-beta\.\d+\b/)?.[0] !== beta) fail(file, 'EXE preview version differs from project');
+    if (!windowsVersion) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE beta version');
+    else for (const [file, marker] of Object.entries({
+      'windows-exe/START-HERE.html': /<title>燕小北 Windows EXE · ([^<]+)<\/title>/,
+      'windows-exe/README.md': /^# 燕小北 Windows EXE · (\S+)/m,
+      'README.md': /^\*\*Windows EXE 开发预览 ([^*]+)\*\*/m,
+      'CHANGELOG.md': /^## Windows EXE ([\d.\w-]+)/m,
+    })) {
+      if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE preview version differs from project');
     }
     for (const file of ['scripts/Build-WindowsSetup.ps1', 'tests/Test-WindowsSetup.ps1',
       'windows-exe/setup/Installation.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
@@ -105,13 +112,11 @@ function audit(root, { syntax = true, complete = true } = {}) {
     // Historical versions in upgrade instructions must not satisfy the current release checks.
     const markers = {
       'README.md': '当前版本 **'+version+'**',
-      'docs/MACOS.md': '当前源码 '+version+'。',
-      'macos-companion/README.md': '当前源码 '+version+'。',
       'windows-companion/Updater.ps1': "'BJUT-YanXiaoBei-Updater/"+version+"'",
       'scripts/Repair-Legacy.ps1': "-TargetVersion '"+version+"'",
       'docs/releases/repair.txt': '离线修复至 '+version,
     };
-    for (const platform of ['windows','macos','native']) markers['docs/releases/'+platform+'.md']='当前源码 **'+version+'**';
+    for (const platform of ['windows','native']) markers['docs/releases/'+platform+'.md']='当前源码 **'+version+'**';
     for (const [file, marker] of Object.entries(markers)) {
       if (!texts.get(file)?.includes(marker)) fail(file, 'current version differs from VERSION.txt');
     }
@@ -129,7 +134,26 @@ function audit(root, { syntax = true, complete = true } = {}) {
   }
   if (fs.existsSync(path.join(root,'macos-companion'))) {
     const pkg=json('macos-companion/package.json'), lock=json('macos-companion/package-lock.json');
-    if (pkg?.version !== version || lock?.version !== version || lock?.packages?.['']?.version !== version) fail('macos-companion/package.json','version mismatch');
+    macVersion=pkg?.version;
+    if (!/^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}(?:-beta\.[1-9]\d{0,7})?$/.test(macVersion || '')) fail('macos-companion/package.json','invalid Mac version');
+    if (lock?.version !== macVersion || lock?.packages?.['']?.version !== macVersion) fail('macos-companion/package-lock.json','version differs from Mac package');
+    const repository = complete || texts.has('docs/releases/macos.md');
+    const macReadme = repository ? 'docs/releases/macos.md' : 'README.md';
+    const macMarkers = {
+      'docs/MACOS.md': /^当前源码 ([\w.-]+)。/m,
+      'macos-companion/README.md': /^当前源码 ([\w.-]+)。/m,
+      'macos-companion/START-HERE.html': /<title>燕小北 · macOS 使用说明 · ([^<]+)<\/title>/,
+      'CHANGELOG.md': /^## macOS ([\w.-]+)/m,
+      [macReadme]: /^当前源码 \*\*([^*]+)\*\*/m,
+    };
+    if (repository) macMarkers['README.md'] = /^\*\*macOS 开发预览 ([^*]+)\*\*/m;
+    for (const [file, marker] of Object.entries(macMarkers)) {
+      if (texts.get(file)?.match(marker)?.[1] !== macVersion) fail(file, 'Mac version differs from package.json');
+    }
+    if (!texts.get(macReadme)?.includes('共享脚本版本 '+version+'。')) fail(macReadme,'shared script version differs from VERSION.txt');
+    for (const file of ['lib/releases.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','tests/releases.test.cjs']) {
+      if (!texts.has('macos-companion/'+file)) fail('macos-companion/'+file,'missing Mac application source');
+    }
     const manifest=json('macos-companion/assets/manifest.json');
     if (manifest && Object.keys(manifest).length !== 63) fail('macos-companion/assets/manifest.json','expected 63 shared resources');
     for (const [relative, expected] of Object.entries(manifest || {})) {
@@ -153,7 +177,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
     }
   }
   if (texts.has('codex-native/bjut-yanxiaobei/pet.json') && json('codex-native/bjut-yanxiaobei/pet.json')?.spriteVersionNumber !== 2) fail('codex-native/bjut-yanxiaobei/pet.json','expected v2 sprite format');
-  return { version, fileCount: files.length, excluded, errors, files, note: 'Static checks and per-file hashes; not a security certification or Mac hardware test.' };
+  return { version, windowsVersion, macVersion, fileCount: files.length, excluded, errors, files, note: 'Static checks and per-file hashes; not a security certification or Mac hardware test.' };
 }
 if (require.main === module) {
   try {
@@ -162,6 +186,8 @@ if (require.main === module) {
     const result=audit(root,{complete});
     if(reportPath) { fs.mkdirSync(path.dirname(path.resolve(reportPath)),{recursive:true}); fs.writeFileSync(reportPath,JSON.stringify(result,null,2)+'\n'); }
     for(const error of result.errors) console.error('FAIL '+error.file+': '+error.issue);
+    if (result.windowsVersion) console.log('Windows EXE v'+result.windowsVersion);
+    if (result.macVersion) console.log('macOS v'+result.macVersion);
     console.log(`${result.errors.length ? 'FAIL' : 'PASS'} v${result.version}: ${result.fileCount} public files read/hashed; ${result.excluded.length} generated/private paths excluded; ${result.errors.length} errors.`);
     process.exitCode=result.errors.length?1:0;
   } catch(error) { console.error(error.message); process.exitCode=1; }

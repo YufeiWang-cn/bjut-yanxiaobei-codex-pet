@@ -10,8 +10,10 @@ if (-not $OutputDirectory) { $OutputDirectory = Join-Path $repoRoot 'dist' }
 $null = New-Item -ItemType Directory -Path $OutputDirectory -Force
 $OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $version = (Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'VERSION.txt')).Trim()
-$macPackage = Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'macos-companion/package.json') | ConvertFrom-Json
-if ($version -ne $macPackage.version) { throw 'VERSION.txt and Mac package version differ' }
+# Audit-Source validates the Mac package, lockfile and guides together. The source
+# archive also ships VERSION.txt for the unmodified, independently versioned bridge.
+$macPackage = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $repoRoot 'macos-companion/package.json') | ConvertFrom-Json
+Write-Output ("Packaging macOS source v{0} with shared scripts v{1}" -f $macPackage.version, $version)
 if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'START-HERE.html'))) { throw 'Generate START-HERE.html before packaging' }
 $archiveChecksums = [Collections.Generic.List[string]]::new()
 $archiveHashes = @{}
@@ -41,12 +43,12 @@ function Get-SourceFiles([string[]]$directories, [string[]]$files) {
     foreach ($directory in $directories) {
         $sourceRoot = Join-Path $repoRoot $directory
         foreach ($file in Get-ChildItem -LiteralPath $sourceRoot -File -Recurse -Force) {
-            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Symlink not allowed in release: $($file.FullName)" }
             $relative = $file.FullName.Substring($repoRoot.Length+1).Replace('\','/')
             # A positive directory list plus a runtime-data deny list, independent of git status.
             if ($relative -match '(^|/)(windows-exe/(bin|obj|\.vs)|\.git|\.codex|\.test-output|node_modules|dist|logs|sessions|__pycache__|\.release-backups)(/|$)' -or
                 $file.Name -match '^(auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json|update-preferences\.json|autostart-.*\.flag|\.env.*)$' -or
                 $file.Name -match '(\.(log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(db|sqlite)-[^.]+)$|^(Thumbs\.db|Desktop\.ini|\.DS_Store)$') { continue }
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Symlink not allowed in release: $($file.FullName)" }
             $items += [pscustomobject]@{ Source=$file.FullName; Relative=$relative }
         }
     }
