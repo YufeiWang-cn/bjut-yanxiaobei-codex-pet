@@ -30,6 +30,8 @@ internal static class ToolTests
         JsonSerializer.Serialize(new[] { new
         {
             draft, prerelease = beta, tag_name = "v" + version, html_url = Updates.Releases + "/tag/v" + version,
+            assets = new[] { UpdateDownload.SetupName(version), "SHA256SUMS.txt" }.Select(name => new {
+                name, state = "uploaded", browser_download_url = $"{Updates.Releases}/download/v{version}/{name}" }),
             body = "## 更新内容\n- 新增 [版本检查](https://example.invalid/)\n- 修复显示问题"
         }});
 
@@ -44,19 +46,29 @@ internal static class ToolTests
 
     private static void TestReleases(string root)
     {
-        Updates.Number Parse(string value) => Updates.Number.Parse(value) ?? throw new InvalidDataException(value);
+        ReleaseVersion Parse(string value) => ReleaseVersion.Parse(value) ?? throw new InvalidDataException(value);
         var local = Parse(Program.Version);
-        Require(Parse("0.3.0-beta.2").CompareTo(local) < 0, "beta.2 upgrade");
-        Require(Updates.Number.Parse(Program.Version) != null, "executable version");
-        foreach (var invalid in new[] { "0.3", "0.3.0.0", "0.3.00", "1.2.3-beta.x", "0.3.0-beta.0", "0.3.0\n", "0.3.0#tag", "0.3.0/../x" })
-            Require(Updates.Number.Parse(invalid) == null, "accepted an invalid version");
-        Require(Parse("0.2.12").CompareTo(local) < 0 && Parse("0.3.0").CompareTo(local) > 0, "beta precedence");
+        var beta = Parse("0.3.0-beta.3");
+        var candidate = Parse("0.3.0-rc.1");
+        Require(beta.CanUpgradeTo(local), "beta.3 upgrade");
+        foreach (var invalid in new[] { "0.3", "0.3.0.0", "0.3.00", "1.2.3-beta.x", "0.3.0-beta.0", "0.3.0\n",
+            "0.3.0-rc.0", "0.3.0-rc.02", "0.3.0-RC.1", "0.3.0-rc.1+test", "0.3.0#tag", "0.3.0/../x" })
+            Require(ReleaseVersion.Parse(invalid) == null, "accepted an invalid version");
+        Require(Parse("0.2.12").CompareTo(local) < 0 && candidate.CanUpgradeTo(Parse("0.3.0")), "RC precedence");
         Require(Parse("0.3.0-beta.12").CompareTo(Parse("0.3.0-beta.2")) > 0, "numeric beta ordering");
+        Require(Parse("0.3.0-beta.99999").CanUpgradeTo(candidate) && candidate.CanUpgradeTo(Parse("0.3.0-rc.2")) &&
+            Parse("0.3.0-rc.2").CanUpgradeTo(Parse("0.3.0-rc.11")), "beta and candidate ordering");
+        Require(!candidate.CanUpgradeTo(candidate) && !candidate.CanUpgradeTo(Parse("1.0.0-beta.8")) &&
+            !Parse("0.2.12").CanUpgradeTo(candidate), "forbidden channels or same-version upgrade");
 
         var feed = FeedHeader + Entry("0.2.12") + Entry("0.3.0-beta.2") + Entry("0.3.0-beta.11",
             "&lt;li&gt;修复周额度&lt;/li&gt;") + Entry("9.0.0").Replace("github.com", "github.com.example.invalid") + "</feed>";
-        var newest = Updates.Select(feed, true, local);
+        var newest = Updates.Select(feed, true, beta);
         Require(newest?.Version == "0.3.0-beta.11" && newest.Summary == "修复周额度", "feed sort or decoding");
+        Require(Updates.Select(feed, true, candidate)?.Version == "0.2.12", "RC selected a beta");
+        Require(Updates.Select(ApiBody("0.3.0-rc.1", beta: true), false, beta)?.Version == "0.3.0-rc.1",
+            "compatible release candidate missing");
+        Require(Updates.Select(ApiBody("0.3.0-rc.2"), false, Parse("0.2.12")) == null, "stable selected unflagged RC");
         Require(Updates.Select(feed, true, Parse("0.2.12"))?.Version == "0.2.12", "stable selected a beta");
         Require(Updates.Select(FeedHeader + Entry("0.3.0-beta.3") + Entry("0.3.0") + "</feed>", true, local)?.Version == "0.3.0",
             "final release must replace beta");
@@ -68,18 +80,33 @@ internal static class ToolTests
         }
         catch (System.Xml.XmlException) { }
         Require(Updates.Select(ApiBody("1.0.0", true), false, local) == null, "draft exposed");
+        try
+        {
+            Updates.Select("[]", false, local, requireProjectRelease: true);
+            throw new InvalidOperationException("empty live list accepted");
+        }
+        catch (InvalidDataException) { }
+        Require(Updates.Select(ApiBody("0.2.12").Replace("\"assets\"", "\"legacy\""), false, local,
+            requireProjectRelease: true) == null, "legacy-only release exposed as a Windows Setup");
         Require(Updates.Select(ApiBody("1.0.0").Replace("github.com", "example.invalid"), false, local) == null, "unrelated link");
         Require(Updates.Select(ApiBody("1.0.0").Replace("/tag/v1", "/tag/v2"), false, local) == null, "mismatched tag");
         Require(Updates.Select(ApiBody("1.0.0", beta: true), false, Parse("0.3.0")) == null, "stable selected prerelease");
+        foreach (var body in new[] {
+            ApiBody("1.0.0").Replace("uploaded", "pending"),
+            ApiBody("1.0.0").Replace("SHA256SUMS.txt", "sums.txt"),
+            ApiBody("1.0.0").Replace("win-x64-Setup.exe", "macos.dmg"),
+            ApiBody("1.0.0").Replace("/download/v1", "/download/v2"),
+            ApiBody("1.0.0").Replace("\"assets\"", "\"other\"")
+        }) Require(Updates.Select(body, false, local) == null, "unavailable or mismatched assets");
         var text = Updates.Select(ApiBody("0.3.1"), false, local)?.Summary;
         Require(text == "新增 版本检查\n修复显示问题", "Markdown summary");
 
         using var success = new HttpClient(new Handler(url =>
         {
-            Require(url == Updates.Feed, "valid Atom should not need an API fallback");
-            return new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("1.0.3") + "</feed>") };
+            Require(url == Updates.Api, "valid API should not need an Atom fallback");
+            return new(HttpStatusCode.OK) { Content = new StringContent(ApiBody("1.0.3")) };
         }));
-        Require(Updates.FetchAsync(CancellationToken.None, success).GetAwaiter().GetResult()?.Version == "1.0.3", "Atom request");
+        Require(Updates.FetchAsync(CancellationToken.None, success).GetAwaiter().GetResult()?.Version == "1.0.3", "API request");
         try
         {
             Updates.FetchAsync(new CancellationToken(true), success).GetAwaiter().GetResult();
@@ -90,23 +117,33 @@ internal static class ToolTests
         using var fallback = new HttpClient(new Handler(url =>
         {
             calls++;
-            Require(url == (calls == 1 ? Updates.Feed : Updates.Api), "unexpected server or request order");
-            return new(HttpStatusCode.OK) { Content = new StringContent(calls == 1 ? "<bad/>" : ApiBody("0.3.2")) };
+            var file = UpdateDownload.SetupName("0.3.2");
+            var prefix = Updates.Releases + "/download/v0.3.2/";
+            Require(url == (calls switch { 1 => Updates.Api, 2 => Updates.Feed, 3 => prefix + "SHA256SUMS.txt",
+                4 => prefix + file, _ => "" }), "unexpected server or request order");
+            return new(HttpStatusCode.OK) { Content = new StringContent(calls switch {
+                1 => "<bad/>", 2 => FeedHeader + Entry("0.3.2") + "</feed>",
+                3 => new string('a',64) + "  " + file, _ => "header only" }) };
         }));
         var result = Updates.FetchAsync(CancellationToken.None, fallback).GetAwaiter().GetResult();
-        Require(calls == 2 && result?.Version == "0.3.2", "API fallback");
+        Require(calls == 4 && result?.Version == "0.3.2" && result.Warning == null, "Atom fallback");
         using var delayedFeed = new HttpClient(new Handler(url => new(HttpStatusCode.OK)
         {
             Content = new StringContent(url == Updates.Feed
-                ? FeedHeader + Entry("0.2.12") + "</feed>" : ApiBody("0.3.0-beta.12", beta: true))
+                ? FeedHeader + Entry("0.2.12") + "</feed>" : ApiBody("0.3.0-rc.12", beta: true))
         }));
-        Require(Updates.FetchAsync(CancellationToken.None, delayedFeed).GetAwaiter().GetResult()?.Version == "0.3.0-beta.12",
+        Require(Updates.FetchAsync(CancellationToken.None, delayedFeed).GetAwaiter().GetResult()?.Version == "0.3.0-rc.12",
             "outdated feed concealed a newer preview");
         using var limitedApi = new HttpClient(new Handler(url => url == Updates.Feed
             ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.2.12") + "</feed>") }
             : new(HttpStatusCode.Forbidden)));
         var partial = Updates.FetchAsync(CancellationToken.None, limitedApi).GetAwaiter().GetResult();
-        Require(partial?.Version == "0.2.12" && partial.Warning?.Contains("预发布") == true, "partial result lost or unmarked");
+        Require(partial?.Version == "0.2.12" && partial.Warning?.Contains("发布列表") == true, "partial result lost or unmarked");
+        using var missingAsset = new HttpClient(new Handler(url => url == Updates.Feed
+            ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.3.1") + "</feed>") }
+            : new(HttpStatusCode.NotFound)));
+        Require(Updates.FetchAsync(CancellationToken.None, missingAsset).GetAwaiter().GetResult()?.Warning != null,
+            "unverified Atom update offered");
         using var throttled = new HttpClient(new Handler(url => new(HttpStatusCode.Forbidden)));
         try
         {
@@ -122,6 +159,12 @@ internal static class ToolTests
         Require(Updates.IsIgnored(pref, "0.3.0-beta.2") && !Updates.IsIgnored(pref, "0.3.0"), "ignore exact beta only");
         Updates.Ignore(pref, "0.3.0");
         Require(Updates.IsIgnored(pref, "0.3.0") && !Updates.IsIgnored(pref, "0.3.1"), "ignore exact version only");
+        File.WriteAllText(pref, "{\"ignoredVersion\":\"0.2.12\",\"other\":{\"number\":42}}");
+        Updates.Ignore(pref, "0.3.0-rc.2");
+        using (var saved = JsonDocument.Parse(File.ReadAllText(pref)))
+            Require(Updates.IsIgnored(pref, "0.3.0-rc.2") && !Updates.IsIgnored(pref, "0.3.0") &&
+                saved.RootElement.GetProperty("other").GetProperty("number").GetInt32() == 42,
+                "ignore migration discarded unrelated settings");
         var window = Updates.CreateDialog(newest!);
         try
         {

@@ -132,17 +132,14 @@ internal sealed partial class PetWindow : IDisposable
 
     private bool Save(string name, object value)
     {
-        string path = Path.Combine(dataRoot, name), temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(value));
-            File.Move(temp, path, true);
+            Preferences.Save(Path.Combine(dataRoot, name), value);
             return true;
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
             Status("无法保存偏好，请检查目录写入权限");
-            try { File.Delete(temp); } catch (Exception err) when (err is IOException or UnauthorizedAccessException) { }
             return false;
         }
     }

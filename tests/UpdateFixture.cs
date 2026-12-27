@@ -1,6 +1,7 @@
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -19,6 +20,20 @@ internal sealed class UpdateFixture : HttpMessageHandler
     {
         token.ThrowIfCancellationRequested();
         string url = request.RequestUri!.AbsoluteUri;
+        if (url == Updates.Api)
+        {
+            var files = new[] { "SHA256SUMS.txt", $"YanXiaoBei-{Target}-win-x64-Setup.exe" };
+            var feed = new[]
+            {
+                new {
+                    draft = false, prerelease = !ReleaseVersion.Parse(Target)!.Value.Stable,
+                    tag_name = "v" + Target, html_url = Updates.Releases + "/tag/v" + Target, body = "模拟更新",
+                    assets = files.Select(name => new { name, state = "uploaded", browser_download_url = Prefix + name })
+                }
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent(JsonSerializer.Serialize(feed)) });
+        }
         string asset = url.StartsWith(Prefix, StringComparison.Ordinal) ? url[Prefix.Length..] : "";
         if (asset != "SHA256SUMS.txt" && asset != $"YanXiaoBei-{Target}-win-x64-Setup.exe")
             throw new InvalidDataException("Unexpected URL");
@@ -53,7 +68,10 @@ internal sealed class UpdateFixture : HttpMessageHandler
         {
             host.Show();
             timer.Start();
-            updates.Offer(new Updates.Release(Updates.Number.Parse(Target)!.Value, Target, "模拟更新"));
+            var release = Updates.FetchAsync(CancellationToken.None, Client).GetAwaiter().GetResult();
+            if (release?.Version != Target || !ReleaseVersion.Parse(Program.Version)!.Value.CanUpgradeTo(release.Number))
+                throw new InvalidOperationException("The update was not discovered");
+            updates.Offer(release);
             if (!clicked || !progress || !closed) throw new InvalidOperationException("WPF update not handed off");
             File.WriteAllText(Path.Combine(Root, "transferred"), Program.Version);
             return 0;

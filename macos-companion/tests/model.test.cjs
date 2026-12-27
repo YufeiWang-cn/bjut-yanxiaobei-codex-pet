@@ -111,7 +111,8 @@ function fixtureMain({showMessageBox,checkRelease,argv=[]}={}){
     app:{setPath(){},requestSingleInstanceLock:()=>false,quit(){}},protocol:{registerSchemesAsPrivileged(){}},
     dialog:{showMessageBox},clipboard:{writeText:text=>copies.push(text)},shell:{openExternal:url=>opened.push(url)},
   };
-  const fileSystem={constants:{W_OK:2},accessSync(){},existsSync:()=>true,mkdirSync(){},writeFileSync:(_file,text)=>writes.push(text)};
+  const fileSystem={constants:{W_OK:2},accessSync(){},existsSync:()=>true,mkdirSync(){},writeFileSync:(_file,text)=>writes.push(text),
+    lstatSync(){throw Object.assign(new Error('missing'),{code:'ENOENT'});},openSync(){return 1;},closeSync(){},fsyncSync(){},renameSync(){}};
   const context=vm.createContext({__dirname:root,process:{argv,env:{},versions:{node:'22.19.0'}},
     require:name=>{
       if(name==='electron')return electron;

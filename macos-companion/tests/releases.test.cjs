@@ -19,7 +19,7 @@ const redirect=location=>new Response(null,{status:302,headers:{location}});
 const image=()=>new Response(body,{headers:{'content-length':String(body.length)}});
 const entry=(v,chip='arm64')=>{
   const file=assetName(v,chip);
-  return {draft:false,prerelease:v.includes('-beta.'),tag_name:'v'+v,html_url:RELEASES+'/tag/v'+v,
+  return {draft:false,prerelease:v.includes('-'),tag_name:'v'+v,html_url:RELEASES+'/tag/v'+v,
     body:'- 新增 [功能](https://example.invalid/)\n- 修复错误\n- 修复错误',
     assets:[file,file+'.sha256'].map(name=>({name,state:'uploaded',browser_download_url:RELEASES+'/download/v'+v+'/'+name}))};
 };
@@ -60,6 +60,29 @@ test('Mac release versions use numeric beta order and exact bundle names',()=>{
     assert.throws(()=>assetName(invalid,arch),UserError);
   }
   assert.throws(()=>assetName(local,'arm'),UserError);
+});
+
+test('RC ordering, channels and numeric revisions apply to API, Atom and downloads',async t=>{
+  const rc='0.3.0-rc.1', next='0.3.0-rc.10', stable='0.3.0';
+  const order=[local,version,rc,'0.3.0-rc.2',next,stable,'0.4.0-beta.1'];
+  for(const [i,a] of order.entries())for(const [j,b] of order.entries())assert.equal(compare(a,b),Math.sign(i-j));
+  for(const suffix of ['rc.0','rc.01','rc.-1','rc1','RC.1','rc.123456789','rc.1\n'])assert.equal(compare('0.3.0-'+suffix,rc),null);
+  const query=(local,versions)=>checkRelease(local,async()=>Response.json(versions.map(v=>entry(v))),arch);
+  assert.equal((await query(local,[rc,version])).latest,rc);
+  assert.equal((await query(rc,[next,'0.3.0-rc.2','0.4.0-beta.1'])).latest,next);
+  assert.equal((await query(rc,[next,stable])).latest,stable);
+  assert.equal((await query(rc,[rc])).status,'current');
+  assert.equal((await query(stable,['0.4.0-rc.1'])).status,'no-release');
+  const file=assetName(next,arch);
+  const fetcher=address=>address.startsWith('https://api.')?denied():
+    address.endsWith('.atom')?new Response(feed(next)):
+    address.endsWith('.sha256')?new Response(digest+'  '+file+'\n'):image();
+  assert.equal((await checkRelease(rc,fetcher,arch)).latest,next);
+  const {reject,run,folder}=await fixture(t);
+  for(const [source,target] of [[rc,rc],[rc,local],[rc,'0.4.0-beta.1'],[stable,'0.4.0-rc.1']]){
+    await reject(assert.fail,UserError,{local:source,version:target});
+  }
+  assert.equal(await run(fetcher,{local:rc,version:next}),path.join(folder,file));
 });
 
 test('release selection filters architecture, incomplete assets, drafts, unrelated projects and preview channels',async()=>{

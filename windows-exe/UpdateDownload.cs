@@ -16,14 +16,32 @@ internal static class UpdateDownload
         UseCookies = false
     }) { Timeout = Timeout.InfiniteTimeSpan };
 
+    internal static string SetupName(string version) => $"YanXiaoBei-{version}-win-x64-Setup.exe";
+
+    internal static async Task ProbeAsync(string version, CancellationToken token, HttpClient? client = null)
+    {
+        if (ReleaseVersion.Parse(Program.Version) is not { Stable: false } current ||
+            ReleaseVersion.Parse(version) is not { } next || !current.CanUpgradeTo(next))
+            throw new InvalidDataException();
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromSeconds(7));
+        var prefix = $"{Updates.Releases}/download/v{version}/";
+        var file = SetupName(version);
+        using var manifest = new MemoryStream();
+        await TransferAsync(client ?? Client, prefix + "SHA256SUMS.txt", manifest, ManifestLimit, null, budget,
+            probe: true).ConfigureAwait(false);
+        Checksum(manifest.ToArray(), file);
+        await TransferAsync(client ?? Client, prefix + file, Stream.Null, SetupLimit, null, budget,
+            probe: true, head: true).ConfigureAwait(false);
+    }
+
     internal static async Task<string> FetchAsync(string version, string destination, IProgress<int> progress,
         CancellationToken token, HttpClient? client = null)
     {
         token.ThrowIfCancellationRequested();
-        string file = $"YanXiaoBei-{version}-win-x64-Setup.exe";
-        if (Updates.Number.Parse(Program.Version) is not { } current ||
-            Updates.Number.Parse(version) is not { } next || next.CompareTo(current) <= 0 ||
-            (!current.Beta.HasValue && next.Beta.HasValue) ||
+        string file = SetupName(version);
+        if (ReleaseVersion.Parse(Program.Version) is not { } current ||
+            ReleaseVersion.Parse(version) is not { } next || !current.CanUpgradeTo(next) ||
             !Path.IsPathFullyQualified(destination) || Path.GetFileName(destination) != file)
             throw new InvalidDataException();
 
@@ -109,13 +127,13 @@ internal static class UpdateDownload
     }
 
     private static async Task<string> TransferAsync(HttpClient client, string url, Stream output, int limit,
-        IProgress<int>? progress, CancellationTokenSource idle)
+        IProgress<int>? progress, CancellationTokenSource idle, bool probe = false, bool head = false)
     {
         var uri = new Uri(url);
         var token = idle.Token;
         for (int redirects = 0; ; redirects++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            using var request = new HttpRequestMessage(head ? HttpMethod.Head : HttpMethod.Get, uri);
             request.Headers.UserAgent.ParseAdd("BJUT-YanXiaoBei/" + Program.Version);
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token)
                 .ConfigureAwait(false);
@@ -133,6 +151,7 @@ internal static class UpdateDownload
             long? size = headers.ContentLength;
             if (response.StatusCode != HttpStatusCode.OK || headers.ContentRange != null ||
                 headers.ContentEncoding.Count != 0 || size <= 0 || size > limit) throw new InvalidDataException();
+            if (head) return "";
 
             using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -141,7 +160,7 @@ internal static class UpdateDownload
             int last = 0;
             while (true)
             {
-                idle.CancelAfter(TimeSpan.FromSeconds(30));
+                if (!probe) idle.CancelAfter(TimeSpan.FromSeconds(30));
                 int read;
                 try { read = await input.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false); }
                 catch (IOException e) { throw new HttpRequestException("Transfer interrupted", e); }

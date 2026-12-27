@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -28,7 +27,7 @@ internal sealed class Updates : IDisposable
         AllowAutoRedirect = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
         UseCookies = false
-    }) { MaxResponseContentBufferSize = 512 * 1024 };
+    }) { MaxResponseContentBufferSize = 1024 * 1024 };
 
     private readonly Window owner;
     private readonly Action<string> status;
@@ -43,22 +42,36 @@ internal sealed class Updates : IDisposable
         preferences = Path.Combine(dataRoot, "update-preferences.json");
     }
 
-    internal readonly record struct Number(int Major, int Minor, int Patch, int? Beta) : IComparable<Number>
+    private static bool HasSetup(JsonElement release, string version)
     {
-        internal static Number? Parse(string text)
+        if (!release.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return false;
+        var setup = UpdateDownload.SetupName(version);
+        bool installer = false, manifest = false;
+        foreach (var item in assets.EnumerateArray())
         {
-            var match = Regex.Match(text, @"\A(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})(?:-beta\.([1-9][0-9]{0,7}))?\z");
-            if (!match.Success) return null;
-            int Part(int i) => int.Parse(match.Groups[i].Value, CultureInfo.InvariantCulture);
-            return new Number(Part(1), Part(2), Part(3), match.Groups[4].Success ? Part(4) : null);
+            if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("name", out var name) ||
+                name.ValueKind != JsonValueKind.String) continue;
+            string? file = name.GetString();
+            if (file != setup && file != "SHA256SUMS.txt") continue;
+            if (!item.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String ||
+                !state.ValueEquals("uploaded") || !item.TryGetProperty("browser_download_url", out var url) ||
+                url.ValueKind != JsonValueKind.String ||
+                !url.ValueEquals($"{Releases}/download/v{version}/{file}")) return false;
+            if (file == setup)
+            {
+                if (installer) return false;
+                installer = true;
+            }
+            else
+            {
+                if (manifest) return false;
+                manifest = true;
+            }
         }
-
-        public int CompareTo(Number other) =>
-            (Major, Minor, Patch, Beta ?? int.MaxValue).CompareTo(
-                (other.Major, other.Minor, other.Patch, other.Beta ?? int.MaxValue));
+        return installer && manifest;
     }
 
-    internal sealed record Release(Number Number, string Version, string Summary)
+    internal sealed record Release(ReleaseVersion Number, string Version, string Summary)
     {
         public string Link => Prefix + Version;
         public string? Warning { get; init; }
@@ -92,14 +105,18 @@ internal sealed class Updates : IDisposable
             string.Join("\n", selected.GetRange(0, Math.Min(selected.Count, 5)));
     }
 
-    internal static Release? Select(string body, bool atom, Number local)
+    internal static Release? Select(string body, bool atom, ReleaseVersion local, bool requireProjectRelease = false)
     {
         Release? best = null;
-        void Consider(string? link, string? notes)
+        bool projectRelease = false;
+        void Consider(string? link, string? notes, JsonElement item = default)
         {
             if (link == null || !link.StartsWith(Prefix, StringComparison.Ordinal)) return;
             string version = link[Prefix.Length..];
-            if (Number.Parse(version) is not { } parsed || (parsed.Beta.HasValue && !local.Beta.HasValue)) return;
+            if (ReleaseVersion.Parse(version) is not { } parsed) return;
+            projectRelease = true;
+            if (!local.Accepts(parsed)) return;
+            if (!atom && !HasSetup(item, version)) return;
             if (best == null || parsed.CompareTo(best.Number) > 0)
                 best = new Release(parsed, version, notes ?? "");
         }
@@ -130,50 +147,56 @@ internal sealed class Updates : IDisposable
                     !item.TryGetProperty("tag_name", out var tag) || tag.ValueKind != JsonValueKind.String ||
                     !item.TryGetProperty("html_url", out var url) || url.ValueKind != JsonValueKind.String ||
                     url.GetString() != Releases + "/tag/" + tag.GetString()) continue;
-                if (item.TryGetProperty("prerelease", out var pre) && pre.ValueKind == JsonValueKind.True &&
-                    !local.Beta.HasValue) continue;
+                if (!item.TryGetProperty("prerelease", out var pre) ||
+                    pre.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
+                    (pre.GetBoolean() && local.Stable)) continue;
                 Consider(url.GetString(), item.TryGetProperty("body", out var notes) &&
-                    notes.ValueKind == JsonValueKind.String ? notes.GetString() : null);
+                    notes.ValueKind == JsonValueKind.String ? notes.GetString() : null, item);
             }
         }
+        if (requireProjectRelease && !projectRelease) throw new InvalidDataException("GitHub release feed empty");
         return best == null ? null : best with { Summary = Summarize(best.Summary) };
     }
 
-    internal static async Task<Release?> FetchAsync(CancellationToken token, HttpClient? client = null)
+    internal static async Task<Release?> FetchAsync(CancellationToken token, HttpClient? client = null,
+        bool requireProjectRelease = false)
     {
-        var local = Number.Parse(Program.Version) ?? throw new InvalidDataException();
-        Release? feed = null;
-        foreach (bool atom in new[] { true, false })
+        var local = ReleaseVersion.Parse(Program.Version) ?? throw new InvalidDataException();
+        async Task<Release?> Load(bool atom)
         {
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
             budget.CancelAfter(TimeSpan.FromMilliseconds(atom ? 3500 : 4000));
+            using var request = new HttpRequestMessage(HttpMethod.Get, atom ? Feed : Api);
+            request.Headers.UserAgent.ParseAdd("BJUT-YanXiaoBei/" + Program.Version);
+            request.Headers.Accept.ParseAdd(atom ? "application/atom+xml" : "application/vnd.github+json");
+            using var response = await (client ?? Client).SendAsync(request, budget.Token).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            return Select(await response.Content.ReadAsStringAsync(budget.Token).ConfigureAwait(false),
+                atom, local, requireProjectRelease);
+        }
+        try { return await Load(false).ConfigureAwait(false); }
+        catch (Exception primary) when (!token.IsCancellationRequested &&
+            primary is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException)
+        {
+            // Atom omits both assets and prerelease flags. Only a preview user
+            // can be offered an upgrade, and only after checking both assets.
+            Release? feed = null;
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, atom ? Feed : Api);
-                request.Headers.UserAgent.ParseAdd("BJUT-YanXiaoBei/" + Program.Version);
-                request.Headers.Accept.ParseAdd(atom ? "application/atom+xml" : "application/vnd.github+json");
-                using var response = await (client ?? Client).SendAsync(request, budget.Token).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                var text = await response.Content.ReadAsStringAsync(budget.Token).ConfigureAwait(false);
-                var release = Select(text, atom, local);
-                // Atom can lag behind a prerelease. A beta with no visible upgrade
-                // also checks the list that carries the explicit prerelease flags.
-                if (!atom) return release ?? feed;
-                if (release != null && (!local.Beta.HasValue || release.Number.CompareTo(local) > 0)) return release;
-                feed = release;
+                feed = await Load(true).ConfigureAwait(false);
+                if (feed != null && !local.Stable && local.CanUpgradeTo(feed.Number))
+                {
+                    await UpdateDownload.ProbeAsync(feed.Version, token, client).ConfigureAwait(false);
+                    return feed;
+                }
             }
-            catch (Exception ex) when (!atom && feed != null && !token.IsCancellationRequested &&
-                ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException)
-            {
-                return feed with { Warning = ErrorMessage(ex) + " 未能核实完整的预发布列表。" };
-            }
-            catch (Exception ex) when (atom && !token.IsCancellationRequested &&
-                ex is HttpRequestException or OperationCanceledException or XmlException or InvalidDataException)
-            {
-                // A blocked feed, proxy error or timeout still leaves a separate REST budget.
-            }
+            catch (Exception fallback) when (!token.IsCancellationRequested &&
+                fallback is HttpRequestException or OperationCanceledException or XmlException or IOException or
+                InvalidDataException or System.Text.DecoderFallbackException) { }
+            token.ThrowIfCancellationRequested();
+            if (feed == null) throw;
+            return feed with { Warning = ErrorMessage(primary) + " 未能核实完整的发布列表及安装包。" };
         }
-        throw new InvalidDataException();
     }
 
     internal static string ErrorMessage(Exception error) => error switch
@@ -189,7 +212,7 @@ internal sealed class Updates : IDisposable
     {
         try
         {
-            if (!File.Exists(path) || new FileInfo(path).Length > 4096) return false;
+            if (!File.Exists(path) || new FileInfo(path).Length > 4 * 1024 * 1024) return false;
             using var json = JsonDocument.Parse(File.ReadAllText(path));
             return json.RootElement.ValueKind == JsonValueKind.Object &&
                 json.RootElement.TryGetProperty("ignoredVersion", out var value) &&
@@ -200,14 +223,8 @@ internal sealed class Updates : IDisposable
 
     internal static void Ignore(string path, string version)
     {
-        if (Number.Parse(version) == null) throw new InvalidDataException();
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new { ignoredVersion = version }));
-            File.Move(temporary, path, true);
-        }
-        finally { File.Delete(temporary); }
+        if (ReleaseVersion.Parse(version) == null) throw new InvalidDataException();
+        Preferences.Save(path, new { ignoredVersion = version });
     }
 
     public void Start()
@@ -253,10 +270,10 @@ internal sealed class Updates : IDisposable
                 return;
             }
             if (manual) status("检查更新完成");
-            if (result == null || result.Number.CompareTo(Number.Parse(Program.Version)!.Value) <= 0)
+            if (result == null || !ReleaseVersion.Parse(Program.Version)!.Value.CanUpgradeTo(result.Number))
             {
                 if (manual)
-                    MessageBox.Show(owner, result == null ? "GitHub 暂无可检查的发布包。" :
+                    MessageBox.Show(owner, result == null ? "GitHub 暂无匹配的 Windows x64 安装包和校验文件。" :
                         $"当前版本 {Program.Version}，GitHub 最新发布版本 {result.Version}。没有更高的新版本。", "检查更新");
                 return;
             }
@@ -303,7 +320,7 @@ internal sealed class Updates : IDisposable
 
     private void OpenRelease(Release? release)
     {
-        if (release != null && Number.Parse(release.Version) == null) return;
+        if (release != null && ReleaseVersion.Parse(release.Version) == null) return;
         string link = release?.Link ?? Releases;
         try
         {

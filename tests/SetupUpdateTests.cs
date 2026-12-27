@@ -21,9 +21,16 @@ internal static class SetupUpdateTests
 
     internal static void Run(string temp)
     {
-        Check(Installation.Older("0.3.0-beta.2") && !Installation.Older(Build.Version) &&
-            !Installation.Older("0.3.0") && !Installation.Older("0.3.0-beta.30") &&
-            !Installation.Older("0.3.0-beta.1/path") && !Installation.Older("0.2.12"), "version bounds");
+        var current = ReleaseVersion.Parse(Build.Version)!.Value;
+        Check(Installation.Older("0.3.0-beta.2") && Installation.Older("0.3.0-beta.3") &&
+            Installation.Older("0.3.0-beta.30") && !Installation.Older(Build.Version) &&
+            !Installation.Older("0.3.0-rc.01") && !Installation.Older("0.3.0-beta.1/path"), "version bounds");
+        foreach (var other in new[] { "0.3.0-rc.2", "0.3.0", "0.3.1-beta.1", "0.2.12" })
+        {
+            var prior = ReleaseVersion.Parse(other)!.Value;
+            bool expected = prior.CompareTo(current) < 0 && (!prior.Stable || current.Stable);
+            Check(Installation.Older(other) == expected, "channel or order " + other);
+        }
         var root = Path.Combine(temp, "更新 回归 (1)");
         var installed = new Installation(root);
         installed.Execute(false, true, true, false, (_, _) => { });

@@ -326,7 +326,7 @@ internal sealed class Desktop : IDisposable
         var kind = ShortcutKind();
         if (kind == LinkKind.Legacy || LegacyWatcherActive)
         {
-            // A beta must not silently take over a user's stable copy at login.
+            // A preview must not silently take over a user's stable copy at login.
             IsLegacyFollow = true;
             return;
         }

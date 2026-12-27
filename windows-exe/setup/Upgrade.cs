@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 
@@ -27,17 +26,10 @@ internal sealed partial class Installation
     }
 
 #if !REMOVE
-    internal static bool Older(string version)
-    {
-        if (version == null || !Regex.IsMatch(version,
-            @"\A(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})(?:-beta\.([1-9][0-9]{0,7}))?\z"))
-            return false;
-        string[] fields = version.Split(new[] { "-beta." }, StringSplitOptions.None);
-        var previous = new Version(fields[0]);
-        var desired = new Version(Build.BaseVersion);
-        return (fields.Length != 1 || Build.Beta == 0) && (previous < desired ||
-            previous == desired && fields.Length == 2 && (Build.Beta == 0 || int.Parse(fields[1]) < Build.Beta));
-    }
+    internal static bool Older(string version) =>
+        ReleaseVersion.Parse(version) is { } previous &&
+        ReleaseVersion.Parse(Build.Version) is { } desired &&
+        previous.CanUpgradeTo(desired);
 
     // The target comes from a live process, never from a path in a release or manifest.
     internal static Installation FromImage(string image, string testRoot = null)

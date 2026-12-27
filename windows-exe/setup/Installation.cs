@@ -128,14 +128,25 @@ internal sealed partial class Installation
                     throw new IOException("已有同名快捷方式，未覆盖。请先将它改名，或取消创建桌面快捷方式。\n" + link);
             }
         }
-        if (!uninstall && installed && File.Exists(Path.Combine(Home, "VERSION.txt")))
+        if (!uninstall && installed)
         {
-            string current = File.ReadAllText(Path.Combine(Home, "VERSION.txt")).Trim();
-            var parts = current.Split(new[] { "-beta." }, StringSplitOptions.None);
-            if (Version.TryParse(parts[0], out var v) && (v > new Version(Build.BaseVersion) ||
-                v == new Version(Build.BaseVersion) && (parts.Length == 1 ||
-                    int.TryParse(parts[1], out var beta) && beta > Build.Beta)))
-                throw new IOException("已安装更新版本。请使用对应的安装包，或先卸载并保留设置。");
+            // A damaged or missing stamp must not bypass downgrade protection.
+            // Same-version repair can still restore a missing file.
+            var desired = ReleaseVersion.Parse(Build.Version) ?? throw new InvalidDataException("安装程序版本无效。");
+            string stamp = Path.Combine(Home, "VERSION.txt");
+            if (Regular(stamp) && new FileInfo(stamp).Length > 80) throw new IOException("本地版本文件无效。");
+            var versions = new[] {
+                Regular(stamp) ? File.ReadAllText(stamp).Trim() : null,
+                Regular(Exe) ? System.Diagnostics.FileVersionInfo.GetVersionInfo(Exe).ProductVersion : null,
+                key?.GetValue("DisplayVersion") as string
+            };
+            foreach (string value in versions.Where(v => v != null))
+            {
+                if (ReleaseVersion.Parse(value) is not { } current)
+                    throw new IOException("无法核实原安装版本，请先卸载并保留设置。");
+                if (current.CompareTo(desired) > 0)
+                    throw new IOException("已安装更新版本。请使用对应的安装包，或先卸载并保留设置。");
+            }
         }
     }
 

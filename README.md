@@ -4,13 +4,15 @@
 
 **个人制作、个人维护**，让燕小北陪你写代码，把任务和额度留在桌面一角。
 
-原生素材版 · Windows 增强版 · macOS 增强版（实验性）
+原生素材版 · Windows 增强版 · macOS 增强版
 
-当前版本 **0.2.12**。[下载发布包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
+稳定版当前版本 **0.2.12**。[下载稳定版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
 
-**macOS 开发预览 0.3.0-beta.4** · [应用安装、更新与卸载说明](docs/MACOS.md)。可为 Apple Silicon 和 Intel 分别构建 DMG。首次从旧版升级需手动安装，之后可在桌宠内更新。预览版尚未发布，Mac 实机验收和 Apple 签名、公证待完成。
+**macOS 候选版 0.3.0-rc.1** · [应用安装、更新与卸载说明](docs/MACOS.md)。Apple Silicon 和 Intel 各有独立的 DMG。已安装 beta.4 的用户请退出旧桌宠，打开新版 DMG 内的应用，按提示选择“升级并启动”。
 
-**Windows EXE 开发预览 0.3.0-beta.3** · [安装、迁移、更新与卸载说明](windows-exe/README.md)。安装版和便携版均支持在桌宠内点击“立即更新”，校验通过后原地更新并重启。beta.1 和 beta.2 需先手动升级一次。脚本版可继续使用 0.2.12。
+**Windows EXE 候选版 0.3.0-rc.1** · [安装、迁移、更新与卸载说明](windows-exe/README.md)。从脚本版或 beta 版迁移时，请关闭旧桌宠，运行新版 Setup 或将便携 ZIP 解压到新目录。
+
+两个系统的候选版均未发布到 GitHub Releases。旧版更新器无法识别 `-rc.1`，需手动安装一次。新版沿用本机原有设置，之后可从桌宠更新到更高的候选版或正式版。正式版只接收正式版。
 
 0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
 
@@ -34,14 +36,14 @@
 
 | | 原生素材版 | Windows 增强版 | macOS 增强版 |
 | --- | --- | --- | --- |
-| 目录 | `codex-native/bjut-yanxiaobei` | `windows-companion` | `macos-companion` |
-| 运行方式 | Codex 自带桌宠加载素材 | PowerShell / WPF 独立窗口 | Electron 独立透明窗口 |
+| 目录 | `codex-native/bjut-yanxiaobei` | `windows-exe` / `windows-companion` | `macos-companion` |
+| 运行方式 | Codex 自带桌宠加载素材 | WPF 独立窗口（EXE 或脚本） | Electron 独立透明窗口 |
 | 任务状态 / 折叠列表 | 由官方宿主提供 | 自带 | 自带 |
 | 五小时 / 每周额度 | 不额外添加 | 剩余比例、倒计时 | 剩余比例、倒计时 |
 | 可重置次数 | 不额外添加 | 接口提供时显示 | 接口提供时显示 |
-| 日常入口 | 宿主桌宠设置 | Start.vbs | 安装后的 BJUT YanXiaoBei.app |
-| 环境 | 支持 v2 本地宠物的宿主 | Windows、Node.js 22+、PowerShell、Codex | macOS 13+、Codex；源码安装/打包需 Node.js 22.12+ |
-| 验证 | 格式已验证，Mac 宿主待实测 | Windows 回归测试通过 | 代码与跨平台界面已验证，Mac 实机待验证 |
+| 日常入口 | 宿主桌宠设置 | YanXiaoBei.exe 或 Start.vbs | 安装后的 BJUT YanXiaoBei.app |
+| 环境 | 支持 v2 本地宠物的宿主 | Windows、Codex，x64 EXE 内置 Node.js，脚本需另装 Node.js 22+ | macOS 13+、Codex，源码构建需 Node.js 22.12+ |
+| 验证 | 格式已验证，Mac 宿主待实测 | 界面、安装、迁移与更新回归 | 双架构构建与安装测试，登录项和签名公证待实机验证 |
 
 三种版本互不依赖。只想留一只宠物，可隐藏 Codex 原生桌宠，再运行对应系统的增强版。Windows 文件不能直接在 Mac 运行，Mac 请按下方 C 部分安装。
 
@@ -59,6 +61,10 @@ Windows 也可运行 `scripts/Install-CodexPet.ps1`；首次不覆盖同名目�
 
 ### B. Windows 增强版
 
+**已有候选版安装包**时，Windows x64 可双击 `YanXiaoBei-0.3.0-rc.1-win-x64-Setup.exe`。免安装试用可解压同版便携 ZIP，双击 `YanXiaoBei.exe`。两种方式都内置 Node.js。请先核对来源和 SHA256 校验值，当前 EXE 未签名。
+
+**使用 0.2.12 脚本包**时，请按以下步骤操作。
+
 1. 安装并登录 Codex，确认能够执行任务。
 2. 安装 [Node.js 22+](https://nodejs.org/en/download)，启用 PATH；默认入口使用 Windows PowerShell 5.1。
 3. 完整解压，进入 `windows-companion`，双击 **Start.vbs**。
@@ -70,7 +76,7 @@ Windows 也可运行 `scripts/Install-CodexPet.ps1`；首次不覆盖同名目�
 
 要求 **macOS 13+**、已登录的 Codex。在苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。
 
-- **有 beta.4 安装包时**，双击 `bjut-yanxiaobei-macos-0.3.0-beta.4-<arch>.dmg`，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，从安装位置双击启动。日常运行不需要 Node.js 或终端。
+- **首次安装候选版**时，双击 `bjut-yanxiaobei-macos-0.3.0-rc.1-<arch>.dmg`，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，从安装位置双击启动。日常运行不需要 Node.js 或终端。
 - **使用 0.2.12 源码包或本分支源码时**，先安装 Node.js 22.12+ 和 npm。完整解压，在终端输入 `cd `（含空格），把 `macos-companion` 文件夹拖入终端，按回车后执行下列命令。
 
 ```sh
@@ -129,12 +135,13 @@ Windows 新安装首次启动后默认启用“跟随 Codex 启动”观察器�
 ```text
 bjut-yanxiaobei-codex-pet/
 ├── codex-native/bjut-yanxiaobei/  # 原生 v2 素材
-├── windows-companion/           # Windows 程序、共享状态/时序/帧图源
+├── windows-exe/                 # Windows EXE、安装程序与更新助手
+├── windows-companion/           # Windows 脚本、共享状态/时序/帧图源
 ├── macos-companion/             # Electron 程序、锁文件、测试、启动器
 │   ├── runtime/                 # 共享数据桥校验副本
 │   └── assets/                  # 同步的时序、帧图与许可
 ├── docs/                        # 使用、效果、隐私、架构和分包说明
 ├── scripts/                     # 安装、测试、素材和 ZIP 打包
 ├── tests/                       # Windows 与共享逻辑测试
-└── .github/workflows/           # 手动 Mac 构建，不自动发布
+└── .github/workflows/           # Mac 双架构构建与测试，不自动发布
 ```

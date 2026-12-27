@@ -123,6 +123,17 @@ internal static class SetupLifecycleTests
         VerifyPreferences();
         Check(Open().Existing, "installed version detection");
         SetupTests.VerifyPrograms(app);
+        var current = ReleaseVersion.Parse(Build.Version)!.Value;
+        foreach (var newer in new[] { "0.3.0-rc.2", "0.3.0", "0.3.1-beta.1", "999.0.0" })
+        {
+            if (ReleaseVersion.Parse(newer)!.Value.CompareTo(current) <= 0) continue;
+            File.WriteAllText(version, newer);
+            ExpectFailure(() => Open().Execute(false, false, false, false, Ignore), "downgrade from " + newer);
+            Check(File.ReadAllText(version) == newer, "changed version on rejected downgrade");
+            VerifyPreferences();
+        }
+        File.WriteAllText(version, Build.Version + Environment.NewLine);
+        VerifyInstalled(true, true);
         File.WriteAllText(localNote, "personal");
         File.WriteAllText(nestedNote, "also personal");
         void VerifyNotes() => Check(File.ReadAllText(localNote) == "personal" &&

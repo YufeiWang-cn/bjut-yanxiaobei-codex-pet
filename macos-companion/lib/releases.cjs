@@ -15,21 +15,11 @@ const cdn = new Set(['release-assets.githubusercontent.com','objects.githubuserc
 const metadataLimit = 1024 * 1024;
 const dmgLimit = 384 * 1024 * 1024;
 
-function parse(version) {
-  const match = typeof version==='string' && /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})(?:-beta\.([1-9]\d{0,7}))?$/.exec(version);
-  return match ? [+match[1],+match[2],+match[3],match[4] ? +match[4] : Infinity] : null;
-}
-function compare(a,b) {
-  const x = parse(a), y = parse(b);
-  if (!x || !y) return null;
-  for (let i=0;i<4;i++) if (x[i]!==y[i]) return x[i]>y[i] ? 1 : -1;
-  return 0;
-}
+const {parse,compare,eligible}=require('./version.cjs');
 function assetName(version,arch=process.arch) {
   if (!parse(version) || !['arm64','x64'].includes(arch)) throw new UserError('版本号或 Mac 芯片架构无效。请核对安装包。');
   return 'bjut-yanxiaobei-macos-'+version+'-'+arch+'.dmg';
 }
-const eligible = (version,local)=>parse(version) && (local.includes('-beta.') || !version.includes('-beta.'));
 const assetURL = (version,name)=>RELEASES+'/download/v'+version+'/'+name;
 
 function notes(value) {
@@ -159,7 +149,7 @@ function fromAPI(items,local,arch) {
   let best;
   for (const item of items) {
     if (!item || item.draft!==false || typeof item.tag_name!=='string' || !item.tag_name.startsWith('v') ||
-        !Array.isArray(item.assets) || (item.prerelease && !local.includes('-beta.'))) continue;
+        !Array.isArray(item.assets) || (item.prerelease!==false && !local.includes('-'))) continue;
     const version = item.tag_name.slice(1);
     if (!eligible(version,local) || item.html_url!==tag+version || (best && compare(version,best.latest)<=0)) continue;
     const file = assetName(version,arch);
@@ -192,7 +182,7 @@ async function checkRelease(local,fetcher,arch=process.arch) {
     failure = error instanceof UserError ? error : new UserError('发布列表格式错误。');
   }
   // Atom contains no attachment or prerelease metadata. Only offer a higher
-  // preview to a beta installation after probing both fixed release URLs.
+  // version to a preview installation after probing both fixed release URLs.
   try {
     const xml = await transfer(fetcher,feed,{accept:'application/atom+xml',timeout:3500});
     if (!xml.includes('<id>tag:github.com,2008:'+RELEASES+'</id>') || !/<feed\b[^>]*xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/.test(xml))
@@ -206,7 +196,7 @@ async function checkRelease(local,fetcher,arch=process.arch) {
       const body = /<content\b[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1];
       best = {latest:version,link:tag+version,summary:notes(body)};
     }
-    if (best && local.includes('-beta.') && compare(best.latest,local)>0) {
+    if (best && local.includes('-') && compare(best.latest,local)>0) {
       const name = assetName(best.latest,arch);
       try {
         await checksum(fetcher,best.latest,name,undefined,4500);

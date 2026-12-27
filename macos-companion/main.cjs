@@ -18,6 +18,7 @@ let win,tray,bridge,heartbeat,watcher,demoTimer,bridgeRestartTimer,drag=null,qui
 let state={pet:null,quota:null,error:null},prefs=preferences(),toast=null;
 const entry='pet://app/index.html';
 const settingsFile=path.join(dataRoot,'mac-settings.json');
+const settings=require('./lib/settings.cjs').settingsStore(settingsFile,fs);
 const updatePreferencesFile=path.join(dataRoot,'update-preferences.json');
 let updateCheckPromise=null,manualUpdateRequested=false,refreshTimer=null,autoUpdateAttempts=0,bridgeRestartAttempts=0;
 let updateStatus=null,diagnosticsOpen=false,lastPacket=null,lastTooltip='',lastSettings='',restartPromise=null;
@@ -26,18 +27,41 @@ const packagedMac=!!app.isPackaged&&!demo&&process.platform==='darwin';
 const installedBundle=()=>packagedMac&&maintenance.installed(maintenance.current);
 async function offerInstall(){
   if(!packagedMac||installedBundle())return false;
-  const {response}=await dialog.showMessageBox({type:'question',message:'将燕小北安装到个人应用程序目录？',
-    detail:'安装后支持登录时启动和自动更新。保留已有设置，不会覆盖同名应用。',
-    buttons:['安装并启动','仅本次运行','退出'],defaultId:0,cancelId:2});
+  let existing;
+  try{existing=await maintenance.findUpgrade(local);}
+  catch(error){
+    const {response}=await dialog.showMessageBox({type:'warning',message:'无法安全替换现有应用',
+      detail:actionError(error,'请核对两个应用程序目录，确认仅有一份同架构、低于当前版本且签名有效的燕小北。已有文件未改动。'),
+      buttons:['退出','仅本次运行'],defaultId:0,cancelId:0});
+    if(response===1)return false;
+    app.quit();return true;
+  }
+  const {response}=await dialog.showMessageBox({type:'question',
+    message:existing?'升级燕小北 '+existing.local+' → '+local+'？':'将燕小北安装到个人应用程序目录？',
+    detail:existing?existing.target+'\n\n将保留个人设置，确认新版启动后清理旧版。':
+      '安装后支持登录时启动和自动更新。保留已有设置，不会覆盖同名应用。',
+    buttons:[existing?'升级并启动':'安装并启动','仅本次运行','退出'],defaultId:0,cancelId:2});
   if(response===1)return false;
   if(response===0){
     try{
-      const target=await maintenance.install(maintenance.current,local);
-      app.releaseSingleInstanceLock();
-      await execute('/usr/bin/open',['-n',target]);
+      if(existing){
+        const tx=await maintenance.prepareUpgrade(maintenance.current,existing,local);
+        try{
+          await maintenance.swap(tx,async()=>{
+            app.releaseSingleInstanceLock();
+            await maintenance.startAndWait(tx,local);
+          });
+        }finally{
+          await maintenance.cleanup(tx).catch(()=>dialog.showErrorBox('请检查升级备份','请先保留并核对 '+tx.stage+' 下的备份。'));
+        }
+      }else{
+        const target=await maintenance.install(maintenance.current,local);
+        app.releaseSingleInstanceLock();
+        await execute('/usr/bin/open',['-n',target]);
+      }
     }catch(error){
       dialog.showErrorBox('燕小北安装未完成',error.code==='EEXIST'?'个人应用程序目录已有同名应用，请先检查或备份原版。':
-        actionError(error,'请检查签名和安装位置，或将完整应用拖到“应用程序”后再打开。'));
+        actionError(error,'请检查版本、架构、签名和安装目录权限，确认旧桌宠已退出。'));
     }
   }
   app.quit();return true;
@@ -212,7 +236,7 @@ function save() {
   const text=JSON.stringify(prefs,null,2)+'\n';
   if(text===lastSettings)return;
   try{
-    fs.mkdirSync(dataRoot,{recursive:true});fs.writeFileSync(settingsFile,text,{mode:0o600});lastSettings=text;
+    fs.mkdirSync(dataRoot,{recursive:true});settings.save(prefs);lastSettings=text;
   }catch(error){notice(actionError(error,'设置未保存，请检查本地配置目录的写入权限。'));}
 }
 function packet() {
@@ -552,21 +576,19 @@ else {
     if(process.platform!=='darwin'&&!demo) {dialog.showErrorBox('macOS 版本','Windows 请使用 windows-companion；开发预览可使用 --demo。');app.quit();return;}
     fs.mkdirSync(dataRoot,{recursive:true});
     if(await offerInstall())return;
-    let previousSettings=null;
-    if(!demo)try{previousSettings=JSON.parse(fs.readFileSync(settingsFile,'utf8'));}catch{}
-    if(demo)prefs=preferences();
-    else if(previousSettings){
+    let settingsStatus='demo';
+    const checkSettings=smoke&&process.argv.includes('--verify-preferences')&&!!process.env.YANXIAOBEI_DATA_DIR;
+    if(!demo||checkSettings){
       let previousLogin=false;
-      try{previousLogin=!!app.getLoginItemSettings().openAtLogin;}catch{}
-      prefs=preferences({...previousSettings,launchAtLogin:typeof previousSettings.launchAtLogin==='boolean'
-        ?previousSettings.launchAtLogin:previousLogin});
-    } else {
-      prefs=preferences();
-      if(installedBundle()){
+      if(!demo)try{previousLogin=!!app.getLoginItemSettings().openAtLogin;}catch{}
+      const loaded=settings.load(previousLogin);
+      settingsStatus=loaded.status;prefs=loaded.value;
+      if(settingsStatus==='new'&&installedBundle()){
         try{app.setLoginItemSettings({openAtLogin:true});prefs.launchAtLogin=!!app.getLoginItemSettings().openAtLogin;}
         catch{prefs.launchAtLogin=false;}
       }
-      save();
+      if(settingsStatus==='new')save();
+      else lastSettings=JSON.stringify(prefs,null,2)+'\n';
     }
     protocol.handle('pet',request=>{
       const url=new URL(request.url);if(url.host!=='app')return new Response('Not found',{status:404});
@@ -589,19 +611,32 @@ else {
     app.dock?.hide();installIPC();
     screen.on('display-metrics-changed',()=>layout());screen.on('display-removed',()=>layout());
     await win.loadURL(entry);
-    if(smoke)console.log('Smoke: renderer loaded');
-    if(!smoke)win.showInactive();
-    if(demo){demoState();demoTimer=setInterval(demoState,4000);}else startBridge();
     const stageName=process.argv.find(arg=>arg.startsWith('--yanxiaobei-updated='))?.split('=')[1];
-    if(stageName&&(installedBundle()||smoke&&app.isPackaged)){
+    if(checkSettings||stageName){
       const ready=await win.webContents.executeJavaScript(`(async()=>{
         for(let i=0;i<80;i++){
-          if(document.querySelector('#sprite')?.naturalWidth===192 && window.pet)return true;
+          if(document.documentElement.dataset.ready==='true'&&document.querySelector('#sprite')?.naturalWidth===192&&window.pet)return true;
           await new Promise(resolve=>setTimeout(resolve,100));
         }
         return false;
       })()`);
       if(!ready)throw new Error('Renderer startup failed');
+    }
+    if(checkSettings){
+      const visible=await win.webContents.executeJavaScript("({quota:!document.querySelector('#quota').hidden,tasks:!document.querySelector('#tasks').hidden})");
+      const {x,y}=win.getBounds();
+      fs.writeFileSync(path.join(dataRoot,'migration-result.json'),JSON.stringify({
+        version:local,status:settingsStatus,visible,x,y,launchAtLogin:prefs.launchAtLogin,
+        followCodex:prefs.followCodex,notify:prefs.notify,hasCLI:!!prefs.codexExecutable
+      }));
+      prefs=preferences();layout();
+    }
+    if(smoke)console.log('Smoke: renderer loaded');
+    if(!smoke)win.showInactive();
+    if(demo){demoState();demoTimer=setInterval(demoState,4000);}else startBridge();
+    if(settingsStatus==='blocked')notice('无法读取个人设置，已保留原文件。请检查配置目录后重新启动。');
+    if(settingsStatus==='recovered')notice('已从上一次有效备份读取设置，原文件已保留。');
+    if(stageName&&(installedBundle()||smoke&&app.isPackaged)){
       await maintenance.acknowledge(maintenance.current,stageName,local,smoke?[path.dirname(maintenance.current)]:undefined);
       if(!smoke)notice('燕小北已更新到 '+local);
     }else if(!demo&&!smoke)setTimeout(()=>{if(!updateStatus)checkUpdates(false);},1500);

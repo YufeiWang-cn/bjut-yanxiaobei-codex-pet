@@ -39,7 +39,7 @@ const updateStates=new Map([
   ['installing','正在校验并准备重启'],['cancelled','已取消下载'],['install-failed','更新失败，请检查安装位置、签名和权限'],
 ]);
 function versionText(value){
-  return typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-beta\.[1-9]\d{0,3})?$/.test(value)?value:'未知';
+  return typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-(?:beta|rc)\.[1-9]\d{0,3})?$/.test(value)?value:'未知';
 }
 // Build a fixed list of labels, never stringify a snapshot, settings or errors.
 function diagnosticReport({version,node,packaged,demo,appFound,running,writable,alive,pet,quota,error,update},now=Date.now()){

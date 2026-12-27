@@ -15,14 +15,14 @@ internal static class UpdateTransfer
     internal static async Task StartAsync(string version, IProgress<int> progress,
         CancellationToken token, HttpClient? client = null)
     {
-        if (Updates.Number.Parse(version) is not { } target ||
-            target.CompareTo(Updates.Number.Parse(Program.Version)!.Value) <= 0)
+        if (ReleaseVersion.Parse(version) is not { } target ||
+            ReleaseVersion.Parse(Program.Version) is not { } current || !current.CanUpgradeTo(target))
             throw new InvalidDataException();
         var id = Guid.NewGuid().ToString("N");
         string folder = Path.Combine(Path.GetTempPath(), "BJUT-YanXiaoBei-" + id);
         if (Directory.Exists(folder)) throw new IOException();
         Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, $"YanXiaoBei-{version}-win-x64-Setup.exe");
+        string file = Path.Combine(folder, UpdateDownload.SetupName(version));
         string helper = Path.Combine(folder, "Update.exe");
         string? owned = null;
         try

@@ -5,8 +5,11 @@ $root = Split-Path -Parent $PSScriptRoot
 $folder = (Resolve-Path -LiteralPath $Folder).Path
 $exe = Join-Path $folder 'YanXiaoBei.exe'
 $version = [IO.File]::ReadAllText((Join-Path $folder 'VERSION.txt')).Trim()
-if ($version -ne ([xml][IO.File]::ReadAllText((Join-Path $root 'windows-exe\YanXiaoBei.csproj'))).Project.PropertyGroup.Version -or
-    [Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -cne $version) { throw 'Version metadata mismatch' }
+. (Join-Path $root 'scripts\WindowsExeVersion.ps1')
+$build = Get-WindowsExeVersion (Join-Path $root 'windows-exe\YanXiaoBei.csproj')
+$metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+if ($version -cne $build.Version -or $metadata.ProductVersion -cne $version -or
+    $metadata.FileVersion -cne $build.FileVersion) { throw 'Version metadata mismatch' }
 $runtime = Join-Path $folder 'runtime'
 if ((Get-FileHash -LiteralPath (Join-Path $runtime 'node.exe')).Hash -ne
     'F691BE7921D1E32D13307F3ED4EF16958D2EA36B69586C5A51043CBD220CA825') { throw 'Unexpected bundled Node' }

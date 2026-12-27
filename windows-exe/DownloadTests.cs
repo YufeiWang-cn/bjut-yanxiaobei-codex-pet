@@ -99,7 +99,7 @@ internal static class DownloadTests
         Check(reports.SequenceEqual([0, 100]) && File.ReadAllBytes(target).SequenceEqual(body), "unknown length");
         File.Delete(target);
 
-        foreach (var tag in new[] { Program.Version, "0.2.12", "../9.1.0" })
+        foreach (var tag in new[] { Program.Version, "0.2.12", "../9.1.0", "0.3.0-beta.3", "9.0.0-beta.2", "0.3.0-rc.00" })
             Reject<InvalidDataException>(() => Fetch(_ => Text(sums), tag: tag,
                 file: Path.Combine(folder, $"YanXiaoBei-{tag}-win-x64-Setup.exe")));
         Reject<InvalidDataException>(() => Fetch(_ => Text(sums), file: Path.Combine(folder, "Other.exe")));

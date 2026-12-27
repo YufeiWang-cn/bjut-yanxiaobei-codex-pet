@@ -18,7 +18,7 @@ const binaryExtensions = new Set(['.png', '.gif', '.webp']);
 const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py', '.cs', '.csproj']);
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 function privateFile(name) {
-  return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
+  return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
     /(?:\.(?:log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(?:db|sqlite)-[^.]+)$/i.test(name) || /^(?:Thumbs\.db|Desktop\.ini|\.DS_Store)$/i.test(name);
 }
 function secretLike(text) {
@@ -99,23 +99,23 @@ function audit(root, { syntax = true, complete = true } = {}) {
   }
   const version = texts.get('VERSION.txt')?.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version || '')) fail('VERSION.txt','invalid version');
-  // App previews have independent release cadences. VERSION.txt belongs to the shared scripts.
-  const windowsVersion = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+-beta\.[1-9]\d*)<\/Version>/)?.[1];
+  // Native apps must agree. VERSION.txt belongs to the stable scripts.
+  const windowsVersion = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)<\/Version>/)?.[1];
   let macVersion;
   if (complete) {
-    if (!windowsVersion) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE beta version');
+    if (!windowsVersion) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE version');
     else for (const [file, marker] of Object.entries({
       'windows-exe/START-HERE.html': /<title>燕小北 Windows EXE · ([^<]+)<\/title>/,
       'windows-exe/README.md': /^# 燕小北 Windows EXE · (\S+)/m,
-      'README.md': /^\*\*Windows EXE 开发预览 ([^*]+)\*\*/m,
-      'CHANGELOG.md': /^## Windows EXE ([\w.-]+)/m,
+      'README.md': /^\*\*Windows EXE 候选版 ([^*]+)\*\*/m,
+      'CHANGELOG.md': /^## Windows EXE 与 macOS ([\w.-]+)/m,
     })) {
       if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE preview version differs from project');
     }
-    for (const file of ['scripts/Build-WindowsSetup.ps1', 'tests/Test-WindowsSetup.ps1',
+    for (const file of ['scripts/Build-WindowsSetup.ps1', 'scripts/WindowsExeVersion.ps1', 'tests/Test-WindowsSetup.ps1', 'tests/Test-ExeMigration.ps1',
       'windows-exe/setup/Installation.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
       'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs', 'windows-exe/setup/TempCleanup.cs',
-      'windows-exe/setup/Upgrade.cs', 'windows-exe/UpdateTransfer.cs', 'windows-exe/UpdateDownload.cs',
+      'windows-exe/setup/Upgrade.cs', 'windows-exe/setup/ReleaseVersion.cs', 'windows-exe/Preferences.cs', 'windows-exe/UpdateTransfer.cs', 'windows-exe/UpdateDownload.cs',
       'windows-exe/UpdatePrompt.cs', 'windows-exe/DownloadTests.cs', 'tests/SetupUpdateTests.cs',
       'tests/UpdateFixture.cs', 'tests/Test-ExeHandoff.ps1']) {
       if (!texts.has(file)) fail(file, 'missing Windows installer source');
@@ -146,7 +146,8 @@ function audit(root, { syntax = true, complete = true } = {}) {
   if (fs.existsSync(path.join(root,'macos-companion'))) {
     const pkg=json('macos-companion/package.json'), lock=json('macos-companion/package-lock.json');
     macVersion=pkg?.version;
-    if (!/^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}(?:-beta\.[1-9]\d{0,7})?$/.test(macVersion || '')) fail('macos-companion/package.json','invalid Mac version');
+    if (!/^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}(?:-rc\.[1-9]\d{0,7})?$/.test(macVersion || '')) fail('macos-companion/package.json','invalid Mac version');
+    if (complete && windowsVersion!==macVersion) fail('macos-companion/package.json','Windows and macOS app versions differ');
     if (lock?.version !== macVersion || lock?.packages?.['']?.version !== macVersion) fail('macos-companion/package-lock.json','version differs from Mac package');
     const repository = complete || texts.has('docs/releases/macos.md');
     const macReadme = repository ? 'docs/releases/macos.md' : 'README.md';
@@ -154,15 +155,15 @@ function audit(root, { syntax = true, complete = true } = {}) {
       'docs/MACOS.md': /^当前源码 ([\w.-]+)。/m,
       'macos-companion/README.md': /^当前源码 ([\w.-]+)。/m,
       'macos-companion/START-HERE.html': /<title>燕小北 · macOS 使用说明 · ([^<]+)<\/title>/,
-      'CHANGELOG.md': /^## macOS ([\w.-]+)/m,
+      'CHANGELOG.md': /^## Windows EXE 与 macOS ([\w.-]+)/m,
       [macReadme]: /^当前源码 \*\*([^*]+)\*\*/m,
     };
-    if (repository) macMarkers['README.md'] = /^\*\*macOS 开发预览 ([^*]+)\*\*/m;
+    if (repository) macMarkers['README.md'] = /^\*\*macOS 候选版 ([^*]+)\*\*/m;
     for (const [file, marker] of Object.entries(macMarkers)) {
       if (texts.get(file)?.match(marker)?.[1] !== macVersion) fail(file, 'Mac version differs from package.json');
     }
     if (!texts.get(macReadme)?.includes('共享脚本版本 '+version+'。')) fail(macReadme,'shared script version differs from VERSION.txt');
-    for (const file of ['lib/releases.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','tests/maintenance.test.cjs','tests/releases.test.cjs']) {
+    for (const file of ['lib/releases.cjs','lib/version.cjs','lib/settings.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','scripts/test-installed.cjs','tests/maintenance.test.cjs','tests/releases.test.cjs','tests/settings.test.cjs']) {
       if (!texts.has('macos-companion/'+file)) fail('macos-companion/'+file,'missing Mac application source');
     }
     const manifest=json('macos-companion/assets/manifest.json');

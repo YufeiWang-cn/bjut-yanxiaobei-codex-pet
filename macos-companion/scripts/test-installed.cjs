@@ -9,7 +9,10 @@ const { createHash } = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
 const { version } = require('../package.json');
-const { assetName } = require('../lib/releases.cjs');
+const { assetName,checkRelease,downloadDmg,RELEASES } = require('../lib/releases.cjs');
+const { Readable } = require('node:stream');
+const preview = '0.3.0-beta.4';
+const candidate = '0.3.0-rc.2';
 const mac = require('../lib/maintenance.cjs');
 
 async function checkHash(dmg) {
@@ -31,22 +34,25 @@ async function confirmSmoke(child, data) {
   assert.equal(report.layouts.length, 4);
 }
 
-async function exercise(source, work, arch) {
+async function exercise(source, work, arch, previous, nextDir) {
   const root = path.join(work, 'Applications');
   const data = path.join(work, 'data');
   const settings = path.join(data, 'mac-settings.json');
-  const prefs = JSON.stringify({ x: 173, y: 121, launchAtLogin: false, tasksVisible: true });
+  const prefs = JSON.stringify({ x: 173, y: 121, launchAtLogin: false, tasksVisible: true, quotaVisible:false,
+    notify:true, followCodex:false, codexExecutable:'/test/cli', unknown:{keep:true} });
   const unrelated = path.join(data, 'keep.txt');
   await fs.mkdir(data);
   await fs.writeFile(settings, prefs);
+  const ignored=path.join(data,'update-preferences.json');
+  await fs.writeFile(ignored,JSON.stringify({ignoredVersion:preview}));
   await fs.writeFile(unrelated, 'keep');
   process.env.YANXIAOBEI_DATA_DIR = data;
 
   const team = await mac.verify(source, version, arch);
   assert.equal(await fs.readlink(path.join(path.dirname(source), 'Applications')), '/Applications');
-  const target = await mac.install(source, version, root);
+  const target = await mac.install(previous, preview, root);
   assert.equal(target, path.join(root, mac.filename));
-  assert.equal(await mac.verify(target, version, arch), team);
+  assert.equal(await mac.verify(target, preview, arch), team);
   const oldID = await mac.identity(target);
   await assert.rejects(mac.install(source, version, root), { code: 'EEXIST' });
   assert.equal(await mac.identity(target), oldID);
@@ -60,8 +66,9 @@ async function exercise(source, work, arch) {
   console.log('Mounted, verified, installed, rejected a duplicate and loaded the bundled updater.');
 
   const roots = [root];
-  const tx = await mac.prepare(source, target, version, { roots });
-  tx.oldID = await mac.identity(target);
+  const existing=await mac.findUpgrade(version,{roots});
+  assert.equal(existing.local,preview);
+  const tx = await mac.prepareUpgrade(source, existing, version, { roots });
   assert.equal(tx.team, team);
   assert.notEqual(tx.nextID, tx.oldID);
   try {
@@ -74,9 +81,9 @@ async function exercise(source, work, arch) {
     assert.equal(await fs.readFile(settings, 'utf8'), prefs);
     console.log('Restored the original installation after simulated launch failure.');
 
-    // Same version, different app directory. Exercise the real packaged launch and ready handshake.
+    // Load the beta preferences through the real packaged RC renderer.
     await mac.swap(tx, async () => {
-      const child = await mac.startAndWait(tx, version, ['--smoke-test', '--demo']);
+      const child = await mac.startAndWait(tx, version, ['--smoke-test', '--verify-preferences']);
       await confirmSmoke(child, data);
     });
     assert.equal(await mac.identity(target), tx.nextID);
@@ -86,11 +93,20 @@ async function exercise(source, work, arch) {
   }
   assert.deepEqual(await fs.readdir(root), [mac.filename]);
   assert.equal(await fs.readFile(settings, 'utf8'), prefs);
-  console.log('Updated, acknowledged, completed renderer smoke test and preserved settings.');
+  await confirmMigration(data,version);
+  await assert.rejects(mac.findUpgrade(version,{roots}),{code:'EEXIST'});
+  console.log('Migrated beta.4 to '+version+' and verified the restored window, panels and settings.');
+
+  await automaticUpdate(target,work,arch,nextDir,data);
+  await confirmMigration(data,candidate);
+  assert.equal(await fs.readFile(settings,'utf8'),prefs);
+  assert.equal(JSON.parse(await fs.readFile(ignored,'utf8')).ignoredVersion,preview);
+  const finalID=await mac.identity(target);
+  assert.notEqual(finalID,tx.nextID);
 
   let login = true;
   const trash = path.join(work, 'Trash.app');
-  await mac.uninstall(target, version, {
+  await mac.uninstall(target, candidate, {
     roots, getLogin: () => login, setLogin: value => { login = value; },
     trash: file => {
       assert.equal(file, target);
@@ -100,15 +116,67 @@ async function exercise(source, work, arch) {
   });
   assert.equal(login, false);
   assert.deepEqual(await fs.readdir(root), []);
-  assert.equal(await mac.identity(trash), tx.nextID);
+  assert.equal(await mac.identity(trash), finalID);
   assert.equal(await fs.readFile(settings, 'utf8'), prefs);
   await mac.clearData(data);
   await assert.rejects(fs.stat(settings), { code: 'ENOENT' });
+  await assert.rejects(fs.stat(ignored), { code: 'ENOENT' });
   assert.equal(await fs.readFile(unrelated, 'utf8'), 'keep');
   console.log('Uninstalled to test Trash, verified optional cleanup leaves unrelated files intact.');
 }
 
-async function testInstalled(arch) {
+async function confirmMigration(data,expected){
+  const state=JSON.parse(await fs.readFile(path.join(data,'migration-result.json'),'utf8'));
+  assert.deepEqual(state,{version:expected,status:'ok',visible:{quota:false,tasks:true},x:173,y:121,
+    launchAtLogin:false,followCodex:false,notify:true,hasCLI:true});
+}
+
+async function automaticUpdate(target,work,arch,nextDir,data){
+  const name=assetName(candidate,arch);
+  const release=RELEASES+'/download/v'+candidate+'/';
+  const assets=[name,name+'.sha256'].map(name=>({name,state:'uploaded',browser_download_url:release+name}));
+  // Only the HTTP transport is simulated. Feed the signed test DMG and its
+  // checksum through the real streamed download and mounting implementation.
+  const fetcher=async url=>{
+    if(url.startsWith('https://api.github.com/'))return Response.json([{tag_name:'v'+candidate,prerelease:true,
+      html_url:RELEASES+'/tag/v'+candidate,draft:false,assets}]);
+    const asset=assets.find(a=>a.browser_download_url===url);
+    assert(asset,'Unexpected download URL');
+    const file=path.join(nextDir,asset.name);
+    return new Response(Readable.toWeb(createReadStream(file)),{headers:{'content-length':String((await fs.stat(file)).size)}});
+  };
+  const result=await checkRelease(version,fetcher,arch);
+  assert.equal(result.status,'update');
+  assert.equal(result.latest,candidate);
+  const folder=await fs.mkdtemp(path.join(work,'download-'));
+  const dmg=await downloadDmg({local:version,version:result.latest,folder,arch,fetcher});
+  const roots=[path.dirname(target)];
+  const tx=await mac.withDmg(dmg,src=>mac.prepare(src,target,candidate,{roots}));
+  await fs.unlink(dmg);
+  await fs.rmdir(folder);
+  for(const name of ['migration-result.json','smoke-result.json'])await fs.unlink(path.join(data,name));
+  // A separate parent process lets the production updater wait for exit and
+  // swap the actual running installation. Its user Applications is temporary.
+  const helper=path.join(target,'Contents','Resources','maintenance.cjs');
+  const invoke="require(process.argv[1]).handoff(JSON.parse(process.argv[2]),process.argv[3],process.argv[4],{smoke:true}).catch(e=>{console.error(e);process.exit(1)})";
+  execFileSync(mac.binary(target),['-e',invoke,helper,JSON.stringify({stage:tx.stage,target}),version,candidate],{
+    env:{...process.env,HOME:work,ELECTRON_RUN_AS_NODE:'1'},cwd:work,stdio:'inherit',timeout:160000
+  });
+  const report=path.join(data,'smoke-result.json');
+  for(let i=0;i<1000;i++){
+    const done=await fs.stat(report).catch(()=>null);
+    if(done?.size&&!(await fs.stat(tx.stage).catch(()=>null)))break;
+    await delay(120);
+  }
+  const summary=JSON.parse(await fs.readFile(report,'utf8'));
+  assert(summary.weeklyOnly&&summary.isolated&&summary.tasksRemoved&&summary.layouts.length===4);
+  assert.equal(await mac.identity(target),tx.nextID);
+  await mac.verify(target,candidate,arch);
+  assert.deepEqual(await fs.readdir(roots[0]),[mac.filename]);
+  console.log('Verified '+version+' to '+candidate+' via streamed DMG, detached update, relaunch and cleanup.');
+}
+
+async function testInstalled(arch,previousDir,nextDir) {
   assert.equal(process.platform, 'darwin');
   assert.equal(process.arch, arch);
   const dmg = path.resolve(__dirname, '../dist', assetName(version, arch));
@@ -117,7 +185,8 @@ async function testInstalled(arch) {
   await fs.mkdir(scratch, { recursive: true });
   const work = await fs.mkdtemp(path.join(await fs.realpath(scratch), 'Mac 安装 (CI)-'));
   try {
-    await mac.withDmg(dmg, source => exercise(source, work, arch));
+    const previous=path.resolve(previousDir,arch==='arm64'?'mac-arm64':'mac',mac.filename);
+    await mac.withDmg(dmg, source => exercise(source, work, arch,previous,path.resolve(nextDir)));
   } finally {
     // The DMG mount is outside this tree even on a failed detach.
     await fs.rm(work, { recursive: true, force: true });
@@ -125,7 +194,7 @@ async function testInstalled(arch) {
   console.log('PASS macOS ' + arch + ' ' + version);
 }
 
-testInstalled(process.argv[2]).catch(error => {
+testInstalled(...process.argv.slice(2)).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

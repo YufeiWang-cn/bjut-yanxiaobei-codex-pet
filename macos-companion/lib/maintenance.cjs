@@ -9,6 +9,7 @@ const {execFile,spawn} = require('node:child_process');
 const {promisify} = require('node:util');
 const {setTimeout: delay} = require('node:timers/promises');
 const run = promisify(execFile);
+const {upgrade}=require('./version.cjs');
 const name = 'BJUT YanXiaoBei';
 const filename = name+'.app';
 const personal = path.join(os.homedir(),'Applications');
@@ -33,6 +34,39 @@ async function absent(file) {
 async function identity(bundle) {
   const stat=await directory(bundle);
   return stat.dev+':'+stat.ino;
+}
+async function bundleVersion(bundle){
+  await directory(bundle);
+  await directory(path.join(bundle,'Contents'));
+  const plist=path.join(bundle,'Contents','Info.plist');
+  ensure((await fs.lstat(plist)).isFile());
+  const {stdout}=await run('/usr/bin/plutil',['-extract','CFBundleShortVersionString','raw','-o','-',plist],{timeout:10000});
+  return stdout.trim();
+}
+async function findUpgrade(version,{roots=[personal,'/Applications'],readVersion=bundleVersion,check=verify}={}){
+  let found=null;
+  for(const root of roots){
+    const target=path.join(root,filename);
+    const stat=await fs.lstat(target).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    if(!stat)continue;
+    await directory(root);
+    const oldID=await identity(target);
+    const local=await readVersion(target);
+    if(found||!upgrade(local,version))throw Object.assign(new Error('Ambiguous or incompatible installation'),{code:'EEXIST'});
+    const team=await check(target,local);
+    found={target,oldID,local,team};
+  }
+  return found;
+}
+async function prepareUpgrade(source,existing,version,options={}){
+  ensure(upgrade(existing.local,version));
+  ensure(await identity(existing.target)===existing.oldID);
+  const tx=await prepare(source,existing.target,version,options);
+  try{
+    ensure(!existing.team||tx.team===existing.team);
+    tx.oldID=existing.oldID;
+    return tx;
+  }catch(error){await cleanup(tx);throw error;}
 }
 async function verify(bundle,version,arch=process.arch) {
   await directory(bundle);
@@ -121,7 +155,7 @@ async function install(source,version,root=personal) {
 }
 async function clearData(data=defaultData) {
   await directory(data);
-  for(const leaf of ['mac-settings.json','bridge-state.json','update-preferences.json','launcher.log']){
+  for(const leaf of ['mac-settings.json','mac-settings.json.bak','mac-settings.json.invalid','bridge-state.json','update-preferences.json','launcher.log']){
     const file=path.join(data,leaf);
     const stat=await fs.lstat(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
     if(stat?.isFile())await fs.unlink(file);
@@ -162,7 +196,7 @@ async function swap(tx,launch) {
     throw error;
   }
   // Never roll a healthy new version back because of a cleanup error.
-  if(await identity(tx.backup)===tx.oldID)await fs.rm(tx.backup,{recursive:true,force:true});
+  if(await identity(tx.backup)===tx.oldID)await fs.rm(tx.backup,{recursive:true,force:true}).catch(()=>{});
 }
 function launchApp(target,args=[]) {
   const env={...process.env};
@@ -197,9 +231,11 @@ async function startAndWait(tx,version,args=[]) {
 }
 // Both sides must agree before the old process quits. A failed spawn or an
 // interrupted handshake must never replace a running installation.
-async function handoff(tx,local,version) {
-  const child=spawn(process.execPath,[path.join(process.resourcesPath,'maintenance.cjs'),
-    path.basename(tx.stage),local,version,String(process.pid)],{
+async function handoff(tx,local,version,{smoke=false}={}) {
+  ensure(upgrade(local,version));
+  ensure(current===tx.target && installed(current));
+  const child=spawn(process.execPath,[path.join(current,'Contents','Resources','maintenance.cjs'),
+    path.basename(tx.stage),local,version,String(process.pid),...(smoke?['--smoke-test']:[])],{
     detached:true,stdio:['pipe','pipe','ignore'],cwd:os.tmpdir(),
     env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}
   });
@@ -222,8 +258,10 @@ async function handoff(tx,local,version) {
   });
 }
 async function helper() {
-  const [stageName,local,version,pid]=process.argv.slice(2);
-  ensure(process.platform==='darwin' && process.ppid===Number(pid) && stagePattern.test(stageName));
+  const [stageName,local,version,pid,mode]=process.argv.slice(2);
+  const test=mode==='--smoke-test';
+  const args=test?['--smoke-test','--verify-preferences']:[];
+  ensure(process.platform==='darwin' && process.ppid===Number(pid) && stagePattern.test(stageName) && upgrade(local,version));
   const tx=transaction(current,path.join(path.dirname(current),stageName));
   await directory(path.dirname(current));
   await validateStage(tx);
@@ -241,15 +279,20 @@ async function helper() {
       ensure(i<300);
       await delay(100);
     }
-    await swap(tx,()=>startAndWait(tx,version));
+    await swap(tx,()=>startAndWait(tx,version,args));
   }catch{
+    if(test)throw new Error('Smoke handoff failed');
     const restored=await identity(current).catch(()=>null)===tx.oldID;
     if(restored && process.ppid!==Number(pid))launchApp(current).on('error',()=>{});
     const message=restored?'更新失败，已保留原版。请从 GitHub 发布页手动安装。':
       '更新未完整完成，请检查应用程序目录中的备份 '+stageName+'，再手动安装。';
     await run('/usr/bin/osascript',['-e','display alert "燕小北更新" message "'+message+'"']).catch(()=>{});
-  }finally{await cleanup(tx).catch(()=>{});}
+  }finally{
+    await cleanup(tx).catch(async()=>{
+      if(!test)await run('/usr/bin/osascript',['-e','display alert "燕小北更新" message "已保留升级目录 '+stageName+'，请确认应用正常后再清理。"']).catch(()=>{});
+    });
+  }
 }
-module.exports={current,personal,defaultData,filename,binary,installed,verify,withDmg,prepare,install,
+module.exports={current,personal,defaultData,filename,binary,installed,verify,withDmg,prepare,install,findUpgrade,prepareUpgrade,
   clearData,uninstall,swap,cleanup,acknowledge,startAndWait,handoff,identity};
 if(require.main===module)helper().catch(()=>{process.exitCode=1;});

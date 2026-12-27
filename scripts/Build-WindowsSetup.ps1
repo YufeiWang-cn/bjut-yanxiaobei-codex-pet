@@ -9,9 +9,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'windows-exe\YanXiaoBei.csproj'
-$version = ([xml][IO.File]::ReadAllText($project)).Project.PropertyGroup.Version
-if ($version -notmatch '^(\d+\.\d+\.\d+)-beta\.([1-9]\d*)$') { throw 'Expected an explicit beta version.' }
-$baseVersion, $beta = $Matches[1], $Matches[2]
+. (Join-Path $PSScriptRoot 'WindowsExeVersion.ps1')
+$build = Get-WindowsExeVersion $project
+$version = $build.Version
 $setupDir = Join-Path $root 'windows-exe\setup'
 $setup = Join-Path $Work "YanXiaoBei-$version-win-x64-Setup.exe"
 $remove = Join-Path $Work 'Uninstall.exe'
@@ -49,8 +49,8 @@ foreach ($uninstall in @($true,$false)) {
     $label = if ($uninstall) { '卸载程序' } else { '安装程序' }
     @"
 using System.Reflection;
-[assembly: AssemblyVersion("$baseVersion.$beta")]
-[assembly: AssemblyFileVersion("$baseVersion.$beta")]
+[assembly: AssemblyVersion("$($build.FileVersion)")]
+[assembly: AssemblyFileVersion("$($build.FileVersion)")]
 [assembly: AssemblyInformationalVersion("$version")]
 [assembly: AssemblyTitle("燕小北 · $label")]
 [assembly: AssemblyProduct("燕小北 · Codex 桌宠")]
@@ -59,8 +59,6 @@ namespace YanXiaoBei.Setup;
 internal static class Build
 {
     internal const string Version = "$version";
-    internal const string BaseVersion = "$baseVersion";
-    internal const int Beta = $beta;
     internal const string PayloadHash = "$hash";
     internal const string RemoveHash = "$removeHash";
 }

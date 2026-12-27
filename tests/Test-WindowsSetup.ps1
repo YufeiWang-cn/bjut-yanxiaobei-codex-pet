@@ -2,9 +2,12 @@
 param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$version = ([xml][IO.File]::ReadAllText((Join-Path $root 'windows-exe\YanXiaoBei.csproj'))).Project.PropertyGroup.Version
+. (Join-Path $root 'scripts\WindowsExeVersion.ps1')
+$build = Get-WindowsExeVersion (Join-Path $root 'windows-exe\YanXiaoBei.csproj')
+$version = $build.Version
 $path = (Resolve-Path -LiteralPath $Setup).Path
-if ([Diagnostics.FileVersionInfo]::GetVersionInfo($path).ProductVersion -cne $version) { throw 'Setup version mismatch.' }
+$metadata = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+if ($metadata.ProductVersion -cne $version -or $metadata.FileVersion -cne $build.FileVersion) { throw 'Setup version mismatch.' }
 $info = [Diagnostics.ProcessStartInfo]::new($path)
 $info.ArgumentList.Add('--self-test')
 $info.WorkingDirectory = $root

@@ -78,6 +78,7 @@ function verifyBundle(bundle, arch, identity) {
   assert.equal(details.status, 0, details.stderr);
   assert.match(details.stderr, identity === '-' ? /^Signature=adhoc$/m : /^Authority=Developer ID Application:/m);
   const resources = path.join(contents, 'Resources');
+  assert(fs.readFileSync(path.join(resources, 'version.cjs')).equals(fs.readFileSync(path.join(root, 'lib/version.cjs'))));
   for (const { from, to } of pkg.build.extraResources) {
     if (to !== 'runtime') assert(fs.readFileSync(path.join(resources, to)).equals(fs.readFileSync(path.join(root, from))), to);
   }
@@ -116,7 +117,10 @@ async function buildMac(mode, arch) {
         mac: { ...sign, icon: makeIcon(work), bundleShortVersion: pkg.version },
         afterPack: async ({ appOutDir }) => {
           bundle = path.join(appOutDir, pkg.build.productName + '.app');
-          stampBridge(path.join(bundle, 'Contents', 'Resources'));
+          const resources = path.join(bundle, 'Contents', 'Resources');
+          stampBridge(resources);
+          // Also needed by maintenance.cjs after app.asar is moved out of the way.
+          fs.copyFileSync(path.join(root, 'lib/version.cjs'), path.join(resources, 'version.cjs'));
         }
       }
     });

@@ -6,11 +6,11 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   filename, installed, identity, prepare, install, swap, cleanup, acknowledge,
-  uninstall, clearData, withDmg
+  uninstall, clearData, withDmg, findUpgrade, prepareUpgrade, handoff
 } = require('../lib/maintenance.cjs');
 
 const oldVersion = '0.3.0-beta.4';
-const version = '0.3.0-beta.5';
+const version = '0.3.0-rc.1';
 const missing = file => assert.rejects(fs.lstat(file), {code:'ENOENT'});
 const read = bundle => fs.readFile(path.join(bundle,'version'),'utf8');
 async function bundleAt(dir,value) {
@@ -42,6 +42,26 @@ async function fixture(t) {
   }
   return {temp,root,roots,target,source,options,stage};
 }
+
+test('manual upgrade only accepts one verified, strictly older installation with a compatible team',async t=>{
+  const {temp,target,source,options}=await fixture(t);
+  const inspect={...options,readVersion:read};
+  const existing=await findUpgrade(version,inspect);
+  assert.equal(existing.target,target);
+  assert.equal(existing.local,oldVersion);
+  await assert.rejects(findUpgrade(oldVersion,inspect),{code:'EEXIST'});
+  await assert.rejects(findUpgrade(version,{...inspect,readVersion:async()=>'0.2.12'}),{code:'EEXIST'});
+  await assert.rejects(findUpgrade(version,{...inspect,roots:[...options.roots,temp]}),{code:'EEXIST'});
+  await assert.rejects(prepareUpgrade(source,existing,version,{...options,check:async()=>null}),/Invalid/);
+  assert.equal(await read(target),oldVersion);
+  const tx=await prepareUpgrade(source,existing,version,options);
+  await assert.rejects(handoff(tx,version,oldVersion),/Invalid/);
+  await assert.rejects(handoff(tx,version,version),/Invalid/);
+  await cleanup(tx);
+  await fs.rename(target,target+'.saved');
+  await bundleAt(target,oldVersion);
+  await assert.rejects(prepareUpgrade(source,existing,version,options),/Invalid/);
+});
 
 test('verified bundle replaces only the installed app and must acknowledge once', async t => {
   const {root,roots,target,source,stage} = await fixture(t);
@@ -210,7 +230,7 @@ test('data cleanup deletes only known regular files, preserving directories and 
   const {temp} = await fixture(t);
   const data = path.join(temp,'settings');
   await fs.mkdir(data);
-  const known = ['mac-settings.json','bridge-state.json','update-preferences.json','launcher.log'];
+    const known = ['mac-settings.json','bridge-state.json','update-preferences.json','launcher.log','mac-settings.json.bak','mac-settings.json.invalid'];
   for (const file of [...known,'notes.txt']) await fs.writeFile(path.join(data,file),'keep');
   await clearData(data);
   assert.deepEqual(await fs.readdir(data),['notes.txt']);

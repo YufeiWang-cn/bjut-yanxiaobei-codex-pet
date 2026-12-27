@@ -119,7 +119,7 @@ internal static class Diagnostics
                 await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
                 var value = (await response.ConfigureAwait(false)).Trim();
                 if (process.ExitCode == 0 && value.StartsWith('v') &&
-                    Updates.Number.Parse(value[1..]) is { Major: >= 22, Beta: null })
+                    ReleaseVersion.Parse(value[1..]) is { Major: >= 22, Stable: true })
                     return new("Node.js", value + " · 内置运行环境");
             }
             catch (OperationCanceledException)

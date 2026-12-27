@@ -1,21 +1,21 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>燕小北 Windows EXE · 0.3.0-beta.3</title>
+<title>燕小北 Windows EXE · 0.3.0-rc.1</title>
 <style>
 body{max-width:48rem;margin:auto;padding:3rem 1.5rem 5rem;background:#112030;color:#e3edf6;font:16px/1.8 "Microsoft YaHei UI",sans-serif}h1{font-size:2rem;margin:.5rem 0}h2{font-size:1.2rem;margin-top:2rem}b,a,small{color:#7bdfdc}small{letter-spacing:.07em}code{overflow-wrap:anywhere}li{margin:.5rem 0}
 </style>
-<main><small>WINDOWS x64　 /　0.3.0-beta.3</small>
+<main><small>WINDOWS x64　 /　0.3.0-rc.1</small>
 <h1>燕小北 · 桌宠使用说明</h1>
 <p>安装版和便携版均包含 .NET 10 和 Node.js。打开 Codex 桌面客户端并登录。已有桌宠运行时，右键选择“关闭桌宠”，无需退出 Codex。</p>
 <h2>选择一种使用方式</h2>
-<p><b>安装版</b>　双击 <code>YanXiaoBei-0.3.0-beta.3-win-x64-Setup.exe</code>，确认跟随和桌面快捷方式选项，点“安装”。程序仅安装到当前用户的 <code>%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei</code>。完成后可立即启动，也可从开始菜单打开。</p>
+<p><b>安装版</b>　双击 <code>YanXiaoBei-0.3.0-rc.1-win-x64-Setup.exe</code>，确认跟随和桌面快捷方式选项，点“安装”。程序仅安装到当前用户的 <code>%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei</code>。完成后可立即启动，也可从开始菜单打开。</p>
 <p><b>便携版</b>　将 ZIP 完整解压到独立目录，保留 <code>runtime</code> 文件夹，双击 <code>YanXiaoBei.exe</code>。请勿解压到安装版目录。</p>
 <h2>旧设置与跟随启动</h2>
 <p>脚本版、便携版与安装版共用 <code>%LOCALAPPDATA%\BJUT-YanXiaoBei</code> 中的设置，位置、面板开关和忽略的更新版本会自动沿用。安装程序会按原跟随选择预填，新用户默认开启。勾选时将跟随入口切换到安装版，取消勾选会关闭跟随。旧程序目录、Codex 账号和会话不受影响。</p>
 <p>拖动角色或标题移动窗口，双击角色回到 Codex。展开任务队列并点击任务即可切换会话。右键角色可以恢复隐藏的额度面板，或打开“运行诊断”。</p>
 <h2>更新与修复</h2>
-<p><b>从 beta.1 或 beta.2 升级</b>　这两个版本只能打开发布页。请先手动升级一次。脚本版仍可继续使用 0.2.12。</p>
-<p><b>从 beta.3 开始</b>　桌宠启动时会自动检查 GitHub，也可右键选择“检查更新”。测试版会检查测试版和正式版，正式版跳过测试版。看到新版本提示后，点击“立即更新”才开始下载。下载期间可以取消。</p>
+<p><b>首次升级到 rc.1</b>　beta.1 和 beta.2 只能打开发布页。beta.3 无法识别候选版号。请先右键关闭旧桌宠，运行新版 Setup 或将新版便携 ZIP 完整解压到新目录。无需清除设置。升级后请核对位置、面板开关和跟随选择。0.2.12 脚本版也可以继续使用。</p>
+<p><b>后续自动更新</b>　启动时会检查 GitHub，也可右键选择“检查更新”。候选版只接收更高的候选版或正式版，正式版只接收正式版。看到新版本提示后，点击“立即更新”才开始下载。下载期间可以取消。</p>
 <p>保持 Codex 运行。安装版和便携版均使用同一版本的安装包。通过 SHA256 校验后，更新程序会在原目录逐个替换程序文件，保留个人设置和其他文件，然后重新启动桌宠。便携版仍然免安装。下载或校验失败时，原桌宠继续运行。替换失败时会尝试回滚。若提示恢复未完成，请保留备份目录。</p>
 <p><b>手动更新</b>　从<a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases">项目发布页</a>获取新版文件，右键关闭桌宠。安装版运行新版 Setup，便携版将新版 ZIP 完整解压到新目录再启动。重新运行相同版本的安装包可以修复程序。请勿用脚本版 <code>Update.vbs</code> 更新 EXE。</p>
 <h2>卸载与回退</h2>

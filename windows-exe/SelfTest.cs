@@ -23,6 +23,13 @@ internal static class SelfTest
             string root = temp.FullName;
             Bridge.ValidateRuntime();
             using var desktop = new Desktop(root);
+            // Legacy PowerShell saved BOM-prefixed JSON. Ensure the real WPF
+            // restore and save path retains extension fields across a restart.
+            string position = Path.Combine(root, "badge-position.json");
+            string panels = Path.Combine(root, "ui-settings.json");
+            var bom = new System.Text.UTF8Encoding(true);
+            File.WriteAllText(position, "{\"left\":127.5,\"top\":99.5,\"monitor\":\"extended\"}", bom);
+            File.WriteAllText(panels, "{\"tasksVisible\":false,\"quotaVisible\":true,\"other\":99}", bom);
             (double left, double top) expected;
             using (var pet = new PetWindow(root, desktop))
             {
@@ -30,6 +37,10 @@ internal static class SelfTest
                 Console.WriteLine($"PASS v{Program.Version} WPF resources, animation, menu, panel, controls ({clock.ElapsedMilliseconds} ms)");
             }
             using (var restored = new PetWindow(root, desktop)) restored.TestRestored(expected);
+            using (var pos = JsonDocument.Parse(File.ReadAllText(position)))
+            using (var ui = JsonDocument.Parse(File.ReadAllText(panels)))
+                Require(pos.RootElement.GetProperty("monitor").GetString() == "extended" &&
+                    ui.RootElement.GetProperty("other").GetInt32() == 99, "legacy settings extension fields");
             DesktopTests.Run(root);
             ToolTests.Run(root);
             Console.WriteLine("PASS preferences, navigation, follow, diagnostics, update channels");
@@ -42,10 +53,10 @@ internal static class SelfTest
                 using (var liveDesktop = new Desktop(path))
                 using (var app = new PetWindow(path, liveDesktop))
                     app.TestLiveWindow();
-                var release = Updates.FetchAsync(CancellationToken.None).GetAwaiter().GetResult();
-                Require(release != null, "GitHub release feed empty");
-                if (release?.Warning != null) Console.WriteLine("WARN partial GitHub result: " + release.Warning);
-                Console.WriteLine($"PASS live desktop, GitHub {release!.Version}, newer={release.Number.CompareTo(Updates.Number.Parse(Program.Version)!.Value) > 0}");
+                var release = Updates.FetchAsync(CancellationToken.None, requireProjectRelease: true).GetAwaiter().GetResult();
+                if (release == null) Console.WriteLine("PASS live desktop, GitHub project releases found, no matching Windows Setup");
+                else if (release.Warning != null) Console.WriteLine("WARN partial GitHub result: " + release.Warning);
+                else Console.WriteLine($"PASS live desktop, GitHub {release.Version}, newer={release.Number.CompareTo(ReleaseVersion.Parse(Program.Version)!.Value) > 0}");
             }
             Console.WriteLine($"PASS all ({clock.ElapsedMilliseconds} ms)");
             return 0;

@@ -12,8 +12,9 @@ if (!$IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture
 }
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'windows-exe\YanXiaoBei.csproj'
-$version = ([xml][IO.File]::ReadAllText($project)).Project.PropertyGroup.Version
-if ($version -notmatch '^\d+\.\d+\.\d+-beta\.[1-9]\d*$') { throw 'Expected an explicit beta version.' }
+. (Join-Path $PSScriptRoot 'WindowsExeVersion.ps1')
+$build = Get-WindowsExeVersion $project
+$version = $build.Version
 $name = "YanXiaoBei-$version-win-x64"
 $work = Join-Path $root ('.test-output\exe-' + [guid]::NewGuid().ToString('N'))
 $publish = Join-Path $work $name
@@ -38,7 +39,7 @@ try {
 } finally { $writer.Dispose() }
 
 $options = @('publish', $project, '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
-    '-p:UseSharedCompilation=false', "-p:PetIcon=$icon", '--nologo', '-o', $publish)
+    '-p:UseSharedCompilation=false', "-p:PetIcon=$icon", "-p:FileVersion=$($build.FileVersion)", '--nologo', '-o', $publish)
 if ($NoRestore) { $options += '--no-restore' }
 & $Dotnet @options
 if ($LASTEXITCODE -ne 0) { throw 'EXE publish failed.' }
@@ -92,7 +93,7 @@ $zip = Join-Path $dist "$name.zip"
 $manifest = Join-Path $dist 'SHA256SUMS.txt'
 $installer = Join-Path $dist "$name-Setup.exe"
 if ((Test-Path -LiteralPath $installer) -or (Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath $manifest) -or (Test-Path -LiteralPath (Join-Path $dist $name))) {
-    throw "Output already exists. Move the previous beta output before rebuilding: $dist"
+    throw "Output already exists. Move the previous build before rebuilding: $dist"
 }
 $staged = Join-Path $work "$name.zip"
 [IO.Compression.ZipFile]::CreateFromDirectory($publish, $staged, [IO.Compression.CompressionLevel]::Optimal, $true)

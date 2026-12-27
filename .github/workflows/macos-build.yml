@@ -1,7 +1,7 @@
 name: Build and verify macOS
 on:
   push:
-    branches: ['develop/v0.3.0-beta.4']
+    branches: ['develop/v0.3.0-rc.1']
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,8 +49,25 @@ jobs:
           YANXIAOBEI_DATA_DIR: ${{ runner.temp }}/yanxiaobei-smoke
       - name: Build DMG, verify signature and run packaged smoke test
         run: npm run dist:${{ matrix.arch }}
-      - name: Verify installation, update and uninstall from mounted DMG
-        run: node scripts/test-installed.cjs ${{ matrix.arch }}
+      - name: Check out the unmodified beta.4 upgrade baseline
+        uses: actions/checkout@v7
+        with:
+          ref: 2eaec4c10c3f926a49a838e4fdc820e9b8135b8a
+          path: .test-output/previous
+          persist-credentials: false
+      - name: Build the previous app and an isolated higher-version fixture
+        run: |
+          set -euo pipefail
+          (cd ../.test-output/previous/macos-companion && npm ci && npm run pack:${{ matrix.arch }})
+          cd ..
+          mkdir .test-output/next
+          git archive HEAD macos-companion | tar -x -C .test-output/next
+          cd .test-output/next/macos-companion
+          npm ci
+          npm pkg set version=0.3.0-rc.2
+          npm run dist:${{ matrix.arch }}
+      - name: Verify beta.4 migration, RC update handoff, rollback and uninstall
+        run: node scripts/test-installed.cjs ${{ matrix.arch }} ../.test-output/previous/macos-companion/dist ../.test-output/next/macos-companion/dist
       - uses: actions/upload-artifact@v7
         with:
           name: bjut-yanxiaobei-macos-${{ matrix.arch }}-adhoc

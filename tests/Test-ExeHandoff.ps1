@@ -1,13 +1,13 @@
 #requires -Version 7.4
 # End-to-end process test. Only disposable source copies are instrumented. No
 # process in this test shares the desktop pet's mutex, shortcuts or profile.
-param([string]$Dotnet = 'dotnet.exe', [Parameter(Mandatory)][string]$Baseline)
+param([string]$Dotnet = 'dotnet.exe', [Parameter(Mandatory)][string]$Baseline, [switch]$ToStable)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $base = (Resolve-Path -LiteralPath $Baseline).Path
 $version = [IO.File]::ReadAllText((Join-Path $base VERSION.txt)).Trim()
-if ($version -notmatch '^(\d+\.\d+\.\d+)-beta\.(\d+)$') { throw 'Expected a beta package' }
-$target = $Matches[1] + '-beta.' + ([int]$Matches[2]+1)
+if ($version -cnotmatch '^(\d+\.\d+\.\d+)-(beta|rc)\.([1-9]\d*)$') { throw 'Expected a beta or RC baseline' }
+$target = if ($ToStable) { $Matches[1] } else { $Matches[1] + '-' + $Matches[2] + '.' + ([int]$Matches[3]+1) }
 $id = [guid]::NewGuid().ToString('N')
 $work = Join-Path $root ".test-output\upgrade-$id"
 $src = Join-Path $work 'windows-exe'
@@ -23,6 +23,8 @@ Copy-Item -LiteralPath (Join-Path $root 'windows-companion') -Recurse -Destinati
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE.md') -Destination $work
 Copy-Item -Path (Join-Path $root 'tests\Setup*.cs') -Destination (Join-Path $work 'tests')
 Copy-Item -LiteralPath (Join-Path $root 'scripts\Build-WindowsSetup.ps1') -Destination (Join-Path $work 'scripts')
+Copy-Item -LiteralPath (Join-Path $root 'scripts\WindowsExeVersion.ps1') -Destination (Join-Path $work 'scripts')
+. (Join-Path $root 'scripts\WindowsExeVersion.ps1')
 Copy-Item -LiteralPath $base -Recurse -Destination $portable
 Copy-Item -LiteralPath $base -Recurse -Destination $next
 function Edit-FixtureSource([string]$relative,[string]$old,[string]$replacement) {
@@ -61,7 +63,8 @@ if ($env:NUGET_PACKAGES) { $options += @('--source',$env:NUGET_PACKAGES) }
 & $Dotnet @options
 if ($LASTEXITCODE) { throw 'Fixture restore failed' }
 function Publish-Fixture([string]$folder,[string]$v) {
-    & $Dotnet publish $project -c Release -r win-x64 --self-contained true -p:UseSharedCompilation=false --no-restore -o $folder
+    $metadata = Get-WindowsExeVersion $project
+    & $Dotnet publish $project -c Release -r win-x64 --self-contained true -p:UseSharedCompilation=false "-p:FileVersion=$($metadata.FileVersion)" --no-restore -o $folder
     if ($LASTEXITCODE) { throw 'Fixture build failed' }
     $app = Join-Path $folder 'YanXiaoBei.exe'
     if ([Diagnostics.FileVersionInfo]::GetVersionInfo($app).ProductVersion -cne $v) { throw 'Fixture version mismatch' }
