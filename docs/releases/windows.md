@@ -2,7 +2,7 @@
 
 当前源码 **0.2.12**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
-本包为 Windows 脚本版。0.3.0-rc.1 是单独构建的 EXE 候选版，尚未发布到 GitHub Releases。若要试用可信的候选版，请先右键关闭桌宠，保留设置，运行候选版 Setup 或将便携版 ZIP 解压到新目录。`Update.vbs` 只更新脚本版。
+本包为 Windows 脚本版。EXE 单独构建，已发布 [0.3.0-rc.1 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.1)。当前开发版 0.3.0-rc.2 尚未发布。若要试用可信的候选版，请先右键关闭桌宠，保留设置，运行候选版 Setup 或将便携版 ZIP 解压到新目录。`Update.vbs` 只更新脚本版。
 
 一个带额度气泡和任务活动面板的独立桌宠。无需安装原生素材版；需要 Windows、已登录的 Codex 桌面客户端和 Node.js。
 

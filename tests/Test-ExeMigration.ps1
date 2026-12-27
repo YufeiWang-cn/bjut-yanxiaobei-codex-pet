@@ -1,5 +1,5 @@
 #requires -Version 7.4
-# Run only with trusted, locally built Windows installers. Load their original
+# Run only with trusted Windows installers and their SHA256SUMS.txt. Load their original
 # installation logic with an isolated root, never the interactive production entry.
 param(
     [Parameter(Mandatory)][string]$PreviousSetup,
@@ -11,7 +11,9 @@ if (!$IsWindows -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') 
 }
 $root = Split-Path -Parent $PSScriptRoot
 $version = ([xml][IO.File]::ReadAllText((Join-Path $root 'windows-exe\YanXiaoBei.csproj'))).Project.PropertyGroup.Version
-$old = '0.3.0-beta.3'
+$old = (Get-Item -LiteralPath $PreviousSetup).VersionInfo.ProductVersion
+if ($old -cnotin '0.3.0-beta.3','0.3.0-rc.1') { throw 'Expected a beta.3 or rc.1 Windows installer.' }
+$followExpected = $old -ceq '0.3.0-rc.1'
 $testParent = Join-Path $root '.test-output'
 $null = [IO.Directory]::CreateDirectory($testParent)
 $work = Join-Path $testParent ('跨版本 (1) ' + [guid]::NewGuid().ToString('N'))
@@ -51,7 +53,7 @@ function Open-TestInstaller([string]$Path, [string]$Expected) {
 function Invoke-TestInstall($App, [bool]$Remove = $false) {
     $prefs = $App.Type.GetMethod('Preferences',$members).Invoke($App.Instance, @())
     $follow = $prefs.GetType().GetProperty('FollowDefault',$members).GetValue($prefs)
-    Assert-Migration (!$follow) 'Explicit follow-off preference was lost'
+    Assert-Migration ($follow -eq $followExpected) 'Original follow preference was lost'
     $action = [Action[string,int]]{ param($text,$progress) }
     $App.Type.GetMethod('Execute',$members).Invoke($App.Instance,@($Remove,$follow,$true,$false,$action))
 }
@@ -66,7 +68,10 @@ function Assert-TestInstallation($App, [string]$Expected) {
     } finally { $key.Dispose() }
     Assert-Migration ([IO.File]::ReadAllText((Join-Path $App.Home 'VERSION.txt')).Trim() -ceq $Expected) 'Stamp mismatch'
     Assert-Migration ([IO.File]::Exists($App.MenuLink) -and [IO.File]::Exists($App.DesktopLink)) 'Missing shortcut'
-    Assert-Migration (![IO.File]::Exists((Join-Path $App.Startup 'BJUT-YanXiaoBei-Codex.lnk'))) 'Unexpected watcher'
+    Assert-Migration ([IO.File]::Exists($watcher) -eq $followExpected) 'Unexpected watcher state'
+    if ($watcherHash) {
+        Assert-Migration ((Get-FileHash -LiteralPath $watcher).Hash -ceq $watcherHash) 'Watcher changed during upgrade'
+    }
 }
 function Assert-TestSettings {
     foreach ($name in $settings.Keys) {
@@ -81,8 +86,9 @@ try {
     Assert-Migration ($previous.Home -ceq $current.Home -and $previous.Data -ceq $current.Data) 'Per-user directory changed'
     $keys = @($previous.RegistryPath,$current.RegistryPath)
     $null = [IO.Directory]::CreateDirectory($previous.Data)
-    # 0.2.12 stores settings in the same folder. Include BOM, negative position,
-    # disabled startup, ignored version and an unknown field from the old version.
+    # 0.2.12 stores settings in the same folder. Exercise both follow states.
+    $watcher = Join-Path $current.Startup 'BJUT-YanXiaoBei-Codex.lnk'
+    $watcherHash = $null
     $settings = @{
         'badge-position.json' = '{"left":-240.5,"top":112}'
         'ui-settings.json' = '{"quotaVisible":false,"tasksVisible":true,"other":42}'
@@ -90,6 +96,7 @@ try {
         'autostart-configured.flag' = ''
         'unrelated.txt' = 'keep'
     }
+    if ($followExpected) { $settings['autostart-enabled.flag'] = '' }
     $hashes = @{}
     foreach ($name in $settings.Keys) {
         $file = Join-Path $previous.Data $name
@@ -98,6 +105,7 @@ try {
     }
     Invoke-TestInstall $previous
     Assert-TestInstallation $previous $old
+    if ($followExpected) { $watcherHash = (Get-FileHash -LiteralPath $watcher).Hash }
     Assert-TestSettings
     # Each assembly generates its own unique HKCU test key. Carry only the
     # isolated install record across, as happens automatically in production.
@@ -118,14 +126,24 @@ try {
     Assert-Migration ($failed -and (Get-FileHash -LiteralPath $current.Exe).Hash -ceq $oldExeHash) 'Rollback failed'
     Assert-TestInstallation $current $old
     Assert-TestSettings
+    if ($followExpected) {
+        # rc.1 can upgrade in-app. Exercise both update and same-version repair.
+        $current.Type.GetMethod('Update',$members).Invoke($current.Instance,@($accept,$accept))
+        Assert-TestInstallation $current $version
+        Assert-TestSettings
+    }
     Invoke-TestInstall $current
     Assert-TestInstallation $current $version
     Assert-TestSettings
     Invoke-TestInstall $current $true
     Assert-TestSettings
+    # Neither previous release saved a legacy target. Retaining preferences
+    # must not leave the installed watcher or invent a link to another pet.
+    Assert-Migration (![IO.File]::Exists($watcher)) 'Uninstall left a watcher without a legacy backup'
     Assert-Migration (![IO.File]::Exists($current.Exe) -and ![IO.File]::Exists($current.MenuLink) -and
         ![IO.File]::Exists($current.DesktopLink) -and !$registry.OpenSubKey($current.RegistryPath)) 'Removal incomplete'
-    Write-Output "PASS 0.2.12 settings, original $old install, $version rollback, manual upgrade, retained preferences and uninstall"
+    $route = if ($followExpected) { 'in-app upgrade and repair' } else { 'manual upgrade' }
+    Write-Output "PASS 0.2.12 settings, original $old install, follow=$followExpected, $version rollback, $route, retained preferences and uninstall"
 } finally {
     foreach ($key in $keys) { $registry.DeleteSubKey($key,$false) }
     $testKey = $registry.OpenSubKey($keyRoot)

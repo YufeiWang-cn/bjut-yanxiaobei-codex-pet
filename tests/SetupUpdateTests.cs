@@ -25,7 +25,7 @@ internal static class SetupUpdateTests
         Check(Installation.Older("0.3.0-beta.2") && Installation.Older("0.3.0-beta.3") &&
             Installation.Older("0.3.0-beta.30") && !Installation.Older(Build.Version) &&
             !Installation.Older("0.3.0-rc.01") && !Installation.Older("0.3.0-beta.1/path"), "version bounds");
-        foreach (var other in new[] { "0.3.0-rc.2", "0.3.0", "0.3.1-beta.1", "0.2.12" })
+        foreach (var other in new[] { "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0", "0.3.1-beta.1", "0.2.12" })
         {
             var prior = ReleaseVersion.Parse(other)!.Value;
             bool expected = prior.CompareTo(current) < 0 && (!prior.Stable || current.Stable);
@@ -42,6 +42,17 @@ internal static class SetupUpdateTests
             File.Copy(file, Path.Combine(portable.Home, file.Substring(installed.Home.Length + 1)));
         }
         var link = Path.Combine(installed.Startup, "BJUT-YanXiaoBei-Codex.lnk");
+        // A real portable EXE, version file and runtime are now present.
+        File.Delete(link);
+        ShellLinks.Write(link, portable.Exe, "--watch", "Start BJUT YanXiaoBei when Codex Desktop opens", true);
+        installed.Execute(false, true, true, false, (_, _) => { });
+        string[] Previous()
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(installed.RegistryPath);
+            return key?.GetValue(Migration.PreviousValue) as string[];
+        }
+        var saved = Previous();
+        Check(saved != null && saved[0] == portable.Exe, "portable takeover");
         var preferences = Path.Combine(installed.Data, "ui-settings.json");
         var enabled = Path.Combine(installed.Data, "autostart-enabled.flag");
         File.WriteAllText(preferences, "{\"tasksVisible\":true,\"unknown\":6}");
@@ -69,6 +80,7 @@ internal static class SetupUpdateTests
                 Check(app.Existing != isPortable && File.Exists(Path.Combine(app.Home, "Uninstall.exe")) != isPortable, "mode changed");
                 using var key = Registry.CurrentUser.OpenSubKey(app.RegistryPath);
                 Check((string)key.GetValue("InstallLocation") == installed.Home, "portable registration");
+                Check(Previous().SequenceEqual(saved), "lost portable startup backup");
                 Retained();
             }
 
@@ -104,5 +116,9 @@ internal static class SetupUpdateTests
                 " replacement, cancel, restart failure rollback, preference and shortcut preservation, staging cleanup");
         }
         installed.Execute(true, false, false, false, (_, _) => { });
+        var restored = ShellLinks.Read(link);
+        Check(restored.Target == portable.Exe && restored.Arguments == "--watch" &&
+            File.Exists(enabled) && Previous() == null, "portable restore after updates");
+        Console.WriteLine("PASS portable watcher restored after installed and portable updates");
     }
 }

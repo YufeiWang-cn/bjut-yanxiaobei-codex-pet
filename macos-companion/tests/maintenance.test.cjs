@@ -10,7 +10,7 @@ const {
 } = require('../lib/maintenance.cjs');
 
 const oldVersion = '0.3.0-beta.4';
-const version = '0.3.0-rc.1';
+const {version} = require('../package.json');
 const missing = file => assert.rejects(fs.lstat(file), {code:'ENOENT'});
 const read = bundle => fs.readFile(path.join(bundle,'version'),'utf8');
 async function bundleAt(dir,value) {

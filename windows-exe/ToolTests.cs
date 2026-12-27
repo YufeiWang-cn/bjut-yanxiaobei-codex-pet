@@ -51,6 +51,7 @@ internal static class ToolTests
         var beta = Parse("0.3.0-beta.3");
         var candidate = Parse("0.3.0-rc.1");
         Require(beta.CanUpgradeTo(local), "beta.3 upgrade");
+        Require(candidate.CanUpgradeTo(local) && !local.CanUpgradeTo(candidate), "rc.1 upgrade and downgrade prevention");
         foreach (var invalid in new[] { "0.3", "0.3.0.0", "0.3.00", "1.2.3-beta.x", "0.3.0-beta.0", "0.3.0\n",
             "0.3.0-rc.0", "0.3.0-rc.02", "0.3.0-RC.1", "0.3.0-rc.1+test", "0.3.0#tag", "0.3.0/../x" })
             Require(ReleaseVersion.Parse(invalid) == null, "accepted an invalid version");
@@ -68,6 +69,11 @@ internal static class ToolTests
         Require(Updates.Select(feed, true, candidate)?.Version == "0.2.12", "RC selected a beta");
         Require(Updates.Select(ApiBody("0.3.0-rc.1", beta: true), false, beta)?.Version == "0.3.0-rc.1",
             "compatible release candidate missing");
+        var rcFeed = FeedHeader + Entry("0.3.0-rc.1") + Entry("0.3.0-rc.2") + Entry("0.2.12") + "</feed>";
+        Require(Updates.Select(rcFeed, true, candidate)?.Version == "0.3.0-rc.2" &&
+            Updates.Select(ApiBody("0.3.0-rc.2", beta: true), false, candidate)?.Version == "0.3.0-rc.2",
+            "rc.1 did not discover rc.2");
+        Require(Updates.Select(rcFeed, true, Parse("0.2.12"))?.Version == "0.2.12", "stable selected a candidate");
         Require(Updates.Select(ApiBody("0.3.0-rc.2"), false, Parse("0.2.12")) == null, "stable selected unflagged RC");
         Require(Updates.Select(feed, true, Parse("0.2.12"))?.Version == "0.2.12", "stable selected a beta");
         Require(Updates.Select(FeedHeader + Entry("0.3.0-beta.3") + Entry("0.3.0") + "</feed>", true, local)?.Version == "0.3.0",

@@ -27,14 +27,15 @@ internal static class ShellLinks
         finally { Marshal.FinalReleaseComObject(link); }
     }
 
-    internal static void Write(string file, string target, string arguments, string description, bool minimized = false)
+    internal static void Write(string file, string target, string arguments, string description, bool minimized = false,
+        string workingDirectory = null)
     {
         var link = (IShellLink)new ShellLink();
         try
         {
             link.SetPath(target);
             link.SetArguments(arguments);
-            link.SetWorkingDirectory(Path.GetDirectoryName(target));
+            link.SetWorkingDirectory(workingDirectory ?? Path.GetDirectoryName(target));
             link.SetDescription(description);
             link.SetShowCmd(minimized ? 7 : 1);
             ((IPersistFile)link).Save(file, true);

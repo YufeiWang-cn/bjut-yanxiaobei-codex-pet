@@ -10,7 +10,7 @@ namespace YanXiaoBei.Setup;
 
 // All Windows versions share this per-user directory. Never parse/reserialize
 // preferences during migration. Preserve unknown fields, encoding and timestamps.
-internal sealed class Migration
+internal sealed partial class Migration
 {
     private const string Description = "Start BJUT YanXiaoBei when Codex Desktop opens";
     private const string Watcher = @"Local\YanXiaoBeiCodexWatcher-4E8F21B3";
@@ -74,8 +74,11 @@ internal sealed class Migration
     }
 
     private enum Link { Absent, Installed, OtherPet, Foreign }
-    private Link Inspect(string path)
+    private Link Inspect(string path) => Inspect(path, out _);
+
+    private Link Inspect(string path, out string entry)
     {
+        entry = null;
         if (!PlainFile(path)) return Link.Absent;
         try
         {
@@ -83,12 +86,18 @@ internal sealed class Migration
             if (description != Description) return Link.Foreign;
             if (args == "--watch" && Path.IsPathRooted(target) &&
                 string.Equals(Path.GetFileName(target), "YanXiaoBei.exe", StringComparison.OrdinalIgnoreCase))
+            {
+                entry = target;
                 return string.Equals(target, exe, StringComparison.OrdinalIgnoreCase) ? Link.Installed : Link.OtherPet;
+            }
             if (string.Equals(target, Path.Combine(Environment.SystemDirectory, "wscript.exe"), StringComparison.OrdinalIgnoreCase)
                 && args.StartsWith("\"", StringComparison.Ordinal)
                 && args.EndsWith("\\windows-companion\\Start.vbs\" watch", StringComparison.OrdinalIgnoreCase)
                 && args.IndexOf('"', 1) == args.Length - 7 && Path.IsPathRooted(args.Substring(1, args.Length - 8)))
+            {
+                entry = args.Substring(1, args.Length - 8);
                 return Link.OtherPet;
+            }
         }
         catch (Exception ex) when (ex is COMException or IOException or ArgumentException) { }
         return Link.Foreign;
@@ -131,14 +140,17 @@ internal sealed class Migration
         created.Add(path, Array.Empty<byte>());
     }
 
-    private void AddShortcut()
+    private void AddShortcut(string previous = null)
     {
         Directory.CreateDirectory(startup);
         string pending = TempFor(shortcut);
         try
         {
-            ShellLinks.Write(pending, exe, "--watch", Description, true);
-            if (Inspect(pending) != Link.Installed) throw new IOException("无法验证新的跟随启动入口。");
+            var start = WatchCommand(previous ?? exe);
+            ShellLinks.Write(pending, start.FileName, start.Arguments, Description, true, start.WorkingDirectory);
+            if (Inspect(pending, out var target) != (previous == null ? Link.Installed : Link.OtherPet) ||
+                !string.Equals(target, previous ?? exe, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("无法验证新的跟随启动入口。");
             var bytes = File.ReadAllBytes(pending);
             File.Move(pending, shortcut);
             created.Add(shortcut, bytes);
@@ -149,7 +161,7 @@ internal sealed class Migration
     private void PauseWatcher()
     {
         // Both script and portable watchers check this flag every two seconds.
-        // Never stop processes by name or invoke code from the old installation.
+        // Never stop processes by name. Do not start a watcher until after commit.
         Stage(enabled);
         if (!isolated) WaitForWatcher(Watcher, 12000);
     }
@@ -187,6 +199,12 @@ internal sealed class Migration
         Directory.CreateDirectory(data);
         PauseWatcher();
         if (link == Link.OtherPet || (link == Link.Installed && !follow)) StageLink(link);
+        KeepPrevious = follow && link == Link.Installed && backups.ContainsKey(enabled);
+        if (follow && link == Link.OtherPet && backups.ContainsKey(enabled))
+        {
+            Inspect(backups[shortcut], out var entry);
+            Previous = Capture(entry);
+        }
         if (follow && link != Link.Installed) AddShortcut();
         if (!chosen) AddMarker(configured);
         if (follow)
@@ -196,7 +214,7 @@ internal sealed class Migration
         }
     }
 
-    internal void Uninstall(bool clear)
+    internal void Uninstall(bool clear, string[] previous = null)
     {
         CheckDirectory(data);
         CheckDirectory(startup);
@@ -206,7 +224,21 @@ internal sealed class Migration
         if (link != Link.OtherPet)
         {
             PauseWatcher();
-            if (link == Link.Installed) StageLink(link);
+            if (link == Link.Installed)
+            {
+                StageLink(link);
+                if (!clear && backups.ContainsKey(enabled))
+                {
+                    if (previous == null)
+                        FollowResult = "无旧版跟随记录。如需切回旧版，请在旧版关闭跟随，等待 3 秒再开启。";
+                    else if (Matches(previous))
+                    {
+                        AddShortcut(previous[0]);
+                        Previous = previous;
+                    }
+                    else FollowResult = "旧版文件已变化或无法核实。请在旧版中关闭跟随，等待 3 秒再开启。";
+                }
+            }
             if (clear) Stage(configured);
             else Restore(enabled);
         }

@@ -191,7 +191,7 @@ internal sealed partial class Installation
         File.WriteAllText(Path.Combine(stage, Marker), ProductId);
     }
 
-    private void Register(bool uninstall, Stack<Action> undo)
+    private void Register(bool uninstall, Stack<Action> undo, Migration migration, bool updating)
     {
         using var prior = Registry.CurrentUser.OpenSubKey(RegistryPath);
         var saved = prior?.GetValueNames().Select(name => (name,
@@ -207,6 +207,12 @@ internal sealed partial class Installation
         });
         if (uninstall) { Registry.CurrentUser.DeleteSubKey(RegistryPath, false); return; }
         using var key = Registry.CurrentUser.CreateSubKey(RegistryPath);
+        if (!updating && !migration.KeepPrevious)
+        {
+            if (migration.Previous != null)
+                key.SetValue(Migration.PreviousValue, migration.Previous, RegistryValueKind.MultiString);
+            else key.DeleteValue(Migration.PreviousValue, false);
+        }
         key.SetValue("ProductId", ProductId);
         key.SetValue("DisplayName", "燕小北 · Codex 桌宠");
         key.SetValue("DisplayVersion", Build.Version);
@@ -256,15 +262,24 @@ internal sealed partial class Installation
         catch (Exception) { /* Keep locked or personal contents. */ }
     }
 
+    internal string FollowResult { get; private set; }
+
     internal void Execute(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress)
     {
-        using var guard = new Mutex(true, isolated ? null : Pet, out var owner);
-        if (!owner) throw new IOException("请右键正在运行的燕小北，选择“关闭桌宠”后重试。无需关闭 Codex。");
-        try { Change(uninstall, follow, desktop, clear, progress); }
-        finally { guard.ReleaseMutex(); }
+        Migration migration;
+        using (var guard = new Mutex(true, isolated ? null : Pet, out var owner))
+        {
+            if (!owner) throw new IOException("请右键正在运行的燕小北，选择“关闭桌宠”后重试。无需关闭 Codex。");
+            try { migration = Change(uninstall, follow, desktop, clear, progress); }
+            finally { guard.ReleaseMutex(); }
+        }
+        // The named mutex must be closed, not just released, before launching the old pet.
+        if (uninstall && migration.Previous != null) progress("正在恢复旧版跟随启动…", 95);
+        FollowResult = uninstall ? migration.ResumePrevious() : null;
+        progress("已完成", 100);
     }
 
-    private void Change(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress,
+    private Migration Change(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress,
         Action prepared = null, Action startNew = null)
     {
         bool updating = prepared != null;
@@ -290,7 +305,12 @@ internal sealed partial class Installation
                 migration.PauseForUpdate();
             }
             progress("正在核对个人设置和跟随入口…", 52);
-            if (uninstall) migration.Uninstall(clear);
+            if (uninstall)
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
+                var previous = key?.GetValue(Migration.PreviousValue, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+                migration.Uninstall(clear, previous == null ? null : previous as string[] ?? Array.Empty<string>());
+            }
             else if (!updating) migration.Install(follow);
             SafeFolder(Home);
             if (!uninstall) Directory.CreateDirectory(Path.Combine(Home, "runtime"));
@@ -321,7 +341,7 @@ internal sealed partial class Installation
                 SetLink(MenuLink, !uninstall, undo, temporary);
                 SetLink(DesktopLink, !uninstall && desktop, undo, temporary);
             }
-            if (!portable) Register(uninstall, undo);
+            if (!portable) Register(uninstall, undo, migration, updating);
             progress("正在确认更改…", 90);
             startNew?.Invoke();
             migration.Commit();
@@ -357,6 +377,6 @@ internal sealed partial class Installation
             }
         }
         if (uninstall) { RemoveEmpty(Path.Combine(Home, "runtime")); RemoveEmpty(Home); }
-        progress("已完成", 100);
+        return migration;
     }
 }

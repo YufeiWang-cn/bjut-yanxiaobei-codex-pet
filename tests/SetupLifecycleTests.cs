@@ -111,20 +111,28 @@ internal static class SetupLifecycleTests
             for (int i = 0; i < prefs.Length; i++)
                 Check(File.ReadAllBytes(prefs[i]).SequenceEqual(original[i]), "preference rewritten " + i);
         }
+        string entry = SetupMigrationTests.ScriptFixture(Path.Combine(root, "原版"));
+        string[] Previous()
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(app.RegistryPath);
+            return key?.GetValue(Migration.PreviousValue) as string[];
+        }
         ShellLinks.Write(link, Path.Combine(Environment.SystemDirectory, "wscript.exe"),
-            "\"" + Path.Combine(root, @"原版\windows-companion\Start.vbs") + "\" watch",
+            "\"" + entry + "\" watch",
             "Start BJUT YanXiaoBei when Codex Desktop opens", true);
 
         void Ignore(string message, int percent) { }
         Check(!app.Existing, "fresh installation");
         VerifyRegistration(false);
         app.Execute(false, true, true, false, Ignore);
+        var saved = Previous();
+        Check(saved != null && saved[0] == entry, "missing original script registration");
         VerifyInstalled(true, true);
         VerifyPreferences();
         Check(Open().Existing, "installed version detection");
         SetupTests.VerifyPrograms(app);
         var current = ReleaseVersion.Parse(Build.Version)!.Value;
-        foreach (var newer in new[] { "0.3.0-rc.2", "0.3.0", "0.3.1-beta.1", "999.0.0" })
+        foreach (var newer in new[] { "0.3.0-rc.3", "0.3.0", "0.3.1-beta.1", "999.0.0" })
         {
             if (ReleaseVersion.Parse(newer)!.Value.CompareTo(current) <= 0) continue;
             File.WriteAllText(version, newer);
@@ -161,6 +169,7 @@ internal static class SetupLifecycleTests
         VerifyNotes();
 
         Open().Execute(false, true, true, false, Ignore);
+        Check(Previous().SequenceEqual(saved), "lost original entry on repair or rollback");
         VerifyInstalled(true, true);
         Check(File.ReadAllBytes(script).SequenceEqual(baseline), "repair restored wrong file");
         VerifyPreferences();
@@ -182,14 +191,35 @@ internal static class SetupLifecycleTests
             throw new InvalidOperationException("intentional failure after unregistration");
         }), "late uninstall failure");
         Check(removing, "uninstall did not reach rollback point");
+        Check(Previous().SequenceEqual(saved), "uninstall rollback lost original registration");
         VerifyInstalled(true, true);
         VerifyPreferences();
         VerifyNotes();
 
+        bool scriptRestored = false;
+        ExpectFailure(() => Open().Execute(true, false, false, false, (_, progress) =>
+        {
+            if (progress != 90) return;
+            scriptRestored = ShellLinks.Read(link).Arguments == "\"" + entry + "\" watch";
+            throw new IOException("rollback restored script");
+        }), "rollback after script restoration");
+        Check(scriptRestored, "script not restored during uninstall");
+        VerifyInstalled(true, true);
+        Check(Previous().SequenceEqual(saved), "backup lost on failed restoration");
         File.Delete(app.DesktopLink);
         ShellLinks.Write(app.DesktopLink, Path.Combine(root, "Other.exe"), "", "Other application");
         var foreign = File.ReadAllBytes(app.DesktopLink);
-        Open().Execute(true, false, false, false, Ignore);
+        var removal = Open();
+        int lastStep = 0;
+        removal.Execute(true, false, false, false, (_, step) =>
+        {
+            if (step == 100)
+                Check(lastStep == 95 && removal.FollowResult != null, "completed before watcher restoration");
+            lastStep = step;
+        });
+        Check(lastStep == 100, "missing uninstall completion");
+        Check(ShellLinks.Read(link).Arguments == "\"" + entry + "\" watch", "repaired script not restored");
+        File.Delete(link); // Remove the fixture's old script entry before testing clean reinstallation.
         VerifyRemoved();
         VerifyPreferences();
         VerifyNotes();

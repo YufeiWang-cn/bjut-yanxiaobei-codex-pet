@@ -8,11 +8,11 @@
 
 稳定版当前版本 **0.2.12**。[下载稳定版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
 
-**macOS 候选版 0.3.0-rc.1** · [应用安装、更新与卸载说明](docs/MACOS.md)。Apple Silicon 和 Intel 各有独立的 DMG。已安装 beta.4 的用户请退出旧桌宠，打开新版 DMG 内的应用，按提示选择“升级并启动”。
+**macOS 候选版 0.3.0-rc.2** · [应用安装、更新与卸载说明](docs/MACOS.md)。Apple Silicon 和 Intel 各有独立的 DMG。已安装 beta.4 的用户请退出旧桌宠，打开新版 DMG 内的应用，按提示选择“升级并启动”。
 
-**Windows EXE 候选版 0.3.0-rc.1** · [安装、迁移、更新与卸载说明](windows-exe/README.md)。从脚本版或 beta 版迁移时，请关闭旧桌宠，运行新版 Setup 或将便携 ZIP 解压到新目录。
+**Windows EXE 候选版 0.3.0-rc.2** · [安装、迁移、更新与卸载说明](windows-exe/README.md)。从脚本版或 beta 版迁移时，请关闭旧桌宠，运行新版 Setup 或将便携 ZIP 解压到新目录。从 rc.2 起，卸载安装版时若保留设置且跟随仍开启，可自动恢复先前备份的旧版跟随入口。
 
-两个系统的候选版均未发布到 GitHub Releases。旧版更新器无法识别 `-rc.1`，需手动安装一次。新版沿用本机原有设置，之后可从桌宠更新到更高的候选版或正式版。正式版只接收正式版。
+[0.3.0-rc.1 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.1) 已提供 Windows 和 Mac 安装包。本分支的 **0.3.0-rc.2** 尚未发布。脚本版和 beta 版需手动迁移一次。候选版可更新到更高的候选版或正式版，正式版只接收正式版。
 
 0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
 
@@ -61,7 +61,7 @@ Windows 也可运行 `scripts/Install-CodexPet.ps1`；首次不覆盖同名目�
 
 ### B. Windows 增强版
 
-**已有候选版安装包**时，Windows x64 可双击 `YanXiaoBei-0.3.0-rc.1-win-x64-Setup.exe`。免安装试用可解压同版便携 ZIP，双击 `YanXiaoBei.exe`。两种方式都内置 Node.js。请先核对来源和 SHA256 校验值，当前 EXE 未签名。
+**使用本分支构建的候选版**时，Windows x64 可双击 `YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe`。免安装试用可解压同版便携 ZIP，双击 `YanXiaoBei.exe`。两种方式都内置 Node.js。请先核对来源和 SHA256 校验值，当前 EXE 未签名。
 
 **使用 0.2.12 脚本包**时，请按以下步骤操作。
 
@@ -76,7 +76,7 @@ Windows 也可运行 `scripts/Install-CodexPet.ps1`；首次不覆盖同名目�
 
 要求 **macOS 13+**、已登录的 Codex。在苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。
 
-- **首次安装候选版**时，双击 `bjut-yanxiaobei-macos-0.3.0-rc.1-<arch>.dmg`，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，从安装位置双击启动。日常运行不需要 Node.js 或终端。
+- **首次安装候选版**。以本分支构建为例，双击 `bjut-yanxiaobei-macos-0.3.0-rc.2-<arch>.dmg`，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，从安装位置双击启动。日常运行不需要 Node.js 或终端。
 - **使用 0.2.12 源码包或本分支源码时**，先安装 Node.js 22.12+ 和 npm。完整解压，在终端输入 `cd `（含空格），把 `macos-companion` 文件夹拖入终端，按回车后执行下列命令。
 
 ```sh

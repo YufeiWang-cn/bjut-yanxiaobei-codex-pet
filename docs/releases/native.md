@@ -22,6 +22,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 需要五小时 / 每周额度、任务活动和独立窗口，请按操作系统下载 Windows 或 macOS 独立增强版；本包不需要 Node.js。
 
-在 Mac 上手动复制到 `~/.codex/pets/`，需要支持 v2 格式的宿主。本素材包仍待 Mac 宿主实测。若需额度与任务面板，请查看 `docs/MACOS.md`。Windows EXE 与 Mac 应用的 0.3.0-rc.1 候选版各自独立构建，不会改变本包的版本。
+在 Mac 上手动复制到 `~/.codex/pets/`，需要支持 v2 格式的宿主。本素材包仍待 Mac 宿主实测。若需额度与任务面板，请查看 `docs/MACOS.md`。Windows EXE 与 Mac 应用的 0.3.0-rc.2 候选版各自独立构建，不会改变本包的版本。
 
 代码许可见 `LICENSE.md`；角色图片不适用 MIT，使用限制见 `docs/FAQ.md`。

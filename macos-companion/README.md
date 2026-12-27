@@ -1,15 +1,15 @@
 # BJUT 燕小北 · macOS 增强版
 
-当前源码 0.3.0-rc.1。个人制作的候选版，尚未发布。需要 macOS 13+ 与已登录的 Codex。默认使用本地临时签名，Developer ID 签名、Apple 公证和系统登录项实机验收待完成。遇到系统拦截请先核实来源，不要绕过 Gatekeeper。
+当前源码 0.3.0-rc.2。已发布的候选版见 [v0.3.0-rc.1](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.1)。需要 macOS 13+ 与已登录的 Codex。默认使用本地临时签名，Developer ID 签名、Apple 公证和系统登录项实机验收待完成。遇到系统拦截请先核实来源，不要绕过 Gatekeeper。
 
 [应用版离线说明](START-HERE.html) · [分步安装指南](../docs/BEGINNER.md) · [完整使用指南](../docs/MACOS.md)
 
 ## 安装和首次升级
 
-苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。旧版无法从更新提示直接升级到 rc.1，请先退出桌宠并保留旧应用和个人数据。
+苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。已安装 rc.1 的用户可在 rc.2 发布后右键选择“检查更新”，再点“立即更新”，无需卸载或清除设置。
 
-1. 首次安装时双击 `bjut-yanxiaobei-macos-0.3.0-rc.1-<arch>.dmg`，将完整的 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`。
-2. 已装 beta.4 时，双击新 DMG 中的应用，核对路径并点“升级并启动”。若两个目录都有旧版，或应用标识、架构、版本或签名不匹配，请先核对应用并备份，避免直接拖放覆盖。
+1. 首次安装时双击 `bjut-yanxiaobei-macos-0.3.0-rc.2-<arch>.dmg`，将完整的 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`。
+2. beta.4 用户需要手动升级一次。请先退出旧桌宠，保留原应用和设置目录，双击新 DMG 中的应用，核对路径并点“升级并启动”。若两个目录都有旧版，或应用标识、架构、版本或签名不匹配，请先核对应用并备份，避免直接拖放覆盖。
 3. 从安装位置启动后，检查位置、面板和连接，核实登录项，再推出磁盘映像。新用户默认跟随 Codex 显示。菜单栏图标可找回桌宠。连接失败时右键选择 Codex 应用和 CLI，或运行诊断。
 
 既有设置保存在 `~/Library/Application Support/BJUT-YanXiaoBei/`。保存时会备份上次有效的 `mac-settings.json`。若主文件和备份都无法恢复，请先退出应用并备份原件，再修复设置。

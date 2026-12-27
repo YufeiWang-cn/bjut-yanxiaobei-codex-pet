@@ -17,6 +17,7 @@ internal sealed class Wizard : Window
     private readonly bool uninstall;
     private readonly string operation;
     private readonly Action<bool, bool, bool, Action<string, int>> execute;
+    private readonly Func<string> followResult;
     private readonly Grid view;
     private readonly Button primary, secondary;
     private readonly CheckBox follow, shortcut, clear;
@@ -24,10 +25,12 @@ internal sealed class Wizard : Window
     internal bool Launch { get; private set; }
 
     internal Wizard(bool uninstall, bool existing, string version, string installDir, string summary,
-        bool followDefault, bool desktopDefault, Action<bool, bool, bool, Action<string, int>> execute)
+        bool followDefault, bool desktopDefault, Action<bool, bool, bool, Action<string, int>> execute,
+        Func<string> followResult = null)
     {
         this.uninstall = uninstall;
         this.execute = execute;
+        this.followResult = followResult;
         operation = uninstall ? "卸载" : existing ? "重新安装" : "安装";
         Title = "燕小北 · " + operation;
         FontFamily = new FontFamily("Microsoft YaHei UI");
@@ -93,7 +96,8 @@ internal sealed class Wizard : Window
         Find<TextBlock>("Heading").Text = done ? operation + "完成" : busy ? "正在" + operation + "…" : operation + "燕小北";
         Find<TextBlock>("Outcome").Text = !uninstall
             ? "请先打开 Codex 并登录。以后也可以从开始菜单启动燕小北。"
-            : clear.IsChecked == true ? "已移除安装版并清除个人设置。已切回旧版的跟随入口将保留。" : "已移除安装版。个人设置已保留。";
+            : clear.IsChecked == true ? "已移除安装版并清除个人设置。已切回旧版的跟随入口将保留。"
+            : "已移除安装版。个人设置已保留。" + (done ? followResult?.Invoke() : null);
         primary.Content = done ? "立即启动" : failed ? "重试" : operation;
         primary.Visibility = Visible(!busy && !(done && uninstall));
         primary.Background = (Brush)view.Resources[uninstall ? "Remove" : "Accent"];

@@ -85,6 +85,24 @@ test('RC ordering, channels and numeric revisions apply to API, Atom and downloa
   assert.equal(await run(fetcher,{local:rc,version:next}),path.join(folder,file));
 });
 
+test('published rc.1 selects this build for each Mac architecture without changing the stable channel',async()=>{
+  const previous = '0.3.0-rc.1', current = require('../package.json').version;
+  const universal = v => {
+    const release = entry(v);
+    release.assets.push(...entry(v,'x64').assets);
+    return release;
+  };
+  const rows = [universal(previous), universal(current), universal('0.2.12')];
+  for(const chip of ['arm64','x64']){
+    const query = local => checkRelease(local,async()=>Response.json(rows),chip);
+    const found = await query(previous);
+    assert.equal(found.status,'update');
+    assert.equal(found.latest,current);
+    assert.equal((await query(current)).status,'current');
+    assert.equal((await query('0.2.12')).latest,'0.2.12');
+  }
+});
+
 test('release selection filters architecture, incomplete assets, drafts, unrelated projects and preview channels',async()=>{
   const unfinished=entry('2.3.4'); unfinished.assets[1].state='new';
   const missing=entry('3.0.0'); missing.assets.pop();

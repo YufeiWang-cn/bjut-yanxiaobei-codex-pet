@@ -55,6 +55,8 @@ internal static class SetupProgram
         string summary = preferences.Summary;
         if (!remove && preferences.FollowDefault)
             summary += " 保持勾选会将跟随入口切换到安装版。";
+        if (remove && preferences.FollowDefault)
+            summary += " 若有有效的旧版跟随备份，保留设置卸载时将自动恢复。";
         var wizard = new Wizard(remove, existing, Build.Version, app.Home, summary,
             preferences.FollowDefault, !remove && app.DesktopDefault,
             (follow, desktop, clear, progress) =>
@@ -62,7 +64,7 @@ internal static class SetupProgram
                 app.Execute(remove, follow, desktop, clear, progress);
                 installed = !remove;
                 autoFollow = follow;
-            });
+            }, () => app.FollowResult);
         wizard.ShowDialog();
         if (installed && (wizard.Launch || autoFollow))
         {
