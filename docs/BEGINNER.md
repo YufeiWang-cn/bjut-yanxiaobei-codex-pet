@@ -1,26 +1,30 @@
 # 燕小北桌宠：第一次安装，从这里开始
 
-个人制作，非官方产品。本文不要求你会编程。解压后双击根目录的 START-HERE.html，就能用浏览器阅读同一份说明，不用安装 Markdown 阅读器。版本号在根目录 VERSION.txt。
+燕小北是个人制作的非官方桌宠。已在使用 [0.2.12 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) 的用户可以继续使用。想直接安装 Windows EXE 或 Mac 应用，可选 [0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。正式版不会自动切换到候选版。
+
+解压正式版后，双击根目录的 START-HERE.html 可离线阅读本指南。VERSION.txt 记录共享脚本版本。想先看看安装向导、任务面板和诊断窗口，请打开[界面图解](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/PREVIEW.md)。
 
 ## 第一步：只选一个适合你的包
 
-- Windows 电脑，想看额度和任务：下载 bjut-yanxiaobei-windows.zip。大多数 Windows 用户选它。
+- Windows x64 可在 A1 选择安装版或便携版，两者都自带 Node.js。想用正式版，请下载 bjut-yanxiaobei-windows.zip，按 A 部分运行。
 - 只想给 Codex 自带桌宠换成燕小北，不要额外额度面板：下载 bjut-yanxiaobei-native.zip。Windows / 兼容的 Mac 宿主使用同一份素材。
-- Mac 电脑，想看额度和任务：下载 bjut-yanxiaobei-macos.zip。注意：目前是实验性源码包，首次仍需按下面步骤构建，尚无经过 Mac 实机验收的签名安装包。
+- Mac 用户按 C1 选择适合自己芯片的 DMG 或应用 ZIP。想用正式版，请下载 bjut-yanxiaobei-macos.zip，按 C2 从源码构建。
 - 想改代码时，下载 bjut-yanxiaobei-codex-pet.zip。
-- 电脑上已有 Windows 0.2.6 或 0.2.7 时，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)，按第四步修复。新安装不需要这个包。
+- Windows 0.2.6 和 0.2.7 的用户请点“暂时忽略”，不要点“立即更新”。升级到正式版请下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)，按第四步修复。新安装不需要这个包。
 
 这些包互不依赖。不要把旧的 CodexQuotaPet.zip、YanXiaoBeiPrivatePet.zip 当成最新版，也不要混合不同版本中的文件。
 
-打开 [GitHub 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)，从对应版本的 Assets（附件）中选择上面的文件。绿色 Code 按钮里的 Download ZIP 下载的是仓库源码。
+打开 [GitHub 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)，从对应版本的 Assets（附件）中选择文件。0.2.12 提供稳定版 ZIP，0.3.0-rc.2 提供预发布版安装包和便携包。绿色 Code 按钮里的 Download ZIP 下载的是仓库源码。
 
 ## 第二步：解压，不要直接在压缩包里运行
+
+如果拿到的是 Windows 安装程序或 Mac 磁盘映像，请直接看 A1 或 C1。以下步骤适用于 ZIP 压缩包。
 
 - Windows：在“下载”文件夹找到 ZIP → 右键 → 全部解压 / 提取全部 → 选择你长期保留的位置 → 提取。进入新出现的普通文件夹；地址栏里不应仍有 .zip。
 - Mac：在“访达”的“下载”里双击 ZIP，进入解压出的文件夹。建议移到“文稿”等长期保留的位置。
 - 不要只拖出 Start.vbs、Start.command 或一张图片。必须保留整个文件夹和子文件夹。
 
-打开后应能看到 START-HERE.html、VERSION.txt、README.md，以及与你选择的版本对应的 windows-companion、macos-companion 或 codex-native 文件夹。若多套一层同名外壳，继续进入直到看到这些文件。
+稳定版 ZIP 打开后应能看到 START-HERE.html、VERSION.txt、README.md，以及与你选择的版本对应的 windows-companion、macos-companion 或 codex-native 文件夹。若多套一层同名外壳，继续进入直到看到这些文件。
 
 下面按你选择的版本阅读即可，其他部分可以跳过。
 
@@ -30,7 +34,17 @@
 
 打开你电脑上的 Codex，登录自己的账号，确认能正常发消息、完成任务。没有安装 Codex 时先通过其官方渠道安装；燕小北不附带 Codex，也不提供账号。不要把密码、API Key 或 auth.json 发给桌宠作者。
 
-### A2. 安装一次 Node.js（已有合适版本可跳过）
+### 安装 Windows 候选版
+
+Windows x64 请选择 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe) 或 [便携版 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64.zip)。程序尚未签名，请先确认来源，并对照 [SHA256 校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt) 核对下载文件。安装、更新和卸载需要 .NET Framework 4.8。
+
+已经安装或解压了 rc.1 时，可直接右键角色选择“检查更新”，核对目标是 0.3.0-rc.2 后点“立即更新”。便携版更新后仍可免安装使用。
+
+1. 正在使用脚本版或 beta 版时，请右键关闭旧桌宠，无需退出 Codex 或清除设置。首次升级到候选版需要手动安装。要在卸载后自动恢复旧版跟随，请保留旧程序目录和原有的跟随开关，在向导中勾选“由安装版跟随 Codex 启动”。
+2. 双击 YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe，核对跟随和快捷方式选项后安装。希望免安装时，将 YanXiaoBei-0.3.0-rc.2-win-x64.zip 完整解压到独立目录，双击 YanXiaoBei.exe。两种方式任选一种。
+3. 启动后核对位置、面板开关和跟随选择。已有设置会自动沿用。接下来直接看第三步，跳过下面的脚本版操作。
+
+### A2. 脚本版安装一次 Node.js（已有合适版本可跳过）
 
 Node.js 是桌宠连接数据时需要的运行环境，不是另一个账号，也不需要付费注册。
 
@@ -48,7 +62,7 @@ node --version
 
 出现 v22.x.x、v24.x.x 或更高的版本号表示能找到 Node。若提示“不是内部或外部命令”，重新检查安装与 PATH，不用修改任何桌宠代码。检查后这个 CMD 窗口可以关掉。
 
-### A3. 启动桌宠
+### A3. 启动 Windows 脚本版
 
 1. 若已经有旧燕小北，先右键关闭旧桌宠；如果旧版开了跟随启动，也先在旧版关闭它。第一次使用的人跳过此步。
 2. 打开解压目录中的 windows-companion 文件夹。
@@ -60,7 +74,7 @@ node --version
 
 若 Windows 隐藏扩展名，你可能只看到 Start：先在资源管理器“查看 / 显示”中勾选“文件扩展名”，确认是 Start.vbs。不要双击 .ps1、.js、.xaml 文件，也不要把它们拖进 Codex。
 
-正常 Start.vbs 不会留下 CMD / PowerShell 窗口。程序不是单文件 EXE；双击现有入口和一个正式安装器不是一回事。
+正常 Start.vbs 不会留下 CMD / PowerShell 窗口。脚本版需要保留整个解压目录。
 
 ### A4. 下次怎样打开？
 
@@ -112,15 +126,22 @@ Mac 原生宿主未在本次发布中实测。如果客户端没有 Pets / 桌�
 
 最终应是 pets → bjut-yanxiaobei → pet.json 和 spritesheet.webp，不能多套一层 bjut-yanxiaobei。素材里的 spriteVersionNumber: 2 是图片格式编号，不是软件仍停在“第 2 版”。
 
-## C. Mac 增强版：首次按步骤准备，以后双击 .app
+## C. Mac 增强版安装
 
-先说明：目前这一路还不是真正的一键安装。没有 Mac 实机验收和签名/公证，不保证每台 Mac 都能直接运行。完全不想接触终端的人，建议先选原生素材版（同样需兼容宿主），或等作者提供经过验证的 Mac 安装包。
+正式版 0.2.12 需要从源码构建。使用候选版 DMG 或应用 ZIP 时，完成 C1 后即可跳过源码构建。
 
-### C1. 确认系统与芯片
+### C1. 确认系统与芯片，选择安装方式
 
-点击屏幕左上角苹果菜单 → 关于本机：系统需 macOS 13 或更新。芯片写 Apple M 系列的是 Apple Silicon；写 Intel 的是 Intel Mac。只记住你属于哪一种，后面选一条对应命令即可。
+点屏幕左上角苹果菜单 → 关于本机。需要 macOS 13 或更新版本。Apple M 系列芯片选 arm64，Intel 处理器选 x64。先安装并登录 Codex。
 
-### C2. 安装 Node.js，一次即可
+- Apple M 系列选 [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg)，Intel 选 [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg)。也可在预发布页下载同架构的应用 ZIP，解压后复制完整应用。应用自带运行环境。正式版源码 ZIP 请看 C2。
+- 已装 rc.1 时，可右键选择“检查更新”，确认目标版本后点“立即更新”。
+- 已装 beta.4 时，旧版无法从更新提示直接升级到候选版。先关闭旧桌宠，保留旧应用和个人设置。双击新 DMG 内的应用，核对原安装位置和版本，选择“升级并启动”。如果两个应用程序目录都有桌宠或同名应用不匹配，请先备份并核实，避免直接覆盖。
+- 首次安装时，双击 DMG，将完整的 BJUT YanXiaoBei.app 拖到 /Applications 或个人目录 ~/Applications。也可以在映像内双击应用，按提示复制到个人目录。启动安装好的应用后，请检查位置、面板和登录项，再推出磁盘映像。
+- 若旧应用是自行构建的 0.2.12 稳定版，请先关闭旧登录项并退出桌宠，将旧应用移到两个应用程序目录之外备份，再按首次安装方式操作。保留设置目录。
+- 默认使用本地临时签名，Apple 开发者签名、公证与登录项实机验收待完成。遇到系统拦截请先核实来源，不要绕过 Gatekeeper。
+
+### C2. 从源码构建时，先安装 Node.js
 
 打开 [Node.js 官方下载页](https://nodejs.org/en/download)，选择 LTS，推荐 24 LTS；Mac 构建最低要求 22.12。系统选 macOS，下载 Installer（.pkg）并按安装向导安装。不要选源码包、Docker 或不明第三方安装脚本。
 
@@ -182,7 +203,7 @@ npm run pack:x64
 3. 粘贴应用，双击启动。出现桌宠或菜单栏图标后，可以关闭构建用的终端。
 4. 以后直接双击这里的应用，不用再次执行 npm，不依赖系统 Node。源码文件夹可先保留，便于更新和排错。
 
-系统若阻止打开：先核验来源和构建结果。当前是未签名开发包，不要全局关闭 Gatekeeper、杀毒或复制所谓“强制解锁”命令。需要稳定的一键体验，应等待作者完成签名、公证和真机测试。
+系统若阻止打开，请先核验来源和构建结果。不要关闭 Gatekeeper 或复制所谓“强制解锁”命令。
 
 ### C6. 首次连接失败
 
@@ -194,7 +215,7 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 - 拖动角色或面板标题区：移动桌宠，限制在屏幕工作区。
 - 双击角色：打开或激活 Codex，不主动新建任务或导航到首页。
-- 点击“任务 / 进行 / 等待 / 完成”摘要行：展开或收回任务列表。
+- 点“任务 / 进行 / 等待 / 完成”右侧的小三角可展开或收起任务列表。Mac 也可以直接点摘要行。
 - 点击具体任务：跳转到该任务，需本机 Codex 支持并能访问它。
 - 气泡右上角 ×：只隐藏额度气泡，不是退出桌宠。
 - 右键：分别显示/隐藏额度气泡、任务队列，刷新，清除提醒，关闭桌宠。Mac 也可用菜单栏图标找回。
@@ -208,11 +229,13 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 ## 第四步：自动启动、更新与卸载
 
-使用 Windows 独立包可以原目录更新。从 Git 仓库或完整多平台源码目录运行时，0.2.9 起会打开发布页。请通过 Git 更新源码，或单独解压 Windows 包，避免覆盖源码和共享文档。
+使用 Windows 脚本独立包可以原目录更新。从 Git 仓库或完整多平台源码目录运行时，0.2.9 起会打开发布页。请通过 Git 更新源码，或单独解压 Windows 包，避免覆盖源码和共享文档。
 
-只下载和解压不会自动运行。Windows 新安装第一次启动后默认开启“跟随 Codex 启动”，之后登录 Windows 时观察 Codex 桌面客户端；右键取消勾选即可关闭，再勾选可以重新开启。无论该开关是否开启，Codex 完全退出后桌宠都会在约 1 秒内自行关闭。已有本地设置者的关闭选择不会被覆盖。Mac 新安装默认开启“跟随 Codex 显示”；打包的 .app 首次运行还会尝试启用登录项，但源码运行不会设置登录项，未签名 .app 是否成功仍要在系统设置中检查。
+只下载和解压不会自动运行。Windows 新安装第一次启动后默认开启“跟随 Codex 启动”，之后登录 Windows 时观察 Codex 桌面客户端；右键取消勾选即可关闭，再勾选可以重新开启。无论该开关是否开启，Codex 完全退出后桌宠都会在约 1 秒内自行关闭。已有本地设置者的关闭选择不会被覆盖。Mac 新安装默认开启“跟随 Codex 显示”；打包的 .app 首次运行还会尝试启用登录项，但源码运行不会设置登录项。登录项是否生效请在系统设置中检查。
 
-增强版启动时检查 GitHub Release。首次网络失败会在本次启动中静默重试一次，右键“检查更新”也可主动检查。“暂时忽略”只影响本次运行，“忽略此版本”会一直保持到出现更高版本。Mac 用户请从发布页下载新版源码，按 Mac 指南重新构建。
+增强版启动时检查 GitHub Release，可右键选择“检查更新”。“暂时忽略”只影响本次运行，“忽略此版本”会一直保持到出现更高版本。候选版只接收更高的候选版或正式版，正式版只接收正式版。测试用的分支提交不会自动推送给用户。
+
+Windows EXE 和安装好的 Mac 应用发现新版后，点“立即更新”才开始下载，下载期间可取消。Windows EXE 使用新版 Setup 和 SHA256SUMS.txt，Mac 使用匹配芯片的 DMG 和同名 .dmg.sha256。校验通过后原地替换并重启，保留设置。替换或启动失败会尝试回滚。Mac 源码运行和 0.2.12 应用只会打开发布页。
 
 ### Windows 旧版怎么升到 0.2.12？
 
@@ -230,11 +253,21 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 如果关闭新桌宠后，重开 Codex 又出现旧版，通常是旧观察器或旧快捷方式仍在。仅更新 ZIP 或从新版菜单关闭自启动，不一定能停掉旧私人版观察器；请先按旧版说明关闭它。没有把握时反馈作者，不要结束所有 Node / PowerShell 进程。
 
-卸载 Windows 增强版：双击解压根目录的 `Uninstall.vbs`。为避免误触，桌宠右键菜单不提供卸载入口。弹窗可选择保留设置与缓存，或全部清除；两种模式都会删除核心文件和跟随启动项。Mac 双击发布包根目录的 `Uninstall.command`，同样可以选择保留或清除数据，再将核心目录移入废纸篓。原生版先换宠物，再运行 `scripts/Uninstall-CodexPet.ps1 -Confirm:$false`（可加 `-RemoveBackups`）。都不需要删除整个 .codex 或 Codex 账号和任务。
+卸载 Windows EXE 安装版时，关闭桌宠，在“设置 → 应用 → 已安装的应用”中搜索燕小北并选择卸载。默认保留个人设置。便携版请先取消跟随，关闭桌宠再移走解压目录。
+
+从 rc.2 起，安装版接管原来已开启的“跟随 Codex 启动”时会备份旧入口。想在卸载时自动切回，请保留旧程序目录、跟随开关和个人设置。卸载时仍由安装版跟随且校验通过，才会恢复旧入口并尝试启动跟随程序。Codex 还在运行时，旧桌宠可能会重新出现。若跟随程序本次未启动，恢复的入口会在下次登录 Windows 时生效。若从 rc.1 或更早的安装版升级且没有备份，请手动打开原版，右键开启跟随。若已经勾选，请先关闭该选项，等待至少 3 秒再开启。
+
+卸载 Windows 脚本版时，双击解压根目录的 `Uninstall.vbs`。为避免误触，Windows 脚本版右键菜单不提供卸载入口。弹窗可选择保留设置与缓存，或全部清除；两种模式都会删除核心文件和跟随启动项。
+
+卸载已安装的 Mac 候选版时，右键选择“卸载燕小北…”。确认后会关闭登录项并把当前安装的应用移入废纸篓。默认保留设置。另行确认清除数据时，只移除已知偏好、设置备份和缓存，保留未知文件。切回旧版后请重新核对登录项。自行构建的 0.2.12 应用没有此菜单，请先关闭登录项并退出桌宠，再在访达中移走应用。
+
+清理 Mac 源码包时，先退出桌宠，再双击解压目录里的 `Uninstall.command`。它不会卸载已复制的应用。两者共用设置，继续使用应用时请选保留设置。
+
+原生版先换宠物，再运行 `scripts/Uninstall-CodexPet.ps1 -Confirm:$false`（可加 `-RemoveBackups`）。都不需要删除整个 .codex 或 Codex 账号和任务。
+
+运行发布包中的卸载脚本前请先退出桌宠。混合包中的其他平台目录、共享文档和根目录个人文件会保留；Git 源码仓库不使用这些发布包卸载入口。Windows 文件占用会明确报错并保留设置，关闭占用程序后可重试；被占用的空目录可能暂留。
 
 ## 去哪里看更详细的说明？
-
-卸载前请先退出桌宠。混合包中的其他平台目录、共享文档和根目录个人文件会保留；Git 源码仓库不使用这些发布包卸载入口。Windows 文件占用会明确报错并保留设置，关闭占用程序后可重试；被占用的空目录可能暂留。Mac 已复制到“应用程序”目录的 `.app` 需要另行移入废纸篓，选择清除的数据也可从废纸篓恢复。
 
 - Windows、原生版：docs/INSTALL.md。
 - Mac、路径和签名注意：docs/MACOS.md。

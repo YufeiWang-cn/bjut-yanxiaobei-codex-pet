@@ -22,6 +22,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 需要五小时 / 每周额度、任务活动和独立窗口，请按操作系统下载 Windows 或 macOS 独立增强版；本包不需要 Node.js。
 
-Mac 原生素材安装：手动复制到 `~/.codex/pets/`，需支持同一 v2 格式的宿主；本包未做 Mac 实机验证。另有 0.2.0 新增的 macOS Electron 增强版源码包，详见 docs/MACOS.md；Windows 程序仍不能直接在 Mac 运行。
+在 Mac 上手动复制到 `~/.codex/pets/`，需要支持 v2 格式的宿主。本素材包仍待 Mac 宿主实测。若需额度与任务面板，请查看 `docs/MACOS.md`。Windows EXE 与 Mac 应用已在 [0.3.0-rc.2 预发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 单独提供，不会改变本包的版本。
 
 代码许可见 `LICENSE.md`；角色图片不适用 MIT，使用限制见 `docs/FAQ.md`。

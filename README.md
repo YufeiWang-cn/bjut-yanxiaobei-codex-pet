@@ -2,134 +2,129 @@
 
 # BJUT 燕小北 · Codex Pet
 
-**个人制作、个人维护**，让燕小北陪你写代码，把任务和额度留在桌面一角。
+**写代码时看一眼桌角，就知道哪个任务在跑、哪个在等你确认，还剩多少额度。**
 
-原生素材版 · Windows 增强版 · macOS 增强版（实验性）
+[下载正式版 v0.2.12](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12)　·　[试用安装版 v0.3.0-rc.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)　·　[第一次安装](docs/BEGINNER.md)　·　[常见问题](docs/FAQ.md)
 
-当前版本 **0.2.12**。[下载发布包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) · [零基础安装步骤](docs/BEGINNER.md)。解压后双击 **START-HERE.html** 即可离线阅读安装指南。
+![燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度](docs/images/hero.png)
 
-0.2.7 在 0.2.6 跨电脑任务探测修复的基础上，将 Codex App Server 查询扩展到顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；本地会话与桌面日志继续作为兼容回退，子任务、内部与临时会话仍会排除。
-
-0.2.9 修复部分 Pro 账号的周额度出现在 5H 行的问题。Windows 与 Mac 按实际时长显示额度和重置时间。切换套餐后，旧窗口的百分比和倒计时会随新数据清除。
-
-0.2.10 为 Pro 100、Pro 200 和 Pro 500 增加了[专属额度提示](docs/PREVIEW.md)。确认只有周额度时，5H 行显示“∞ 无 5H 限制 · 计入周额度”。剩余比例和重置时间请看 7D。若 Codex 提供五小时额度，5H 行会自动恢复进度条和倒计时。
-
-0.2.12 修复了会话删除或归档后仍留在任务活动中的问题。右键选择“运行诊断”可以检查任务、额度和更新环境，复制脱敏报告。Windows 更新器增加下载重试和启动确认，重启未确认时会保留旧文件备份。
-
-**Windows 0.2.6 / 0.2.7 用户请先点“暂时忽略”**，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)，解压到旧目录外，双击 `Repair.cmd` 并选择原安装根目录。升级后请确认 `VERSION.txt` 为 0.2.12。详见[更新排错](docs/FAQ.md)。
-
-[安装指南](docs/INSTALL.md) · [Mac 专用指南](docs/MACOS.md) · [效果展示](docs/PREVIEW.md) · [常见问题](docs/FAQ.md)
-
-![燕小北桌宠，示例数据](docs/images/hero.png)
+[选版本](#选择下载包)　·　[桌面效果](#桌面上的燕小北)　·　[运行诊断](#右键菜单与运行诊断)　·　[安装](#安装和迁移)　·　[更新](#检查更新)　·　[卸载与恢复](#卸载和恢复跟随启动)
 
 </div>
 
-本项目不是 OpenAI、北京工业大学或角色权利方的官方产品。代码采用 [MIT](LICENSE.md)；角色图片不适用 MIT，相关使用限制见 [常见问题](docs/FAQ.md)。
+## 选择下载包
 
-## 选哪个版本？
+**只想换角色**，用下表中的原生素材包。**想看任务和额度**，打开并登录 Codex 桌面端，按系统选一种增强版即可。两种桌宠可以独立使用。
 
-| | 原生素材版 | Windows 增强版 | macOS 增强版 |
-| --- | --- | --- | --- |
-| 目录 | `codex-native/bjut-yanxiaobei` | `windows-companion` | `macos-companion` |
-| 运行方式 | Codex 自带桌宠加载素材 | PowerShell / WPF 独立窗口 | Electron 独立透明窗口 |
-| 任务状态 / 折叠列表 | 由官方宿主提供 | 自带 | 自带 |
-| 五小时 / 每周额度 | 不额外添加 | 剩余比例、倒计时 | 剩余比例、倒计时 |
-| 可重置次数 | 不额外添加 | 接口提供时显示 | 接口提供时显示 |
-| 日常入口 | 宿主桌宠设置 | Start.vbs | 构建后的 .app |
-| 环境 | 支持 v2 本地宠物的宿主 | Windows、Node.js 22+、PowerShell、Codex | macOS 13+、Codex；源码安装/打包需 Node.js 22.12+ |
-| 验证 | 格式已验证，Mac 宿主待实测 | Windows 回归测试通过 | 代码与跨平台界面已验证，Mac 实机待验证 |
+### 正式版
 
-三种版本互不依赖。只想留一只宠物，可隐藏 Codex 原生桌宠，再运行对应系统的增强版。Windows 文件不能直接在 Mac 运行，Mac 请使用新增目录。
+当前版本 **0.2.12**。已有用户可以继续使用，桌宠不会自动切换到候选版。
 
-> 0.2.12 提供 Mac **源码运行包与 .app 构建流程**，尚未签名、公证或完成 Mac 实机验收。暂未提供 Linux 增强版。Windows 独立包可原目录自动更新，Mac 源码包会提示并打开 GitHub Release。
-
-## 快速开始
-
-### A. 原生素材版
-
-1. 完整解压，把内层 `codex-native/bjut-yanxiaobei` 复制到 Codex 数据目录的 `pets` 下。
-2. Windows 默认目标为 `%USERPROFILE%\.codex\pets\bjut-yanxiaobei`；Mac 为 `~/.codex/pets/bjut-yanxiaobei`。设置过 `CODEX_HOME` 时使用该目录。
-3. 在支持自定义桌宠的客户端刷新宠物列表，选择 BJUT 燕小北并显示。菜单随客户端版本变化。[官方桌宠说明](https://learn.chatgpt.com/docs/pets)
-
-Windows 也可运行 `scripts/Install-CodexPet.ps1`；首次不覆盖同名目录，明确加 `-Force` 才会备份后更新。[安装和卸载](docs/INSTALL.md)
-
-### B. Windows 增强版
-
-1. 安装并登录 Codex，确认能够执行任务。
-2. 安装 [Node.js 22+](https://nodejs.org/en/download)，启用 PATH；默认入口使用 Windows PowerShell 5.1。
-3. 完整解压，进入 `windows-companion`，双击 **Start.vbs**。
-4. 右键可分别隐藏额度气泡、任务队列，运行诊断或关闭桌宠。
-
-无需 `npm install`、API Key 或原生版。正常入口不留下终端；排错用 `Start-Debug.cmd`，该入口故意保留终端。[详细指南](docs/INSTALL.md)
-
-### C. macOS 增强版（首次安装）
-
-要求 **macOS 13+**、已登录的 Codex。源码安装需 Node.js 22.12+、npm 和网络。系统下限由 [Electron 44 官方说明](https://www.electronjs.org/docs/latest/breaking-changes/#removed-macos-12-support) 确认。
-
-解压后，在终端输入 `cd `（含空格），把 `macos-companion` 文件夹拖入终端，再按回车：
-
-```sh
-npm ci
-npm run prepare-assets
-npm test
-
-# Apple Silicon（M 系列）
-npm run pack:arm64
-
-# Intel Mac 改用下面这一条，不用两条都运行
-# npm run pack:x64
-```
-
-在生成的 `dist` 子目录中找到 **BJUT YanXiaoBei.app**，复制完整应用到你的“应用程序”文件夹，双击启动。之后不用打开终端，也不依赖系统 Node.js。
-
-首次连接不成功时，右键 → **选择 Codex 应用… / 选择 Codex CLI…**。不要上传登录文件。源码直接运行、签名限制、自启动、更新卸载和排错均见 [Mac 完整指南](docs/MACOS.md)。
-
-## 日常操作
-
-| 操作 | 增强版行为 |
+| 下载 | 怎样启动 |
 | --- | --- |
-| 拖动角色或面板顶部 | 移动窗口，限制在工作区；垂直拖动不虚构左右跑动 |
-| 双击角色 | Windows 恢复已有窗口；Mac 激活已有应用，不主动导航到首页 |
-| 点击任务摘要 / 收起箭头 | 展开或收回任务队列 |
-| 点击任务行 | 打开对应本机 Codex 任务；列表保留 `Codex` 来源标识 |
-| 气泡右上角 × | 仅隐藏额度气泡 |
-| 右键 | 显隐面板、刷新、清除提醒、关闭桌宠 |
-| Mac 菜单栏图标 | 找回桌宠和位置；提供相同菜单 |
-| “重置 ×N” | **只显示，不兑换**；未知为 `--`，明确零次才显示 `×0` |
+| [Windows 脚本包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-windows.zip) | 安装 Node.js 22+，完整解压后双击 `windows-companion/Start.vbs` |
+| [macOS 源码包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-macos.zip) | 在 Mac 上按[分步指南](docs/BEGINNER.md)构建应用，需要 Node.js 22.12+ 和 npm |
+| [原生素材包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-native.zip) | 将内层 `bjut-yanxiaobei` 放入 Codex 的 `pets` 目录，在客户端刷新并选择燕小北 |
 
-Windows 新安装首次启动后默认启用“跟随 Codex 启动”观察器，右键可关闭并保持这一选择。Mac 新安装默认跟随显示；打包 .app 首次运行会尝试启用登录项，源码运行不会。两个系统都可从右键打开离线“使用说明”。Mac 的“跟随 Codex 显示/隐藏”只在桌宠已运行时生效，与登录自动运行不是同一机制。
+原生素材默认放在 Windows 的 `%USERPROFILE%\.codex\pets\` 或 Mac 的 `~/.codex/pets/`。设置过 `CODEX_HOME` 时，使用该目录下的 `pets`。需要所有源码可下载[完整项目包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-codex-pet.zip)。
 
-## 动画与效果
+### 候选版
 
-| 思考 | 需要确认 | 完成 | 出错 |
+[v0.3.0-rc.2 已预发布](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。下面的安装包和便携包都自带运行环境，无需另外安装 Node.js。Mac 可在苹果菜单 → 关于本机查看芯片。
+
+| 系统 | 安装包 | 便携包 | 校验 |
 | --- | --- | --- | --- |
-| ![思考](docs/animations/running.gif) | ![确认](docs/animations/waiting.gif) | ![完成](docs/animations/review.gif) | ![出错](docs/animations/failed.gif) |
+| Windows x64 | [Setup.exe](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe) | [Windows ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64.zip) | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt) |
+| macOS 13+ · Apple M 系列 | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.zip) | [DMG 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg.sha256) |
+| macOS 13+ · Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.zip) | [DMG 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg.sha256) |
 
-两种增强版复用 57 张帧图和同一时序，出错循环为 **3.6 秒**；同状态刷新不重启动画。Mac 开启系统“减少动态效果”时使用静帧。原生版由宿主控制速度。
+Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer ID 签名和 Apple 公证。下载后核对来源及对应版本的校验清单（[正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/SHA256SUMS.txt) / [候选版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt)）。遇到系统拦截，请保留系统安全保护。
 
-[完整效果展示](docs/PREVIEW.md) 使用虚构任务与额度。
+> **Windows 0.2.6 / 0.2.7 用户请点“暂时忽略”，不要点旧弹窗的“立即更新”。** 升到正式版请把[离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)解压到旧目录外，保留内层 ZIP，运行 `Repair.cmd` 并选中含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。直接试用 rc.2 可跳过修复，按下方步骤安装。
 
-## 注意事项
+## 桌面上的燕小北
 
-- 使用本机 app-server、Codex 会话生命周期和桌面日志，不是稳定的第三方插件接口；客户端更新可能影响兼容性。任务活动只显示 Codex，不读取普通 ChatGPT 聊天状态。部分 Codex 客户端的进程或日志目录仍可能包含 `ChatGPT` 名称，这是安装兼容处理，不是 Chat 状态检测。
-- “已结束仍思考”的修复已共用到 Mac：正常完成不依赖系统完成通知；主动停止不算成功；心跳过期显示离线。
-- 多任务优先级：需要确认 → 出错 → 完成 → 执行中 → 空闲。活动列表不是 Codex 侧栏全部任务。
-- 两端缺少桌面日志时尝试近期本机顶层任务会话；审批、其他设备及没有本地状态记录的活动不保证覆盖。
-- 数据以官方客户端为准；项目不购买、兑换额度，不代替用户确认审批。
-- Mac 默认构建未进行 Developer ID 签名/公证，不应关闭 Gatekeeper 等全局安全功能绕过问题。
-- 不上传 `.codex`、`auth.json`、原始日志、真实任务缓存或合同个人信息。[隐私说明](docs/PRIVACY.md)
+同时跑着几个任务时，燕小北会先提醒你处理需要确认的那一个。**点任务行**回到对应会话，**双击角色**唤起 Codex。删除或归档会话后，桌宠会在确认变化后移除对应的任务和提醒。
 
-## 项目结构
+| 空闲 | 思考中 | 需要确认 | 已完成 | 出错 |
+| :---: | :---: | :---: | :---: | :---: |
+| ![空闲](docs/animations/idle.gif) | ![思考](docs/animations/running.gif) | ![等待确认](docs/animations/waiting.gif) | ![完成](docs/animations/review.gif) | ![出错](docs/animations/failed.gif) |
 
-```text
-bjut-yanxiaobei-codex-pet/
-├── codex-native/bjut-yanxiaobei/  # 原生 v2 素材
-├── windows-companion/           # Windows 程序、共享状态/时序/帧图源
-├── macos-companion/             # Electron 程序、锁文件、测试、启动器
-│   ├── runtime/                 # 共享数据桥校验副本
-│   └── assets/                  # 同步的时序、帧图与许可
-├── docs/                        # 使用、效果、隐私、架构和分包说明
-├── scripts/                     # 安装、测试、素材和 ZIP 打包
-├── tests/                       # Windows 与共享逻辑测试
-└── .github/workflows/           # 手动 Mac 构建，不自动发布
-```
+| Windows · 等待确认 | macOS · 正在执行 |
+| :---: | :---: |
+| ![Windows 展开任务活动，显示待确认和执行中的任务](docs/images/windows-expanded.png) | ![macOS 显示两项执行中的任务](docs/images/macos-electron-preview.png) |
+
+点任务摘要右侧的小三角可展开或收起列表。拖动角色或额度气泡标题就能换位置。点额度气泡右上角的 **×** 只会隐藏气泡，右键可以再打开。想让桌面更清爽，可以把两块面板都隐藏。
+
+| 5H 和 7D 分别计量 | Pro 仅有周额度时 | 只留角色 |
+| :---: | :---: | :---: |
+| ![两行额度和重置倒计时](docs/images/windows-compact.png) | ![Pro 100 的 5H 行提示计入周额度](docs/images/windows-pro.png) | <img src="docs/images/windows-pet-only.png" width="116" alt="隐藏两块面板"> |
+
+- **5H / 7D** 分别显示五小时和每周剩余比例、距离重置还有多久。Pro 100、200、500 以接口实际返回的额度窗口为准。看到“∞ 无 5H 限制”时，用量仍计入 7D。
+- **重置 ×N** 只显示可用次数，不执行兑换。`--` 表示暂时没有数据，`×0` 表示已知剩余次数为零。
+- 任务活动展示本机检测到的近期 Codex 任务，不覆盖全部历史会话或其他设备。普通 ChatGPT 聊天不会出现在这里。
+
+[查看更多动作、移动动画和原生图集 →](docs/PREVIEW.md)
+
+## 右键菜单与运行诊断
+
+一直显示空闲、额度不刷新或找不到新版本时，右键燕小北 → **运行诊断**。先看 Codex 桌面端和数据桥，再看任务信号、额度数据和 GitHub。处理后点“重新检测”。Mac 会显示上一次检查更新的结果。
+
+<table>
+<tr><th width="32%">右键角色</th><th width="68%">运行诊断</th></tr>
+<tr><td align="center"><img src="docs/images/windows-menu.png" width="208" alt="Windows 右键菜单，包含跟随、刷新、诊断和更新"></td><td align="center"><img src="docs/images/windows-diagnostics.png" width="570" alt="运行诊断示例，逐项检查桌宠版本、数据来源和更新环境"></td></tr>
+</table>
+
+需要反馈时可以先预览，再点 **复制诊断报告**。报告不含会话标题、账号、用户路径或具体额度，桌宠不会替你发送。请勿上传登录文件、原始日志或任务缓存。[查看隐私说明](docs/PRIVACY.md)
+
+## 安装和迁移
+
+**Windows EXE 候选版 0.3.0-rc.2** · [Windows 安装指南](docs/INSTALL.md)
+
+1. 让 Codex 保持运行，右键旧版燕小北选择“关闭桌宠”。保留原目录和个人设置。
+2. 运行 Setup。向导会识别原来的跟随选择。希望安装版接管时，保持勾选“由安装版跟随 Codex 启动”，点击“安装”。
+3. 点“立即启动”，检查角色位置、额度气泡和任务队列。安装版与脚本版、便携版共用当前 Windows 用户的偏好。
+
+| 已检测到旧设置 | 安装完成 |
+| :---: | :---: |
+| ![安装向导识别旧版跟随开关和桌面快捷方式选项](docs/images/windows-install.png) | ![安装完成，可立即启动或从开始菜单打开](docs/images/windows-installed.png) |
+
+只想试用可以把便携 ZIP 完整解压到新目录，保留 `runtime`，双击 `YanXiaoBei.exe`。Windows 安装、更新和卸载需要 .NET Framework 4.8，同一时间只能运行一个增强版。
+
+**macOS 候选版 0.3.0-rc.2** · [Mac 安装指南](docs/MACOS.md)
+
+- **首次安装**，打开对应芯片的 DMG 或解压 ZIP，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，再从安装位置打开。可用菜单栏图标找回桌宠。
+- **从 beta.4 升级**，退出旧桌宠，保留原应用，双击新版 DMG 中的应用，核对位置后选择“升级并启动”。如果自行构建过 0.2.12，请先按 Mac 指南备份旧应用。
+- **登录时启动**和**跟随 Codex 显示**可以分别设置。前者控制登录后是否运行，后者控制运行中的桌宠何时可见。
+
+## 检查更新
+
+已经在用 **rc.1** 的 Windows 安装版、便携版或已安装的 Mac 应用，可右键选择 **检查更新**。确认目标为 `0.3.0-rc.2` 后点 **立即更新**。从 0.2.12 或 beta 版首次切换到候选版，需要手动安装一次。
+
+| 核对版本和更新内容 | 下载、校验和自动重启 |
+| :---: | :---: |
+| ![rc.1 检测到 rc.2，弹窗列出可用操作及变更](docs/images/windows-update.png) | ![下载进度示例，可取消下载](docs/images/windows-download.png)<br><br>请保持 Codex 运行。下载期间可以取消。<br>校验通过后会自动重启，便携版仍为便携版。 |
+
+**候选版**会检查更高的候选版和正式版，**正式版**只接收更高的正式版。Windows 便携版原地更新后，文件夹名称可能保留旧版本号，请在“运行诊断”中核实实际版本。
+
+## 卸载和恢复跟随启动
+
+Windows 安装版先右键“关闭桌宠”，再到 **设置 → 应用 → 已安装的应用 → 燕小北 → 卸载**。想切回旧版，请保持跟随开启，**不要勾选“同时清除燕小北个人设置”**。
+
+| 保留共用的个人设置 | 旧版跟随恢复成功 |
+| :---: | :---: |
+| ![卸载向导中清除设置的选项保持未勾选](docs/images/windows-uninstall.png) | ![卸载完成，显示已恢复旧版的跟随 Codex 启动](docs/images/windows-restored.png) |
+
+- **自动恢复**　从 rc.2 起，安装版接管已开启跟随的脚本版或便携版时才会备份旧入口。卸载时入口仍指向安装版、原程序仍在原处且校验通过，就会恢复旧版跟随。Codex 正在运行时，旧桌宠可能马上出现。
+- **手动恢复**　rc.1 及更早的安装程序无法补建旧入口备份。启动原版 `windows-companion/Start.vbs` 或便携版 `YanXiaoBei.exe`，右键开启跟随。若已勾选，先取消，等待至少 3 秒再开启。
+- **macOS 已安装的 rc.2**　在右键菜单或菜单栏选择“卸载燕小北…”。默认保留设置，切回旧版后请重新核对登录项。
+
+[脚本版、便携版和原生素材的移除方法](docs/BEGINNER.md) · [升级与故障排查](docs/FAQ.md)
+
+---
+
+界面图用项目的 Windows 控件和 Mac 界面代码渲染，任务、额度、用户目录及诊断状态均为示例。更新摘要取自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。
+
+燕小北由个人制作、维护，与 OpenAI、北京工业大学及角色权利方无官方关联。代码采用 [MIT](LICENSE.md)，角色图片不适用 MIT，使用限制见[常见问题](docs/FAQ.md)。
+
+[更新记录](CHANGELOG.md) · [完整图集](docs/PREVIEW.md) · [安装与使用](docs/INSTALL.md) · [隐私与本地数据](docs/PRIVACY.md)

@@ -1,6 +1,8 @@
 # BJUT 燕小北 · macOS 增强版
 
-当前源码 0.2.12。零基础用户先看 [分步安装指南](../docs/BEGINNER.md)，或双击包根目录 START-HERE.html。任务活动优先读取 Codex App Server 运行时状态，只检测本机 Codex；普通 ChatGPT 聊天不读取、不展示。数据桥异常退出后自动重连，会话索引增量读取，动画帧预加载并避免无变化重绘。旧 .app 需重新构建才能更新。新安装默认跟随 Codex 显示；无论该开关是否开启，观察到 Codex 退出后桌宠都会退出。打包 .app 首次运行尝试登录启动。删除或归档的会话会从任务活动中移除。右键可打开“使用说明”、运行诊断和检查更新；卸载使用发布包根目录的 `Uninstall.command`。
+当前源码 0.2.12。想直接安装 Mac 应用，可在 [v0.3.0-rc.2 预发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 选择 Apple Silicon 或 Intel 的 DMG 或应用 ZIP，按 [Mac 指南](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/MACOS.md) 校验和安装。已安装 rc.1 可右键选择“检查更新”。正式版不会自动改用候选版。以下说明适用于 0.2.12 源码包。
+
+零基础用户先看 [分步安装指南](../docs/BEGINNER.md)，或双击包根目录 START-HERE.html。任务活动优先读取 Codex App Server 运行时状态，只检测本机 Codex；普通 ChatGPT 聊天不读取、不展示。数据桥异常退出后自动重连，会话索引增量读取，动画帧预加载并避免无变化重绘。旧 .app 需重新构建才能更新。新安装默认跟随 Codex 显示；无论该开关是否开启，观察到 Codex 退出后桌宠都会退出。打包 .app 首次运行尝试登录启动。删除或归档的会话会从任务活动中移除。右键可打开“使用说明”、运行诊断和检查更新；卸载使用发布包根目录的 `Uninstall.command`。
 
 0.2.10 为仅有周额度的 Pro 账号增加“无 5H 限制”提示。请在 7D 行查看剩余比例和重置时间，也可在菜单栏查看剩余比例。
 

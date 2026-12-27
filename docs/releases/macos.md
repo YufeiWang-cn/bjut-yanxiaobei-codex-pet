@@ -2,6 +2,8 @@
 
 当前源码 **0.2.12**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
+想直接安装 Mac 应用，可在 [v0.3.0-rc.2 预发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 选择 Apple Silicon 或 Intel 的 DMG 或应用 ZIP，按 [Mac 指南](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/MACOS.md) 校验和安装。已安装 rc.1 可右键选择“检查更新”。正式版不会自动改用候选版。以下说明适用于 0.2.12 源码包。
+
 0.2.12，个人制作，非官方产品。优先读取 Codex App Server 运行时状态并增强新环境路径兼容，覆盖顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；数据桥支持自动重连和来源诊断，会话索引增量读取，动画帧预加载并避免无变化重绘。任务活动只跟踪 Codex，普通 ChatGPT 聊天不读取、不展示，折叠任务面板保留 `Codex` 来源标识；短暂自动审批保持进行中，明确排除子任务。无论是否开启跟随显示，观察到 Codex 退出后桌宠都会退出。
 
 删除或归档的会话会从任务活动中移除。右键菜单可打开离线“使用说明”、运行诊断和主动检查更新；启动也会检查 GitHub Release，失败时会静默重试一次。新安装默认跟随 Codex 显示，首次运行打包 .app 时尝试设置登录项；源码包不能直接登录自启，未签名 .app 是否成功仍需系统验证。更新查询跟随系统代理，只打开发布页，不自动覆盖源码。为避免误触，卸载不放入桌宠菜单；请双击发布包根目录的 `Uninstall.command`，可选择保留或清除数据。

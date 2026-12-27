@@ -1,6 +1,6 @@
 # 效果展示
 
-[返回首页](../README.md)
+[返回首页](../README.md) · [安装与迁移](INSTALL.md) · [常见问题](FAQ.md)
 
 ![BJUT 燕小北桌宠](images/hero.png)
 
@@ -19,6 +19,50 @@
 ![Pro 100 单周额度提示卡，示例数据](images/windows-pro.png)
 
 从 0.2.10 起，Windows 和 macOS 在确认 Pro 账号只有周额度时显示这条提示。∞ 只对应 5H，用量仍计入 7D。周额度用完后，7D 会显示 0% 剩余。
+
+## macOS 任务活动
+
+<img src="images/macos-electron-preview.png" width="410" alt="Mac 界面示例，两项 Codex 任务并行执行">
+
+这里用 Mac 应用的界面代码在本地浏览器中渲染示例任务。菜单栏图标可找回桌宠。登录启动控制登录系统时是否运行，跟随 Codex 显示控制它何时可见。[Mac 安装与使用](MACOS.md)
+
+## 右键菜单与运行诊断
+
+| 常用操作 | 运行诊断 |
+| :---: | :---: |
+| <img src="images/windows-menu.png" width="202" alt="右键菜单中可切换跟随、刷新、诊断和更新"> | <img src="images/windows-diagnostics.png" width="584" alt="诊断报告列出八项运行状态和重新检测按钮"> |
+
+- **一直空闲**时，先确认 Codex 正在运行，再核对数据桥和任务信号。可在 Codex 开一个新任务，点“重新检测”观察变化。
+- **额度为空**时，检查登录及额度数据是否可用。**更新失败**时，检查 GitHub 连接和更新环境。
+- **反馈问题**时，先预览报告内容，再点“复制诊断报告”。报告不会自动发出。[隐私与本地数据](PRIVACY.md)
+
+## Windows 安装与迁移
+
+| 安装前 | 安装完成 |
+| :---: | :---: |
+| ![安装向导检测到旧设置，预填跟随开关](images/windows-install.png) | ![安装完成后选择立即启动](images/windows-installed.png) |
+
+示例中的旧版已经开启跟随。想让安装版接管并保留回退途径，请先关闭桌宠，保留原目录和跟随选择。安装后检查位置和面板开关。只想试用也可以解压便携包。[分步说明](INSTALL.md)
+
+## 检查更新与下载
+
+| rc.1 检测到 rc.2 | 下载进度 |
+| :---: | :---: |
+| ![确认目标版本和更新摘要](images/windows-update.png) | ![正在下载，可在此阶段取消](images/windows-download.png) |
+
+图中展示的是 Windows EXE 的更新流程，摘要来自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，进度为示例。确认版本后点“立即更新”，下载并校验成功后桌宠会自动重启。0.2.12 正式版不会收到 rc.2 更新提示。
+
+> Windows 0.2.6 和 0.2.7 请点“暂时忽略”，不要点“立即更新”。升级到正式版请按[旧版修复步骤](BEGINNER.md)操作。
+
+## Windows 卸载与恢复
+
+| 保留个人设置 | 旧入口已恢复 |
+| :---: | :---: |
+| ![卸载时不勾选清除个人设置](images/windows-uninstall.png) | ![完成页确认旧版跟随入口已恢复](images/windows-restored.png) |
+
+右图展示满足条件时的结果。rc.2 接管时须有已启用的旧入口，卸载时需保留设置、跟随仍指向安装版且原程序通过校验。rc.1 及更早的安装程序没有保存入口，升级后无法补建。请在[常见问题](FAQ.md)中查看手动恢复方法。
+
+以上 Windows 图由项目中的 WPF 控件离屏渲染，安装与卸载图展示向导内容区域。任务、额度、用户目录和诊断状态均为示例。
 
 ## 动画动作
 
@@ -44,8 +88,8 @@
 
 本图为检查用联系表，不能替代安装用的 `spritesheet.webp`。安装文件位于 `codex-native/bjut-yanxiaobei/`。
 
-## 复现静态展示图
+## 生成基础预览
 
-在 Windows 仓库根目录运行 `scripts/Render-Previews.ps1`，输出到 `docs/images/`。脚本只使用本仓库素材和示例数据，不采集你的桌面，也不连接账号。
+在 Windows 仓库根目录运行 `.\scripts\Render-Previews.ps1 -OutputDirectory .test-output/preview`，可用示例数据生成基础封面和四种桌宠布局。这里的封面文案与示例任务另有调整。菜单、诊断、安装、更新、卸载和 Mac 界面图需要分别渲染。
 
 维护者重建动图时，可在安装 Pillow 的 Python 环境运行 `python scripts/Render-Animations.py`；它会生成增强版与原生版两套时序预览。

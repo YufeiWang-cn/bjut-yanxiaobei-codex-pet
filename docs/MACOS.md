@@ -2,15 +2,72 @@
 
 [返回首页](../README.md) · [常见问题](FAQ.md) · [隐私](PRIVACY.md)
 
-当前源码 0.2.12。删除或归档的会话会从任务活动中移除。右键选择“运行诊断”可查看本地状态和最近一次 GitHub 检查结果。需要最新结果时，请先点“检查更新”，再重新检测。不熟悉终端的人先看 [零基础安装步骤](BEGINNER.md) 的 C 部分：含打开终端、拖入文件夹、逐条命令和成功标志。也可双击包内 START-HERE.html。任务活动只跟踪 Codex，并保留 `Codex` 来源标识。下面的架构/签名内容保留作进阶参考。
+当前源码 0.2.12。使用 [0.2.12 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) 的读者请看下面的[源码构建说明](#正式版源码与验证范围)。如果只想下载可以直接打开的应用，请选 [0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。正式版不会自动切换到候选版。
 
-## 版本与验证边界
+## 候选版安装前的准备
+
+- 需要 **macOS 13 Ventura 或更新版本** 和已登录的 Codex。Electron 44 的系统要求见 [官方说明](https://www.electronjs.org/docs/latest/breaking-changes/#removed-macos-12-support)。
+- 点苹果菜单 → 关于本机。显示 Apple M 系列芯片时选 `arm64`，显示 Intel 处理器时选 `x64`。
+- 完整的 `.app` 自带 Electron，日常运行不需要 Node.js、终端或 API Key。
+
+## 下载、安装或升级 rc.2
+
+按芯片选择一行。首次安装推荐 DMG。ZIP 也包含完整的应用，适合需要解压后复制的用户。
+
+| 芯片 | 安装包 | 便携包 | DMG 校验文件 |
+| --- | --- | --- | --- |
+| Apple Silicon | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.zip) | [arm64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg.sha256) |
+| Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.zip) | [x64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg.sha256) |
+
+### 核对下载文件
+
+将 DMG 与同名的 `.dmg.sha256` 放在同一目录，在该目录运行与芯片对应的一条命令。看到 `OK` 后再安装。若校验失败，请重新下载两份文件。
+
+```sh
+# Apple Silicon
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.0-rc.2-arm64.dmg.sha256
+# Intel
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.0-rc.2-x64.dmg.sha256
+```
+
+使用 ZIP 时，在终端输入 `shasum -a 256 `（末尾留一个空格），将 ZIP 拖入终端后回车。与 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt) 中同名文件的校验值逐位比对，字母大小写不影响结果。
+
+### 签名与系统安全
+
+rc.2 使用本地临时签名，尚未做 Developer ID 签名和 Apple 公证。SHA256 用来核对下载内容，无法证明发布者身份。系统拦截时请核对来源和架构，选择自行审阅源码后在 Mac 上构建，或等候经签名、公证的版本。请勿关闭 Gatekeeper 或删除隔离属性来绕过检查。
+
+### 首次安装
+
+1. 双击 DMG 或完整解压 ZIP。将整个 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`，保留原名。系统目录不可写时，可双击映像中的应用，按提示选择“安装并启动”。
+2. 从安装位置打开应用。选择“仅本次运行”可以试用，登录时启动、应用内更新和菜单卸载都需要安装到上述目录。
+3. 确认桌宠或菜单栏图标出现，检查位置、面板开关和 Codex 连接。使用已安装的应用后即可推出磁盘映像。
+
+### 从旧版升级
+
+| 正在使用 | 操作 |
+| --- | --- |
+| 已安装 rc.1 | 右键选择“检查更新” → “立即更新”。等待校验、替换和重启。无法自动升级时，可按下一行手动操作。 |
+| 已安装 beta.4 | 旧更新器无法识别候选版号。先退出桌宠，保留原应用。打开新 DMG，双击其中的应用，核对原安装位置和版本后选择“升级并启动”。 |
+| 自行构建的 0.2.12 应用 | 先关闭旧登录项并退出桌宠，将原应用完整移到上述两个目录之外备份，再按首次安装步骤操作。 |
+| 仅运行过源码 | 退出源码版桌宠，保留设置目录，再按首次安装步骤操作。 |
+
+手动升级只处理两个标准目录中唯一的 `BJUT YanXiaoBei.app`。程序会核对应用标识、芯片架构、签名和版本。两处都装过、同名应用不匹配或没有写权限时，请先备份并核实安装位置，避免直接拖放覆盖。新版沿用同一用户的设置，升级后请到系统设置中核实登录项。
+
+### 日常使用和卸载 rc.2
+
+<img src="images/macos-electron-preview.png" width="410" alt="Mac 任务活动、额度和重置时间示例">
+
+图中为 Mac 界面和示例任务。右键角色或点菜单栏可以打开“检查更新”和“运行诊断”。诊断窗口显示上一次检查的结果。已安装的候选版可选择“卸载燕小北…”并保留设置。切回旧版后请核实登录项。详见 [rc.2 应用指南](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.0-rc.2/docs/MACOS.md)。
+
+## 正式版源码与验证范围
+
+以下各节只适用于 0.2.12 源码包。首次接触终端请先看[新手指南](BEGINNER.md)的 C 部分，或双击根目录 START-HERE.html。
 
 0.2.10 为仅有周额度的 Pro 账号增加“无 5H 限制”提示。用量计入周额度，菜单栏和 7D 行会显示剩余比例。升级旧 .app 需要重新构建。
 
 0.2.0 新增个人制作的 Electron Mac 增强版：独立桌宠、5H/7D 额度、可重置次数、折叠任务、状态动作、任务跳转和菜单栏入口。不依赖原生桌宠。
 
-本次开发环境是 Windows。共享逻辑、资源和实际 Electron 界面已经测试，**Mac 实机、签名/公证、系统通知与登录项尚未验收**。`bjut-yanxiaobei-macos.zip` 是源码运行/构建包，不是现成 DMG 或签名安装器。
+正式版 0.2.12 的开发环境是 Windows。共享逻辑、资源和实际 Electron 界面已经测试，**Mac 实机、签名/公证、系统通知与登录项尚未验收**。`bjut-yanxiaobei-macos.zip` 是源码运行/构建包，不是现成 DMG 或签名安装器。
 
 ## 1. 运行条件
 

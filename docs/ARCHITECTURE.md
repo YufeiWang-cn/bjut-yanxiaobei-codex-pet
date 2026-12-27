@@ -2,6 +2,14 @@
 
 [返回首页](../README.md)
 
+## 正式版与候选版
+
+本分支的程序、脚本和源码包版本为 0.2.12。下文说明这一版的实现。首页和使用指南也列出了 [0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，方便对照安装方式。[候选版架构说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.0-rc.2/docs/ARCHITECTURE.md) 介绍 Windows EXE、Mac 应用、跨版本更新和设置迁移。
+
+- 正式版只接收更高的正式版。候选版接收更高的候选版或正式版。文档更新不会改变更新通道。
+- 从 0.2.12 切换到 Windows 安装版时，rc.2 会在接管原有跟随启动时备份经过校验的旧入口。卸载后自动恢复的条件见[常见问题](FAQ.md)。
+- macOS 的登录项和跟随显示相互独立。卸载候选版应用后，切回旧版请核实登录项。
+
 ## 三种版本的职责
 
 ```text
