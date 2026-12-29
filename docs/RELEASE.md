@@ -24,7 +24,7 @@ node --test tests/test-release-version.cjs tests/test-source-audit.cjs tests/tes
 
 ## 构建和迁移
 
-- Windows 在源码根目录使用 Node.js 22.12 以上、.NET 10 SDK 和 PowerShell 7.4 以上，运行 `scripts/Test.ps1`、`tests/test-exe-parity.ps1`、`tests/Test-FollowRestore.ps1`、`tests/test-windows-signing.ps1`。用 `scripts/Build-WindowsExe.ps1` 生成安装包、便携包和独立校验清单。正式版另在空目录用 `scripts/Package.ps1 -OutputDirectory <legacy>` 打包兼容文件。两种构建必须分目录保存。
+- Windows 在源码根目录使用 Node.js 22.12 以上和 .NET 10 SDK。用默认脚本宿主运行 `powershell.exe -NoProfile -STA -File scripts/Test.ps1`。用 PowerShell 7.4 以上另跑 `tests/test-pet-window-restore.ps1`、`tests/test-exe-parity.ps1`、`tests/Test-FollowRestore.ps1`、`tests/test-windows-signing.ps1`。用 `scripts/Build-WindowsExe.ps1` 生成安装包、便携包和独立校验清单。正式版另在空目录用 `scripts/Package.ps1 -OutputDirectory <legacy>` 打包兼容文件。两种构建必须分目录保存。
 - `tests/Test-ExeMigration.ps1` 分别传入 beta.3、rc.1、rc.2 和 rc.3 原版 `-PreviousSetup` 及新 `-Setup`。测试 rc.2 和 rc.3 时另传 `-PreviousPortable` 指向同版本原始便携 ZIP，用 `-LegacyWindowsZip` 指向原版 0.2.12 脚本包，验证升级回滚、设置和跟随入口。`tests/Test-ExeHandoff.ps1 -Baseline <解压后的程序目录>` 验证跨进程更新，候选版加 `-ToStable` 验证转正式版，正式版默认模拟下一补丁版。
 - Windows 如需签名，给 EXE 构建脚本同时传入 `-SignTool`（Windows SDK 中 signtool.exe 的绝对路径）、`-SignThumbprint`（当前用户代码签名证书指纹）、`-TimestampUrl`（HTTPS RFC 3161 服务）。签名后复验主程序、卸载器、安装器与时间戳，再生成最终校验清单。默认未签名。
 - macOS 工作流在 release/v0.3.0 和 main 推送后，分别在 Apple Silicon 和 Intel 上重新构建 0.3.0 正式版。每种架构验证 beta.4 迁移、已发布 rc.1 至 rc.3 升级和下一补丁版模拟更新。每组保存 DMG、应用 ZIP 和两个 `.sha256`。检查 ZIP 启动、DMG 挂载、旧版迁移、更新回滚与卸载。常规 CI 使用临时签名。需要 Developer ID 与公证的发布须另行配置 `YXB_MAC_IDENTITY`、`YXB_MAC_NOTARIZE` 和相应凭据，重新构建、检查公证和首次打开。

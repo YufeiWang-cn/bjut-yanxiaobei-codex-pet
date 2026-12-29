@@ -67,7 +67,16 @@ function Test-CodexDesktopRunning {
 
 function Initialize-CodexWindowApi {
     if ('YanXiaoBei.WindowActivation' -as [type]) { return }
-    Add-Type -TypeDefinition @'
+    # Windows PowerShell includes these events in System.dll. PowerShell 7
+    # ships them in a separate assembly outside Add-Type's default references.
+    $compiler = @{}
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        $compiler.ReferencedAssemblies = @(
+            (Join-Path $PSHOME 'Microsoft.Win32.SystemEvents.dll'),
+            'System.Runtime.InteropServices', 'System.Collections'
+        )
+    }
+    Add-Type @compiler -TypeDefinition @'
 using System;
 using System.Text;
 using System.Collections.Generic;
