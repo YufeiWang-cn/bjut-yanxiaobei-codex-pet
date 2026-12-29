@@ -42,7 +42,7 @@ function summarizeReleaseNotes(value) {
 }
 function selectRelease(items, local) {
   if (!Array.isArray(items)) throw new Error('发布列表格式错误');
-  const releases = items.filter(r => r && !r.draft && version(r.tag_name) &&
+  const releases = items.filter(r => r && !r.draft && !r.prerelease && version(r.tag_name) &&
     Array.isArray(r.assets) && r.assets.some(a => /^bjut-yanxiaobei-(?:native|windows|macos)\.zip$/.test(a.name || '')) &&
     /^https:\/\/github\.com\/YufeiWang-cn\/bjut-yanxiaobei-codex-pet\/releases\/tag\/v?\d+\.\d+\.\d+$/.test(r.html_url || ''));
   releases.sort((a, b) => compare(b.tag_name, a.tag_name));

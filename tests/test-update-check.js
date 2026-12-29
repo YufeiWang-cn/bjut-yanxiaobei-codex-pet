@@ -23,6 +23,7 @@ assert.equal(releaseDownload('0.2.6','windows'),'https://github.com/YufeiWang-cn
 assert.equal(selectRelease([release('0.2.6')],'0.2.5').downloads.windows,releaseDownload('0.2.6','windows'));
 assert.equal(selectRelease([],'0.2.4').status,'no-release');
 assert.equal(selectRelease([{...release('9.0.0'),draft:true},release('0.2.4')],'0.2.3').latest,'0.2.4');
+assert.equal(selectRelease([{...release('9.0.0'),prerelease:true},release('0.2.4')],'0.2.3').latest,'0.2.4');
 assert.equal(selectRelease([{...release('9.0.0'),assets:[]},release('0.2.4')],'0.2.3').latest,'0.2.4');
 assert.equal(selectRelease([{...release('9.0.0'),html_url:'https://evil.example/bad'},release('0.2.4')],'0.2.3').latest,'0.2.4');
 assert.match(selectRelease([release('0.2.4')],'0.2.3').summary,/修复审批/);
@@ -34,6 +35,13 @@ assert.match(asciiJSON({summary:'燕小北'}),/^\{"summary":"\\u[0-9a-f]{4}/);
 assert.deepEqual(JSON.parse(asciiJSON({summary:'燕小北'})),{summary:'燕小北'});
 assert.equal(REQUEST_DEADLINE_MS,5000);
 assert.equal(selectAtomRelease(atom(['0.2.9','0.2.10']),'0.2.4').latest,'0.2.10');
+// EXE previews must never be offered to the script or macOS updaters, even without a prerelease flag.
+const previews=['0.3.0-beta.3','0.3.0-beta.2','0.3.0-beta.1'];
+const previewReleases=previews.map(tag=>release(tag));
+assert.equal(selectAtomRelease(atom([...previews,'0.2.12']),'0.2.11').latest,'0.2.12');
+assert.equal(selectRelease([...previewReleases,release('0.2.12')],'0.2.12').status,'current');
+assert.equal(selectAtomRelease(atom(previews),'0.2.12').status,'no-release');
+assert.equal(selectRelease(previewReleases,'0.2.12').status,'no-release');
 assert.equal(selectAtomRelease(atom(['0.2.3']),'0.2.4').status,'ahead');
 assert.equal(selectAtomRelease(atom([]),'0.2.4').status,'no-release');
 assert.match(selectAtomRelease(atom(),'0.2.4').summary,/修复代理 & 更新检查/);

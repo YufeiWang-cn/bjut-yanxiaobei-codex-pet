@@ -75,5 +75,5 @@ for(const element of document.querySelectorAll('[data-drag]')){
 }
 fetch('assets/animation-timing.json').then(r=>r.json()).then(profile=>{
  Object.assign(durations,profile.companion);warmFrames();paintFrame();window.pet.onState(update);return window.pet.getState();
-}).then(initial=>{if(!lastPacket)update(initial);}).catch(()=>{$('caption').textContent='资源加载失败';$('state-label').textContent='请完整解压';});
+}).then(initial=>{if(!lastPacket)update(initial);document.documentElement.dataset.ready='true';}).catch(()=>{$('caption').textContent='资源加载失败';$('state-label').textContent='请完整解压';});
 setInterval(quota,1000);

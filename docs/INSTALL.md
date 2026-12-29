@@ -8,7 +8,7 @@
 
 本项目为个人制作。只想换 Codex 自带桌宠外观：选原生素材版；要同时看额度和任务，按系统选 Windows 或 macOS 增强版。三种版本互不依赖，不需要都安装。
 
-[0.2.12 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) 提供 Windows 脚本包和 Mac 源码包。[0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 提供 Windows x64、Apple Silicon 和 Intel 的安装包、便携包及校验文件。已使用 rc.1 时可通过“检查更新”升级。正式版不会自动改用候选版。
+[0.3.0 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 提供 Windows x64、Apple Silicon 和 Intel 的安装包、便携包及校验文件，同时保留 Windows 脚本包和 Mac 源码包。正在使用 Windows EXE 或已安装的 Mac 应用 rc.1、rc.2、rc.3 时，右键“检查更新”，核实目标为 0.3.0 后点“立即更新”。无需先卸载。
 
 [查看安装和卸载界面](PREVIEW.md) · [Mac 安装、升级与构建](MACOS.md)。下面的 PowerShell 和 VBS 命令仅用于 Windows。
 
@@ -56,15 +56,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 先在客户端里切换到其他宠物或隐藏桌宠，再运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Uninstall-CodexPet.ps1 -Confirm:$false` 并刷新列表。加 `-RemoveBackups` 可一并删除本项目安装器产生的备份；加 `-WhatIf` 可先预览。不会删除 Codex 自己的偏好、账号或其他宠物。
 
-## Windows EXE 候选版
+## Windows EXE
 
-下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/YanXiaoBei-0.3.0-rc.2-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0-rc.2/SHA256SUMS.txt) 校验。程序适用于 Windows x64，内置 .NET 10 和 Node.js。安装、更新和卸载需系统提供 .NET Framework 4.8，更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
+下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0/YanXiaoBei-0.3.0-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0/YanXiaoBei-0.3.0-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0/SHA256SUMS.txt) 校验。程序适用于 Windows x64，内置 .NET 10 和 Node.js。安装、更新和卸载需系统提供 .NET Framework 4.8，更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
 
-1. 保持 Codex 运行，右键关闭旧桌宠。脚本版和 beta 版无法从更新提示直接升级到候选版，请手动安装一次。
-2. **安装版**运行 `YanXiaoBei-0.3.0-rc.2-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
+1. 保持 Codex 运行，右键关闭旧桌宠。脚本版自动更新仅替换脚本，切换到 EXE 时需要手动安装一次。
+2. **安装版**运行 `YanXiaoBei-0.3.0-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
 3. 位置、面板开关和跟随选择沿用同一用户的 `%LOCALAPPDATA%\BJUT-YanXiaoBei`。不必删除旧程序或清除设置。升级后请从右键菜单核实跟随选择和诊断中的版本号。
-4. 以后从右键选择“检查更新”，发现兼容的候选版或正式版后点“立即更新”。安装版和便携版都使用同一份 Setup 和 `SHA256SUMS.txt`，只更新各自的程序文件。不要用 `Update.vbs` 更新 EXE。
+4. 以后从右键选择“检查更新”，发现更高正式版后点“立即更新”。安装版和便携版都使用同一份 Setup 和 `SHA256SUMS.txt`，只更新各自的程序文件。不要用 `Update.vbs` 更新 EXE。
 5. 卸载安装版时，关闭桌宠后从 Windows“设置 → 应用 → 已安装的应用”中选择燕小北。默认保留个人设置。便携版先取消跟随，再关闭桌宠并移走解压目录。
+
+从 rc.3 起，试用其他 EXE 时会保留原来有效的跟随入口。希望改用当前副本时，先关闭跟随，等待至少 3 秒再开启。若安装向导提示无法备份，请保留旧程序，卸载后手动恢复跟随。 原路径在本地固定盘且旧 EXE 已确定移走时，启动新副本可修复失效入口。
 
 从 rc.2 起，安装时若旧脚本版或便携版已开启跟随，勾选“由安装版跟随 Codex 启动”会备份旧入口。想在卸载后切回旧版，请保留旧程序目录、跟随开关和个人设置。卸载时仍由安装版跟随且校验通过，旧入口会自动恢复，并尝试启动旧版跟随程序。如果 Codex 正在运行，旧桌宠可能会重新出现。未备份、已关闭跟随或已手动切换时请看 [常见问题](FAQ.md)。
 
@@ -129,13 +131,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 | `autostart-configured.flag` | 记住已做过跟随开关选择，避免关闭后被下次启动重置 |
 | `update-preferences.json` | 被忽略的 GitHub Release 版本号 |
 
-使用 Windows 0.2.8 至 0.2.11 独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 起，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
+使用 Windows 0.2.8 至 0.2.12 独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 起，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
 
 从 0.2.12 发起的更新会显示各阶段进度。网络短暂中断时会自动重试。已拿到官方校验文件但 ZIP 下载失败时，可以选择同版本的本地 Windows ZIP。校验未通过请重新下载。更新程序会等待新版窗口启动确认，超时会提示旧文件备份位置。若没有看到桌宠，请打开 Codex，再双击 `windows-companion/Start.vbs`。保留备份直到确认运行正常。
 
 遇到持续离线或任务不刷新时，右键“运行诊断”，根据提示检查环境后点“重新检测”。Windows 会请求 GitHub 的公开发布列表。只在主动点击“复制诊断报告”时写入剪贴板。
 
-**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.2.12/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.2.12.zip)并完整解压到旧目录之外。保留内层 ZIP，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.2.12。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
+**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.0.zip)并完整解压到旧目录之外。保留内层 ZIP，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.3.0。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
 
 0.2.9 起，只有独立的 Windows 安装目录可以原地安装 Windows 更新。若从 Git 仓库或完整多平台源码包运行，桌宠仍会检查更新，点击“立即更新”会提示并打开发布页。请通过 Git 更新源码，或把 Windows ZIP 解压到独立目录。
 
@@ -143,7 +145,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 
 若无法原地修复，请保留旧目录，将修复包内的 `bjut-yanxiaobei-windows.zip` 或[发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)的 Windows 独立包解压到新文件夹。若旧桌宠仍在运行，先关闭旧版的“跟随 Codex 启动”并退出旧桌宠，再运行新文件夹的 `windows-companion/Start.vbs`。需要跟随时，在新版右键重新开启。保留原有用户数据，无需清除设置或退出 Codex。
 
-增强版每次启动会联网检查 GitHub Release；启动检查失败会静默重试一次，右键燕小北 →“检查更新”可主动检查。Windows 脚本版先读取 GitHub 发布订阅，订阅不可用才尝试可能限流的 REST API，无需 GitHub 令牌。Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`；未开代理时尝试直连。Mac 使用系统代理。Mac 候选版安装后可校验并替换应用，源码版只打开发布页。发现更高版本后优先展示发布说明里的“新增 / 修复 / 优化”等条目；Windows 的长说明可换行、滚动阅读并点击“立即更新”。“忽略此版本”写入当前版本号，直到下一个更高版本才再提示；“暂时忽略”不写入偏好，下次启动仍会提醒。若作者尚未创建并填写新版 Release，本地改动不会凭空出现在更新提示中。原生素材版无法修改 Codex 宿主的右键菜单。
+增强版每次启动会联网检查 GitHub Release；启动检查失败会静默重试一次，右键燕小北 →“检查更新”可主动检查。Windows 脚本版先读取 GitHub 发布订阅，订阅不可用才尝试可能限流的 REST API，无需 GitHub 令牌。Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`；未开代理时尝试直连。Mac 使用系统代理。Mac 应用安装后可校验并替换应用，源码版只打开发布页。发现更高版本后优先展示发布说明里的“新增 / 修复 / 优化”等条目；Windows 的长说明可换行、滚动阅读并点击“立即更新”。“忽略此版本”写入当前版本号，直到下一个更高版本才再提示；“暂时忽略”不写入偏好，下次启动仍会提醒。若作者尚未创建并填写新版 Release，本地改动不会凭空出现在更新提示中。原生素材版无法修改 Codex 宿主的右键菜单。
 
 可选环境变量：`NODE_EXE` 指定 Node 可执行文件，`CODEX_EXE` 指定 Codex 可执行文件，`CODEX_HOME` 指定 Codex 数据目录，`YANXIAOBEI_DATA_DIR` 指定助手运行数据目录。平时不需要设置。
 

@@ -6,13 +6,19 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { TextDecoder } = require('node:util');
 const excludedDirs = new Set(['.git', '.codex', '.test-output', 'node_modules', 'dist', 'logs', 'sessions', '__pycache__', '.release-backups']);
-const topDirs = new Set(['codex-native', 'windows-companion', 'macos-companion', '.github', 'docs', 'scripts', 'tests']);
+const topDirs = new Set(['codex-native', 'windows-companion', 'windows-exe', 'macos-companion', '.github', 'docs', 'scripts', 'tests']);
 const topFiles = new Set(['README.md', 'CHANGELOG.md', 'LICENSE.md', '.gitignore', '.gitattributes', 'VERSION.txt', 'START-HERE.html']);
+// Platform ZIPs include convenience copies at the archive root; accept only byte-identical copies.
+const aliases = new Map([
+  ['Uninstall.command','macos-companion/Uninstall.command'],
+  ['Uninstall.vbs','windows-companion/Uninstall.vbs'],
+  ['Update.vbs','windows-companion/Update.vbs'],
+]);
 const binaryExtensions = new Set(['.png', '.gif', '.webp']);
-const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py']);
+const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py', '.cs', '.csproj']);
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 function privateFile(name) {
-  return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
+  return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
     /(?:\.(?:log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(?:db|sqlite)-[^.]+)$/i.test(name) || /^(?:Thumbs\.db|Desktop\.ini|\.DS_Store)$/i.test(name);
 }
 function secretLike(text) {
@@ -32,6 +38,9 @@ function audit(root, { syntax = true, complete = true } = {}) {
   function walk(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a,b)=>a.name.localeCompare(b.name))) {
       const absolute = path.join(dir, entry.name), relative = path.relative(root, absolute).split(path.sep).join('/');
+      // A linked worktree has a gitdir pointer file in place of the usual .git directory.
+      if (relative === '.git' && entry.isFile()) { excluded.push(relative); continue; }
+      if (entry.isDirectory() && /^windows-exe\/(?:obj|bin|\.vs)$/.test(relative)) { excluded.push(relative + '/'); continue; }
       if (entry.isSymbolicLink()) { fail(relative, 'symlink/reparse point is not publishable'); continue; }
       if (entry.isDirectory()) {
         if (excludedDirs.has(entry.name.toLowerCase())) { excluded.push(relative + '/'); continue; }
@@ -40,7 +49,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
       }
       if (!entry.isFile()) { fail(relative, 'unsupported filesystem entry'); continue; }
       if (privateFile(entry.name)) { excluded.push(relative); continue; }
-      if (dir === root && !topFiles.has(entry.name)) fail(relative, 'unlisted top-level file would be omitted from release');
+      if (dir === root && !topFiles.has(entry.name) && (complete || !aliases.has(entry.name))) fail(relative, 'unlisted top-level file would be omitted from release');
       const data = fs.readFileSync(absolute), ext = path.extname(entry.name).toLowerCase();
       const item = { path: relative, bytes: data.length, sha256: sha256(data), checks: ['read', 'sha256'] }; files.push(item);
       if (binaryExtensions.has(ext)) {
@@ -79,23 +88,52 @@ function audit(root, { syntax = true, complete = true } = {}) {
   walk(root);
   if (complete) {
     for (const name of [...topFiles, ...topDirs]) if (!fs.existsSync(path.join(root,name))) fail(name, 'required source entry missing');
+  } else {
+    for (const [name, source] of aliases) {
+      const copy=files.find(file=>file.path===name);
+      if (copy && copy.sha256!==files.find(file=>file.path===source)?.sha256) fail(name,'launcher differs from '+source);
+    }
   }
   function json(relative) {
     try { return JSON.parse(texts.get(relative)); } catch { fail(relative,'required metadata missing/invalid'); return null; }
   }
   const version = texts.get('VERSION.txt')?.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version || '')) fail('VERSION.txt','invalid version');
+  // Native apps must agree. VERSION.txt belongs to the stable scripts.
+  const windowsVersion = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)<\/Version>/)?.[1];
+  let macVersion;
   if (complete) {
+    if (!windowsVersion) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE version');
+    else for (const [file, marker] of Object.entries({
+      'windows-exe/START-HERE.html': /<title>燕小北 Windows EXE · ([^<]+)<\/title>/,
+      'windows-exe/README.md': /^# 燕小北 Windows EXE · (\S+)/m,
+      'README.md': windowsVersion.includes('-') ? /^\*\*Windows EXE 候选版 ([^*]+)\*\*/m : /^\*\*Windows EXE 正式版 ([^*]+)\*\*/m,
+      'CHANGELOG.md': windowsVersion.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : /^## (\d+\.\d+\.\d+)(?:\s|$)/m,
+    })) {
+      if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE version differs from project');
+    }
+    if (windowsVersion && !windowsVersion.includes('-') && version !== windowsVersion) fail('VERSION.txt', 'stable EXE and script versions differ');
+    for (const file of ['scripts/Assemble-Release.cjs','scripts/Set-ReleaseVersion.cjs','scripts/Render-ReleaseDocs.cjs',
+      'tests/test-release-version.cjs','tests/test-release-assets.cjs','tests/Test-LegacyUpgrade.ps1',
+      'tests/test-windows-signing.ps1','docs/RELEASE.md']) {
+      if (!texts.has(file)) fail(file, 'missing release tool, documentation or test');
+    }
+    for (const file of ['scripts/Build-WindowsSetup.ps1', 'scripts/WindowsExeVersion.ps1', 'tests/Test-WindowsSetup.ps1', 'tests/Test-ExeMigration.ps1',
+      'windows-exe/setup/Installation.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
+      'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs', 'windows-exe/setup/TempCleanup.cs',
+      'windows-exe/setup/Upgrade.cs', 'windows-exe/setup/ReleaseVersion.cs', 'windows-exe/Preferences.cs', 'windows-exe/UpdateTransfer.cs', 'windows-exe/UpdateDownload.cs',
+      'windows-exe/UpdatePrompt.cs', 'windows-exe/DownloadTests.cs', 'tests/SetupUpdateTests.cs',
+      'tests/UpdateFixture.cs', 'tests/Test-ExeHandoff.ps1']) {
+      if (!texts.has(file)) fail(file, 'missing Windows installer source');
+    }
     // Historical versions in upgrade instructions must not satisfy the current release checks.
     const markers = {
       'README.md': '当前版本 **'+version+'**',
-      'docs/MACOS.md': '当前源码 '+version+'。',
-      'macos-companion/README.md': '当前源码 '+version+'。',
       'windows-companion/Updater.ps1': "'BJUT-YanXiaoBei-Updater/"+version+"'",
       'scripts/Repair-Legacy.ps1': "-TargetVersion '"+version+"'",
       'docs/releases/repair.txt': '离线修复至 '+version,
     };
-    for (const platform of ['windows','macos','native']) markers['docs/releases/'+platform+'.md']='当前源码 **'+version+'**';
+    for (const platform of ['windows','native']) markers['docs/releases/'+platform+'.md']='当前源码 **'+version+'**';
     for (const [file, marker] of Object.entries(markers)) {
       if (!texts.get(file)?.includes(marker)) fail(file, 'current version differs from VERSION.txt');
     }
@@ -113,7 +151,27 @@ function audit(root, { syntax = true, complete = true } = {}) {
   }
   if (fs.existsSync(path.join(root,'macos-companion'))) {
     const pkg=json('macos-companion/package.json'), lock=json('macos-companion/package-lock.json');
-    if (pkg?.version !== version || lock?.version !== version || lock?.packages?.['']?.version !== version) fail('macos-companion/package.json','version mismatch');
+    macVersion=pkg?.version;
+    if (!/^(?:0|[1-9]\d{0,7})(?:\.(?:0|[1-9]\d{0,7})){2}(?:-rc\.[1-9]\d{0,7})?$/.test(macVersion || '')) fail('macos-companion/package.json','invalid Mac version');
+    if (complete && windowsVersion!==macVersion) fail('macos-companion/package.json','Windows and macOS app versions differ');
+    if (lock?.version !== macVersion || lock?.packages?.['']?.version !== macVersion) fail('macos-companion/package-lock.json','version differs from Mac package');
+    const repository = complete || texts.has('docs/releases/macos.md');
+    const macReadme = repository ? 'docs/releases/macos.md' : 'README.md';
+    const macMarkers = {
+      'docs/MACOS.md': /^当前源码 ([\w.-]+)。/m,
+      'macos-companion/README.md': /^当前源码 ([\w.-]+)。/m,
+      'macos-companion/START-HERE.html': /<title>燕小北 · macOS 使用说明 · ([^<]+)<\/title>/,
+      'CHANGELOG.md': macVersion?.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : /^## (\d+\.\d+\.\d+)(?:\s|$)/m,
+      [macReadme]: /^当前源码 \*\*([^*]+)\*\*/m,
+    };
+    if (repository) macMarkers['README.md'] = macVersion?.includes('-') ? /^\*\*macOS 候选版 ([^*]+)\*\*/m : /^\*\*macOS 正式版 ([^*]+)\*\*/m;
+    for (const [file, marker] of Object.entries(macMarkers)) {
+      if (texts.get(file)?.match(marker)?.[1] !== macVersion) fail(file, 'Mac version differs from package.json');
+    }
+    if (!texts.get(macReadme)?.includes('共享脚本版本 '+version+'。')) fail(macReadme,'shared script version differs from VERSION.txt');
+    for (const file of ['lib/releases.cjs','lib/version.cjs','lib/settings.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','scripts/test-installed.cjs','tests/maintenance.test.cjs','tests/releases.test.cjs','tests/settings.test.cjs']) {
+      if (!texts.has('macos-companion/'+file)) fail('macos-companion/'+file,'missing Mac application source');
+    }
     const manifest=json('macos-companion/assets/manifest.json');
     if (manifest && Object.keys(manifest).length !== 63) fail('macos-companion/assets/manifest.json','expected 63 shared resources');
     for (const [relative, expected] of Object.entries(manifest || {})) {
@@ -137,7 +195,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
     }
   }
   if (texts.has('codex-native/bjut-yanxiaobei/pet.json') && json('codex-native/bjut-yanxiaobei/pet.json')?.spriteVersionNumber !== 2) fail('codex-native/bjut-yanxiaobei/pet.json','expected v2 sprite format');
-  return { version, fileCount: files.length, excluded, errors, files, note: 'Static checks and per-file hashes; not a security certification or Mac hardware test.' };
+  return { version, windowsVersion, macVersion, fileCount: files.length, excluded, errors, files, note: 'Static checks and per-file hashes; not a security certification or Mac hardware test.' };
 }
 if (require.main === module) {
   try {
@@ -146,6 +204,8 @@ if (require.main === module) {
     const result=audit(root,{complete});
     if(reportPath) { fs.mkdirSync(path.dirname(path.resolve(reportPath)),{recursive:true}); fs.writeFileSync(reportPath,JSON.stringify(result,null,2)+'\n'); }
     for(const error of result.errors) console.error('FAIL '+error.file+': '+error.issue);
+    if (result.windowsVersion) console.log('Windows EXE v'+result.windowsVersion);
+    if (result.macVersion) console.log('macOS v'+result.macVersion);
     console.log(`${result.errors.length ? 'FAIL' : 'PASS'} v${result.version}: ${result.fileCount} public files read/hashed; ${result.excluded.length} generated/private paths excluded; ${result.errors.length} errors.`);
     process.exitCode=result.errors.length?1:0;
   } catch(error) { console.error(error.message); process.exitCode=1; }

@@ -1,25 +1,32 @@
 # BJUT 燕小北 · macOS 增强版源码包
 
-当前源码 **0.2.12**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
+当前源码 **0.3.0**。本包供自行构建使用。Mac 版本见 `macos-companion/package.json`，根目录 `VERSION.txt` 记录共享脚本版本 0.3.0。双击根目录 **START-HERE.html** 阅读分步指南，Mac 应用版说明见 `macos-companion/START-HERE.html`。
 
-想直接安装 Mac 应用，可在 [v0.3.0-rc.2 预发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 选择 Apple Silicon 或 Intel 的 DMG 或应用 ZIP，按 [Mac 指南](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/MACOS.md) 校验和安装。已安装 rc.1 可右键选择“检查更新”。正式版不会自动改用候选版。以下说明适用于 0.2.12 源码包。
+**直接使用应用**时可在 [v0.3.0 正式版发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 下载对应芯片的 DMG 或完整应用 ZIP。Apple Silicon 选 `arm64`，Intel 选 `x64`，对照 `SHA256SUMS.txt` 校验后安装。无架构后缀的 `bjut-yanxiaobei-macos.zip` 是本源码包。
 
-0.2.12，个人制作，非官方产品。优先读取 Codex App Server 运行时状态并增强新环境路径兼容，覆盖顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务；数据桥支持自动重连和来源诊断，会话索引增量读取，动画帧预加载并避免无变化重绘。任务活动只跟踪 Codex，普通 ChatGPT 聊天不读取、不展示，折叠任务面板保留 `Codex` 来源标识；短暂自动审批保持进行中，明确排除子任务。无论是否开启跟随显示，观察到 Codex 退出后桌宠都会退出。
+已安装 beta.4、rc.1、rc.2 或 rc.3 的用户可右键选择“检查更新”，核对目标为 0.3.0 后点“立即更新”。没有提供应用内更新时，退出旧桌宠，保留原应用与设置，打开新 DMG 或完整解压的应用 ZIP 中的 `BJUT YanXiaoBei.app`，核对版本和安装位置后选“升级并启动”。
 
-删除或归档的会话会从任务活动中移除。右键菜单可打开离线“使用说明”、运行诊断和主动检查更新；启动也会检查 GitHub Release，失败时会静默重试一次。新安装默认跟随 Codex 显示，首次运行打包 .app 时尝试设置登录项；源码包不能直接登录自启，未签名 .app 是否成功仍需系统验证。更新查询跟随系统代理，只打开发布页，不自动覆盖源码。为避免误触，卸载不放入桌宠菜单；请双击发布包根目录的 `Uninstall.command`，可选择保留或清除数据。
+个人制作，非官方产品。要求 macOS 13+ 和已登录的 Codex。默认使用本地临时签名，Developer ID 签名、Apple 公证、登录项实机验收待完成。遇到系统拦截时先核验来源，不要绕过 Gatekeeper。
 
-要求 macOS 13+；本包是源码，不是签名/公证的 DMG 或现成 .app。代码与跨平台界面已测试，Mac 实机待验收。
+## 从源码构建
 
-桌宠按实际时长显示额度。确认 Pro 账号只有周额度时，5H 行显示“∞ 无 5H 限制”，7D 行和菜单栏显示剩余周额度。已安装的 .app 需要重新构建。
+1. 安装 Node.js 22.12+，完整解压。打开终端，进入 `macos-companion`。
+2. 依次运行 `npm ci`、`npm run prepare-assets`、`npm test`。
+3. 在苹果菜单 → 关于本机查看芯片。Apple Silicon 运行 `npm run dist:arm64`，Intel 运行 `npm run dist:x64`。仅需 .app 时可改用 `npm run pack:arm64` 或 `npm run pack:x64`。
+4. 首次安装时从 `dist` 打开 DMG，将完整的 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`。若存在两份应用或同名应用不匹配，先备份并核对，避免直接覆盖。启动后核实面板、连接设置和登录项，再推出映像。
+5. 连接失败可右键选择 Codex 应用和 CLI，或运行诊断。不要上传登录文件。
 
-卸载前先退出桌宠；仅将 Mac 核心目录移入废纸篓，不移动整个解压根目录，保留其他平台、共享文档和个人文件。全部清除的数据也可从废纸篓恢复；已复制到“应用程序”目录的 .app 请另行移除。Git 源码仓库不可使用发布包卸载入口。
+从自行构建的 0.2.12 旧应用切换到新版时，请先关闭旧登录项并退出桌宠，将原应用移到上述两个目录之外备份，再按首次安装步骤操作。保留数据目录以沿用原设置。
 
-1. 安装 Node.js 22.12+，完整解压。
-2. 终端进入 macos-companion，依次运行 npm ci、npm run prepare-assets、npm test。
-3. Apple Silicon 运行 npm run pack:arm64，Intel 运行 npm run pack:x64。
-4. 将 dist 中的完整 BJUT YanXiaoBei.app 复制到应用程序目录，之后双击，无需常驻终端。
-5. 连接失败可从右键选择 Codex 应用和 CLI；不要上传登录文件。
+任务活动只跟踪 Codex，删除或归档的会话会从列表中移除。仅有周额度的 Pro 账号在 5H 行显示“∞ 无 5H 限制”，7D 行和菜单栏显示剩余周额度。新安装默认跟随 Codex 显示，打包应用首次运行会尝试设置登录项。观察到 Codex 退出后桌宠会退出。
 
-源码试用可 npm start（前台终端）或装好依赖后运行 Start.command（后台）；纯演示 npm run demo 不连接账号。
+## 更新和卸载
+
+启动时自动检查更新，右键“检查更新”也可主动查询。正式版只接收更高的正式版。已安装的新版应用可通过“立即更新”下载匹配架构的 DMG 和同名 `.dmg.sha256`，下载期间可取消。校验通过后原地替换并重启，保留设置。替换或启动失败时尝试回滚。源码运行和“仅本次运行”只打开发布页。切换到已安装应用时，先退出桌宠，保留设置目录再安装。
+
+- 卸载应用请从菜单选择“卸载燕小北…” → “卸载并保留设置”。确认后关闭登录项，将当前安装的应用移入废纸篓。切回旧版后需核对登录项和跟随显示。另行确认清除时仅移除已知偏好、设置备份与缓存，保留未知文件及 Codex 数据。
+- 卸载源码包先退出桌宠，再双击根目录的 `Uninstall.command`。它只处理 Mac 源码包及对应入口，保留其他平台、共享文档和已安装应用。Git 仓库不支持此入口。继续使用应用时请保留共享设置。
+
+安装依赖后，前台运行用 `npm start`，后台运行用 `Start.command`。纯演示用 `npm run demo`，不连接账号。
 
 签名限制、首次连接、右键操作、登录项、更新和卸载见 docs/MACOS.md；隐私见 docs/PRIVACY.md。重置次数只显示，不兑换。代码许可见 LICENSE.md；角色图片不适用 MIT，使用限制见 docs/FAQ.md。

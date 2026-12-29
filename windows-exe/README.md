@@ -1,0 +1,92 @@
+# 燕小北 Windows EXE · 0.3.0
+
+[Windows x64 正式版 0.3.0](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 提供 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0/YanXiaoBei-0.3.0-win-x64-Setup.exe)、[便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0/YanXiaoBei-0.3.0-win-x64.zip) 和 [校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.0/SHA256SUMS.txt)。已使用 rc.1、rc.2 或 rc.3 时，可从右键菜单选择“检查更新”，核对版本后点“立即更新”。[查看安装、诊断和卸载图解](../docs/PREVIEW.md)。
+
+应用内置 .NET 10 和 Node.js。安装、更新和卸载使用 Windows 的 .NET Framework 4.8，更新和卸载时还会调用系统自带的 Windows PowerShell 5.1 清理临时文件。安装版与便携版任选其一。当前 EXE 未签名，手动下载时请核对来源，并对照同一版本的 `SHA256SUMS.txt` 校验文件。
+
+## 安装和首次启动
+
+1. 保持 Codex 桌面端运行并登录。如果正在使用旧版燕小北，右键角色选择“关闭桌宠”。无需删除旧目录。
+2. 双击本版 `YanXiaoBei-0.3.0-win-x64-Setup.exe`（使用已发布包时按实际版本号选择）。安装位置固定为 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，只对当前用户生效，无需管理员权限。
+3. 核对跟随选项和桌面快捷方式，点击“安装”。已安装时可点“重新安装”修复缺失的程序文件。
+4. 选“立即启动”或从开始菜单打开“燕小北”。若只点“完成”且开启了跟随，下一次打开 Codex 时会自动启动。
+
+想免安装试用，可将 `YanXiaoBei-0.3.0-win-x64.zip` 完整解压到独立目录，保留 `runtime` 文件夹，双击 `YanXiaoBei.exe`。便携版没有系统卸载记录。请勿将两种程序混放。
+
+## 从 Windows 脚本版或 beta 版迁移
+
+**从脚本版切换到 EXE 请手动安装一次。** beta.1 和 beta.2 只能打开发布页。beta.3 可直接检查 0.3.0 正式版。0.2.12 脚本版仍可继续使用。
+
+1. 保持 Codex 运行，右键旧桌宠选择“关闭桌宠”。无需卸载或清除设置。
+2. 按上节操作。旧安装版直接运行新版 Setup。便携版将新版 ZIP 完整解压到独立目录，保留原目录以便回退。脚本用户任选其一。
+3. 启动新版，检查窗口位置、额度气泡和任务面板，再从右键菜单核实“跟随 Codex 启动”。在“运行诊断”中核对版本。
+
+- 脚本版、便携版和安装版共用当前用户的 `%LOCALAPPDATA%\BJUT-YanXiaoBei`。不用选择旧目录。安装时原样保留窗口位置、额度气泡和任务面板开关、已忽略的更新版本与本地状态缓存。后续修改偏好会影响共用它的其他版本。Codex 账号文件和会话不参与迁移。
+- 新用户默认跟随 Codex 启动。已有用户默认沿用原来的选择。保持勾选会让安装版接管原来的跟随入口，取消勾选会关闭共用的跟随开关。遇到同名的其他应用快捷方式，请先改名或取消对应选项。
+- 试用其他 EXE 时会保留原来有效的跟随入口。希望改用当前副本时，先关闭跟随，等待至少 3 秒再开启。若安装向导提示无法备份，请保留旧程序，卸载后手动恢复跟随。
+- 从 rc.2 起，安装版接管已开启跟随的脚本版或便携版时会将原入口路径和关键启动文件的 SHA256 保存到当前用户的 Windows 卸载记录。若打算稍后切回，请保留旧程序目录。重新安装和应用内更新会沿用已有备份。
+- 安装和卸载会等待本项目的跟随程序正常退出。提示文件被占用时，先关闭桌宠，再点“重试”。常规失败会恢复原程序、注册记录、快捷方式和设置。如果原跟随程序已退出，回滚后可手动启动原版一次，或下次登录恢复。若提示回滚不完整，请保留提示的备份目录。
+- 同一时间只能运行一个燕小北。桌宠右键菜单中的“运行诊断”会检查本机运行环境、任务、额度和 GitHub，报告不包含会话标题、账号、路径或原始错误。
+
+## 在桌宠内更新
+
+1. 桌宠启动后会自动检查 GitHub，也可右键选择“检查更新”。候选版会检查更高的候选版和正式版，跳过 beta 版。正式版只接收更高的正式版。分支提交和 Actions 测试包不会触发更新。
+2. 发现新版时，先阅读更新说明。点击“立即更新”才开始下载，下载期间可以取消。选择“忽略此版本”后，仍可通过右键手动检查。
+3. 保持 Codex 运行。安装版和便携版都会使用同一份新版 Setup 和 `SHA256SUMS.txt` 核对 SHA256。校验通过后，更新程序会在原目录逐个替换程序文件，保留设置和其他文件，然后重新启动桌宠。便携版只使用安装包中的程序文件，不会增加系统安装记录。
+
+程序优先用 GitHub API 核对发布附件。API 不可用时，候选版会尝试从发布订阅读取版本，再核对校验清单中的 Setup 文件名和安装包响应头。订阅不标明预发布状态，正式版此时只提供手动核对入口。如提示发布列表不完整，请稍后重试或打开发布页。新版窗口未能启动时，更新程序会尝试恢复并重启原版。
+
+下载中断或校验失败时，当前桌宠继续运行。程序文件替换失败时会尝试回滚。若提示回滚不完整，请保留提示的备份目录。也可打开 [GitHub 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases) 手动更新。下载后先关闭桌宠，安装版运行新版 Setup，便携版解压到新目录。请勿用脚本版 `Update.vbs` 更新 EXE。
+
+## 卸载和切回
+
+卸载前请关闭桌宠。在 Windows“设置 → 应用 → 已安装的应用”中搜索“燕小北”并选择卸载，或运行安装目录里的 `Uninstall.exe`。默认保留个人设置，重装可恢复原偏好。只有勾选清除设置并再次确认，才会清理本项目的共享偏好和缓存。已经切回其他版本的跟随入口会保留。安装目录中的个人文件不会随程序删除。
+
+卸载程序会从临时副本运行，退出后自动清理该副本和本次创建的空目录。若系统策略限制 Windows PowerShell，更新或卸载可能无法完成，请根据提示处理。
+
+**自动切回旧版**。保留设置卸载时，如果跟随仍开启、当前入口仍指向安装版、原程序通过校验，就会自动恢复旧入口，并尝试启动旧版跟随程序。此时若 Codex 仍在运行，旧桌宠可能会重新出现。跟随程序暂时启动失败时，快捷方式仍保留，下次登录 Windows 时生效。
+
+**跳过恢复的情况**。只有本地旧程序的版本和关键启动文件均通过校验才会恢复。关闭跟随、清除设置、旧版已移走或校验失败时跳过恢复。手动切换的入口或同名的其他应用快捷方式都不会被覆盖。卸载成功后，入口备份随卸载登记项一起清除。
+
+**没有备份时**。rc.1 和更早的安装程序没有保存原入口，升级后也无法推断旧版路径。请启动旧版 `windows-companion/Start.vbs` 或便携版 `YanXiaoBei.exe`，右键开启“跟随 Codex 启动”。如果已经勾选，请先关闭该选项，等待至少 3 秒再开启。
+
+便携版移除前先取消跟随，等待约 3 秒再关闭桌宠并移走解压目录。更多操作见 [离线使用说明](START-HERE.html)。
+
+## 构建和验证
+
+在 Windows x64 的项目根目录执行，使用 PowerShell 7.4 或以上版本、.NET 10 SDK 和 Windows 的 .NET Framework 4.8。首次构建需要获取 .NET 运行时包和官方 Node.js 22.24.0 Windows x64 压缩包。可通过 `-Dotnet` 指定 SDK 可执行文件，或用 `-NodeArchive` 指向已下载的原始 ZIP。脚本会校验压缩包和内置可执行文件。
+
+```powershell
+pwsh -NoProfile -File scripts/Build-WindowsExe.ps1
+pwsh -NoProfile -STA -File tests/test-exe-parity.ps1
+pwsh -NoProfile -File tests/Test-FollowRestore.ps1
+$folder = 'dist/0.3.0/YanXiaoBei-0.3.0-win-x64'
+pwsh -NoProfile -File tests/Test-WindowsSetup.ps1 -Setup "$folder-Setup.exe"
+pwsh -NoProfile -File tests/Test-ExeHandoff.ps1 -Baseline $folder
+pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $folder
+```
+
+跟随恢复测试在独立目录中使用原版 `Start.vbs` 启动测试观察器，检查启动参数、工作目录、进程和关闭跟随后的退出行为。不会替换当前用户的启动项。
+
+如有 beta.3、rc.1、rc.2 和 rc.3 的原版安装包，请将每一版的 `SHA256SUMS.txt` 放在同版 Setup 旁，分别执行迁移测试。请按实际位置修改示例路径。
+
+```powershell
+$previous = 'dist/0.3.0-beta.3/YanXiaoBei-0.3.0-beta.3-win-x64-Setup.exe'
+pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup $previous -Setup "$folder-Setup.exe"
+$previous = 'dist/0.3.0-rc.1/YanXiaoBei-0.3.0-rc.1-win-x64-Setup.exe'
+pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup $previous -Setup "$folder-Setup.exe"
+foreach ($rc in '0.3.0-rc.2','0.3.0-rc.3') {
+    $previous = "dist/$rc/YanXiaoBei-$rc-win-x64"
+    pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup "$previous-Setup.exe" -PreviousPortable "$previous.zip" -Setup "$folder-Setup.exe" -LegacyWindowsZip 'dist/0.2.12/bjut-yanxiaobei-windows.zip'
+}
+```
+
+迁移测试使用独立目录和临时注册表项，验证旧设置、覆盖安装、回滚和卸载。beta.3 覆盖关闭跟随后的手动升级，rc.1 覆盖原先开启跟随但没有入口备份的情况。rc.2 和 rc.3 用例先接管 0.2.12 的旧跟随入口，再检查跨版本更新和卸载恢复。跨进程测试使用隔离程序与模拟下载。完整步骤见[发布验收](../docs/RELEASE.md)。
+
+- 构建时使用 [项目文件](YanXiaoBei.csproj) 的版本号，只改写发布副本中的数据桥版本。原始 XAML、57 帧素材、动画时间表和数据桥均取自 `windows-companion`。
+- 如需提供应用内更新，请在本项目的 GitHub Release 中使用 `v<版本号>` 标签，上传同一次构建的 `YanXiaoBei-<版本号>-win-x64-Setup.exe` 和 `SHA256SUMS.txt`，保留原文件名。建议同时上传便携 ZIP 供手动下载。beta 和 rc 请勾选预发布。
+- 离线自检使用临时目录，验证窗口生命周期、设置恢复、跟随快捷方式、任务、额度、诊断和子进程恢复。模拟下载测试覆盖重定向、大小限制、校验失败、取消和重试。构建脚本随后生成 ZIP，编译安装程序并在隔离环境中测试安装和卸载，重新解压 ZIP 逐文件核对内容，最后写入两个产物的 SHA256 校验值。已有同名产物时会停止。日常开发可追加 `-SkipArchive`，只输出到 `.test-output`。
+- 界面对比测试在同一 WPF 环境下按四种 DPI 渲染新旧面板，比较像素并测量重复状态的处理时间和当前线程分配量。结果仅反映该项操作。
+- 跨进程测试需要保持 Codex 运行。脚本在临时目录编译两份使用独立单实例锁的测试程序，模拟 GitHub 提供的安装包和校验清单，验证启动失败回滚、成功升级、首次渲染及临时文件清理。测试包只在本机使用。
+- Codex 正在运行且已登录时，可给 `Test-WindowsExe.ps1` 追加 `-Live`。此检查读取当前账号的任务和额度，并查询 GitHub。它使用隔离目录和透明测试窗口，不写入原桌宠设置。
+- 旧版回归仍使用 `powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File scripts/Test.ps1`，需提供 Node.js 22 或以上版本。macOS 实机测试另行执行。

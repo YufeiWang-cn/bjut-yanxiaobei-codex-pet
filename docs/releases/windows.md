@@ -1,18 +1,18 @@
 # BJUT 燕小北 · Windows 独立增强版
 
-当前源码 **0.2.12**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
+当前源码 **0.3.0**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
-本包为 Windows 脚本版。`Update.vbs` 只更新脚本版。想试用 [0.3.0-rc.2 预发布版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，请先右键关闭桌宠，保留旧目录和设置，运行 Setup 或将便携版 ZIP 解压到新目录。安装版接管原已开启的跟随时会备份旧入口。保留设置卸载、入口仍归安装版且原程序通过校验时会恢复旧版跟随。
+本包为 Windows 脚本版。`Update.vbs` 只更新脚本版。想改用 EXE，请先从 [0.3.0 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 下载安装包或便携包。右键关闭桌宠，保留旧目录和设置，运行 Setup 或将便携版 ZIP 解压到新目录。安装版接管原已开启的跟随时会备份旧入口。从 rc.3 起，试用其他 EXE 时会保留原来有效的跟随入口。希望改用当前副本时，先关闭跟随，等待至少 3 秒再开启。若安装向导提示无法备份，请保留旧程序，卸载后手动恢复跟随。保留设置卸载、入口仍归安装版且原程序通过校验时会恢复旧版跟随。
 
 一个带额度气泡和任务活动面板的独立桌宠。无需安装原生素材版；需要 Windows、已登录的 Codex 桌面客户端和 Node.js。
 
-当前版本 0.2.12 优先使用 Codex App Server 的运行时状态，覆盖顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务，兼容全新用户目录、MSIX 安装、不同会话字段与 App Server 返回的数据路径。数据桥支持自动重连、来源诊断和原子状态缓存；会话索引增量读取，动画帧预加载并避免无变化重绘。任务活动只跟踪 Codex，普通 ChatGPT 聊天不读取、不展示；任务行保留 `Codex` 来源标识。更新可从右键“检查更新”点击“立即更新”，也可双击根目录 `Update.vbs`；卸载只通过根目录 `Uninstall.vbs` 进入，可选择保留或清除设置。Codex 退出后桌宠会在约 1 秒内自动关闭。详见 docs/INSTALL.md。
+当前版本 0.3.0 优先使用 Codex App Server 的运行时状态，覆盖顶层 `cli`、`vscode`、`exec` 与 `appServer` 任务，兼容全新用户目录、MSIX 安装、不同会话字段与 App Server 返回的数据路径。数据桥支持自动重连、来源诊断和原子状态缓存；会话索引增量读取，动画帧预加载并避免无变化重绘。任务活动只跟踪 Codex，普通 ChatGPT 聊天不读取、不展示；任务行保留 `Codex` 来源标识。更新可从右键“检查更新”点击“立即更新”，也可双击根目录 `Update.vbs`；卸载只通过根目录 `Uninstall.vbs` 进入，可选择保留或清除设置。Codex 退出后桌宠会在约 1 秒内自动关闭。详见 docs/INSTALL.md。
 
 从 0.2.11 开始，点击“立即更新”后，桌宠会先在后台下载新版，校验通过才退出。下载失败或安装包不完整时，当前版本继续运行。
 
-0.2.12 会清理已删除或归档的会话，右键“运行诊断”可检查任务和额度来源。从本版发起更新时，下载会自动重试，安装后会等待新版桌宠启动确认。若提示未确认启动，请保留备份，打开 Codex 后再双击 `windows-companion/Start.vbs`。
+0.3.0 会清理已删除或归档的会话，右键“运行诊断”可检查任务和额度来源。从本版发起更新时，下载会自动重试，安装后会等待新版桌宠启动确认。若提示未确认启动，请保留备份，打开 Codex 后再双击 `windows-companion/Start.vbs`。
 
-仍在使用 Windows 0.2.6 / 0.2.7 时，请在旧版弹窗点“暂时忽略”，从 [v0.2.12 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.2.12) 下载文件名含 `repair` 的修复包。将它解压到旧安装目录之外，保留内层 ZIP，双击 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。若已解压本 Windows 包到新目录，也可关闭旧版跟随并退出旧桌宠，再启动本包。详见 docs/FAQ.md。
+仍在使用 Windows 0.2.6 / 0.2.7 时，请在旧版弹窗点“暂时忽略”，从 [v0.3.0 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 下载文件名含 `repair` 的修复包。将它解压到旧安装目录之外，保留内层 ZIP，双击 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。若已解压本 Windows 包到新目录，也可关闭旧版跟随并退出旧桌宠，再启动本包。详见 docs/FAQ.md。
 
 ## 快速开始
 

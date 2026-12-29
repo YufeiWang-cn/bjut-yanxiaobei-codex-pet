@@ -8,7 +8,8 @@ function preferences(input={}) {
   for(const key of ['x','y']) if(Number.isFinite(input[key])) result[key]=Math.round(input[key]);
   return result;
 }
-function sizeFor(prefs) { return prefs.quotaVisible || prefs.tasksVisible ? {width:410,height:prefs.tasksVisible?(prefs.quotaVisible?374:256):190} : {width:132,height:182}; }
+// The full queue takes 192px, in addition to the 178px quota panel, 8px gap and 4px outer padding.
+function sizeFor(prefs) { return prefs.quotaVisible || prefs.tasksVisible ? {width:410,height:prefs.tasksVisible?(prefs.quotaVisible?382:256):190} : {width:132,height:182}; }
 function clampBounds(bounds, area) {
   const width=Math.min(bounds.width,area.width),height=Math.min(bounds.height,area.height);
   return {width,height,x:Math.round(Math.min(Math.max(Number.isFinite(bounds.x)?bounds.x:area.x,area.x),area.x+area.width-width)),

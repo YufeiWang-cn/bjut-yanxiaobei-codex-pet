@@ -50,7 +50,7 @@
 | :---: | :---: |
 | ![确认目标版本和更新摘要](images/windows-update.png) | ![正在下载，可在此阶段取消](images/windows-download.png) |
 
-图中展示的是 Windows EXE 的更新流程，摘要来自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，进度为示例。确认版本后点“立即更新”，下载并校验成功后桌宠会自动重启。0.2.12 正式版不会收到 rc.2 更新提示。
+图中展示的是 Windows EXE 的更新流程，摘要来自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，进度为示例。确认版本后点“立即更新”，下载并校验成功后桌宠会自动重启。当前正式版为 0.3.0。正式版只提示后续正式版更新。
 
 > Windows 0.2.6 和 0.2.7 请点“暂时忽略”，不要点“立即更新”。升级到正式版请按[旧版修复步骤](BEGINNER.md)操作。
 
@@ -60,7 +60,7 @@
 | :---: | :---: |
 | ![卸载时不勾选清除个人设置](images/windows-uninstall.png) | ![完成页确认旧版跟随入口已恢复](images/windows-restored.png) |
 
-右图展示满足条件时的结果。rc.2 接管时须有已启用的旧入口，卸载时需保留设置、跟随仍指向安装版且原程序通过校验。rc.1 及更早的安装程序没有保存入口，升级后无法补建。请在[常见问题](FAQ.md)中查看手动恢复方法。
+右图展示满足条件时的结果。从 rc.2 起，安装版接管时须有已启用的旧入口，卸载时需保留设置、跟随仍指向安装版且原程序通过校验。rc.1 及更早的安装程序没有保存入口，升级后无法补建。请在[常见问题](FAQ.md)中查看手动恢复方法。
 
 以上 Windows 图由项目中的 WPF 控件离屏渲染，安装与卸载图展示向导内容区域。任务、额度、用户目录和诊断状态均为示例。
 

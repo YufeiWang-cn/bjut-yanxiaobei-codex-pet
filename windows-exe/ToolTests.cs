@@ -1,0 +1,256 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace YanXiaoBei;
+
+// These checks do not contact GitHub, open a browser, touch the real clipboard
+// or start the user's desktop client. The HTTP transport is entirely in memory.
+internal static class ToolTests
+{
+    private static void Require(bool expected, string message)
+    {
+        if (!expected) throw new InvalidOperationException("Updates/diagnostics: " + message);
+    }
+
+    private const string FeedHeader = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><id>tag:github.com,2008:" +
+        Updates.Releases + "</id>";
+
+    private static string Entry(string version, string summary = "新增版本检查") =>
+        $"<entry><link href=\"{Updates.Releases}/tag/v{version}\"/><content type=\"html\">{summary}</content></entry>";
+
+    private static string ApiBody(string version, bool draft = false, bool beta = false) =>
+        JsonSerializer.Serialize(new[] { new
+        {
+            draft, prerelease = beta, tag_name = "v" + version, html_url = Updates.Releases + "/tag/v" + version,
+            assets = new[] { UpdateDownload.SetupName(version), "SHA256SUMS.txt" }.Select(name => new {
+                name, state = "uploaded", browser_download_url = $"{Updates.Releases}/download/v{version}/{name}" }),
+            body = "## 更新内容\n- 新增 [版本检查](https://example.invalid/)\n- 修复显示问题"
+        }});
+
+    private sealed class Handler(Func<string, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return Task.FromResult(respond(request.RequestUri!.AbsoluteUri));
+        }
+    }
+
+    private static void TestReleases(string root)
+    {
+        ReleaseVersion Parse(string value) => ReleaseVersion.Parse(value) ?? throw new InvalidDataException(value);
+        var local = Parse(Program.Version);
+        var beta = Parse("0.3.0-beta.3");
+        var candidate = Parse("0.3.0-rc.1");
+        Require(beta.CanUpgradeTo(local), "beta.3 upgrade");
+        Require(candidate.CanUpgradeTo(local) && !local.CanUpgradeTo(candidate), "rc.1 upgrade and downgrade prevention");
+        var rc2 = Parse("0.3.0-rc.2");
+        Require(rc2.CanUpgradeTo(local) && !local.CanUpgradeTo(rc2), "rc.2 upgrade and downgrade prevention");
+        Require(Updates.Select(ApiBody(Program.Version, beta: !local.Stable), false, rc2)?.Version == Program.Version,
+            "published rc.2 cannot discover the current installer");
+        var stable = Parse("0.3.0");
+        Require(rc2.CanUpgradeTo(stable) && stable.CanUpgradeTo(Parse("0.3.1")) &&
+            !stable.CanUpgradeTo(Parse("0.3.1-rc.1")), "stable upgrade channel");
+        Require(Updates.Select(ApiBody("0.3.1"), false, stable)?.Version == "0.3.1" &&
+            Updates.Select(ApiBody("0.3.1", beta: true), false, stable) == null, "stable release flags");
+        foreach (var invalid in new[] { "0.3", "0.3.0.0", "0.3.00", "1.2.3-beta.x", "0.3.0-beta.0", "0.3.0\n",
+            "0.3.0-rc.0", "0.3.0-rc.02", "0.3.0-RC.1", "0.3.0-rc.1+test", "0.3.0#tag", "0.3.0/../x" })
+            Require(ReleaseVersion.Parse(invalid) == null, "accepted an invalid version");
+        Require(Parse("0.2.12").CompareTo(local) < 0 && candidate.CanUpgradeTo(Parse("0.3.0")), "RC precedence");
+        Require(Parse("0.3.0-beta.12").CompareTo(Parse("0.3.0-beta.2")) > 0, "numeric beta ordering");
+        Require(Parse("0.3.0-beta.99999").CanUpgradeTo(candidate) && candidate.CanUpgradeTo(Parse("0.3.0-rc.2")) &&
+            Parse("0.3.0-rc.2").CanUpgradeTo(Parse("0.3.0-rc.11")), "beta and candidate ordering");
+        Require(!candidate.CanUpgradeTo(candidate) && !candidate.CanUpgradeTo(Parse("1.0.0-beta.8")) &&
+            !Parse("0.2.12").CanUpgradeTo(candidate), "forbidden channels or same-version upgrade");
+
+        var feed = FeedHeader + Entry("0.2.12") + Entry("0.3.0-beta.2") + Entry("0.3.0-beta.11",
+            "&lt;li&gt;修复周额度&lt;/li&gt;") + Entry("9.0.0").Replace("github.com", "github.com.example.invalid") + "</feed>";
+        var newest = Updates.Select(feed, true, beta);
+        Require(newest?.Version == "0.3.0-beta.11" && newest.Summary == "修复周额度", "feed sort or decoding");
+        Require(Updates.Select(feed, true, candidate)?.Version == "0.2.12", "RC selected a beta");
+        Require(Updates.Select(ApiBody("0.3.0-rc.1", beta: true), false, beta)?.Version == "0.3.0-rc.1",
+            "compatible release candidate missing");
+        var rcFeed = FeedHeader + Entry("0.3.0-rc.1") + Entry("0.3.0-rc.2") + Entry("0.2.12") + "</feed>";
+        Require(Updates.Select(rcFeed, true, candidate)?.Version == "0.3.0-rc.2" &&
+            Updates.Select(ApiBody("0.3.0-rc.2", beta: true), false, candidate)?.Version == "0.3.0-rc.2",
+            "rc.1 did not discover rc.2");
+        Require(Updates.Select(rcFeed, true, Parse("0.2.12"))?.Version == "0.2.12", "stable selected a candidate");
+        Require(Updates.Select(ApiBody("0.3.0-rc.2"), false, Parse("0.2.12")) == null, "stable selected unflagged RC");
+        Require(Updates.Select(feed, true, Parse("0.2.12"))?.Version == "0.2.12", "stable selected a beta");
+        Require(Updates.Select(FeedHeader + Entry("0.3.0-beta.3") + Entry("0.3.0") + "</feed>", true, local)?.Version == "0.3.0",
+            "final release must replace beta");
+        Require(Updates.Select(FeedHeader + Entry("9.0.0/extra") + "</feed>", true, local) == null, "non-tag URL");
+        try
+        {
+            Updates.Select("<!DOCTYPE feed>" + feed, true, local);
+            throw new InvalidOperationException("unexpected DTD");
+        }
+        catch (System.Xml.XmlException) { }
+        Require(Updates.Select(ApiBody("1.0.0", true), false, local) == null, "draft exposed");
+        try
+        {
+            Updates.Select("[]", false, local, requireProjectRelease: true);
+            throw new InvalidOperationException("empty live list accepted");
+        }
+        catch (InvalidDataException) { }
+        Require(Updates.Select(ApiBody("0.2.12").Replace("\"assets\"", "\"legacy\""), false, local,
+            requireProjectRelease: true) == null, "legacy-only release exposed as a Windows Setup");
+        Require(Updates.Select(ApiBody("1.0.0").Replace("github.com", "example.invalid"), false, local) == null, "unrelated link");
+        Require(Updates.Select(ApiBody("1.0.0").Replace("/tag/v1", "/tag/v2"), false, local) == null, "mismatched tag");
+        Require(Updates.Select(ApiBody("1.0.0", beta: true), false, Parse("0.3.0")) == null, "stable selected prerelease");
+        foreach (var body in new[] {
+            ApiBody("1.0.0").Replace("uploaded", "pending"),
+            ApiBody("1.0.0").Replace("SHA256SUMS.txt", "sums.txt"),
+            ApiBody("1.0.0").Replace("win-x64-Setup.exe", "macos.dmg"),
+            ApiBody("1.0.0").Replace("/download/v1", "/download/v2"),
+            ApiBody("1.0.0").Replace("\"assets\"", "\"other\"")
+        }) Require(Updates.Select(body, false, local) == null, "unavailable or mismatched assets");
+        var text = Updates.Select(ApiBody("0.3.1"), false, local)?.Summary;
+        Require(text == "新增 版本检查\n修复显示问题", "Markdown summary");
+
+        using var success = new HttpClient(new Handler(url =>
+        {
+            Require(url == Updates.Api, "valid API should not need an Atom fallback");
+            return new(HttpStatusCode.OK) { Content = new StringContent(ApiBody("1.0.3")) };
+        }));
+        Require(Updates.FetchAsync(CancellationToken.None, success).GetAwaiter().GetResult()?.Version == "1.0.3", "API request");
+        try
+        {
+            Updates.FetchAsync(new CancellationToken(true), success).GetAwaiter().GetResult();
+            throw new InvalidOperationException("cancelled request returned a release");
+        }
+        catch (OperationCanceledException) { }
+        int calls = 0;
+        using var fallback = new HttpClient(new Handler(url =>
+        {
+            calls++;
+            var file = UpdateDownload.SetupName("0.3.2");
+            var prefix = Updates.Releases + "/download/v0.3.2/";
+            Require(url == (calls switch { 1 => Updates.Api, 2 => Updates.Feed, 3 => prefix + "SHA256SUMS.txt",
+                4 => prefix + file, _ => "" }), "unexpected server or request order");
+            return new(HttpStatusCode.OK) { Content = new StringContent(calls switch {
+                1 => "<bad/>", 2 => FeedHeader + Entry("0.3.2") + "</feed>",
+                3 => new string('a',64) + "  " + file, _ => "header only" }) };
+        }));
+        var result = Updates.FetchAsync(CancellationToken.None, fallback).GetAwaiter().GetResult();
+        if (local.Stable)
+            Require(calls == 2 && result?.Version == "0.3.2" && result.Warning?.Contains("发布列表") == true,
+                "stable Atom fallback must warn and avoid probing unclassified assets");
+        else
+            Require(calls == 4 && result?.Version == "0.3.2" && result.Warning == null, "preview Atom fallback");
+        using var delayedFeed = new HttpClient(new Handler(url => new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(url == Updates.Feed
+                ? FeedHeader + Entry("0.2.12") + "</feed>" : ApiBody("0.3.0-rc.12", beta: true))
+        }));
+        var delayed = Updates.FetchAsync(CancellationToken.None, delayedFeed).GetAwaiter().GetResult();
+        if (local.Stable)
+            Require(delayed == null, "stable installation offered a preview");
+        else
+            Require(delayed?.Version == "0.3.0-rc.12", "outdated feed concealed a newer preview");
+        using var limitedApi = new HttpClient(new Handler(url => url == Updates.Feed
+            ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.2.12") + "</feed>") }
+            : new(HttpStatusCode.Forbidden)));
+        var partial = Updates.FetchAsync(CancellationToken.None, limitedApi).GetAwaiter().GetResult();
+        Require(partial?.Version == "0.2.12" && partial.Warning?.Contains("发布列表") == true, "partial result lost or unmarked");
+        using var missingAsset = new HttpClient(new Handler(url => url == Updates.Feed
+            ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.3.1") + "</feed>") }
+            : new(HttpStatusCode.NotFound)));
+        Require(Updates.FetchAsync(CancellationToken.None, missingAsset).GetAwaiter().GetResult()?.Warning != null,
+            "unverified Atom update offered");
+        using var throttled = new HttpClient(new Handler(url => new(HttpStatusCode.Forbidden)));
+        try
+        {
+            Updates.FetchAsync(CancellationToken.None, throttled).GetAwaiter().GetResult();
+            throw new InvalidOperationException("rate limiting treated as successful update check");
+        }
+        catch (HttpRequestException ex) { Require(Updates.ErrorMessage(ex).Contains("限制"), "rate limit hint"); }
+        Require(Updates.ErrorMessage(new TaskCanceledException("PRIVATE")).Contains("超时"), "timeout hint");
+        var pref = Path.Combine(root, "update-preferences.json");
+        File.WriteAllText(pref, "{broken");
+        Require(!Updates.IsIgnored(pref, "0.3.0"), "broken preference");
+        Updates.Ignore(pref, "0.3.0-beta.2");
+        Require(Updates.IsIgnored(pref, "0.3.0-beta.2") && !Updates.IsIgnored(pref, "0.3.0"), "ignore exact beta only");
+        Updates.Ignore(pref, "0.3.0");
+        Require(Updates.IsIgnored(pref, "0.3.0") && !Updates.IsIgnored(pref, "0.3.1"), "ignore exact version only");
+        File.WriteAllText(pref, "{\"ignoredVersion\":\"0.2.12\",\"other\":{\"number\":42}}");
+        Updates.Ignore(pref, "0.3.0-rc.2");
+        using (var saved = JsonDocument.Parse(File.ReadAllText(pref)))
+            Require(Updates.IsIgnored(pref, "0.3.0-rc.2") && !Updates.IsIgnored(pref, "0.3.0") &&
+                saved.RootElement.GetProperty("other").GetProperty("number").GetInt32() == 42,
+                "ignore migration discarded unrelated settings");
+        var window = Updates.CreateDialog(newest!);
+        try
+        {
+            var grid = (Grid)window.Content;
+            var notes = (TextBox)grid.Children[1];
+            Require(notes.IsReadOnly && notes.TextWrapping == TextWrapping.Wrap &&
+                notes.VerticalScrollBarVisibility == ScrollBarVisibility.Auto &&
+                notes.HorizontalScrollBarVisibility == ScrollBarVisibility.Disabled, "release notes layout");
+            var buttons = (WrapPanel)grid.Children[2];
+            Require(buttons.Children.Cast<Button>().Select(b => (string)b.Tag).SequenceEqual(["update", "open", "ignore", "later"]),
+                "missing release actions");
+        }
+        finally { window.Close(); }
+    }
+
+    private static void TestDiagnostics(string root)
+    {
+        const long now = 10000;
+        const string privateValue = @"PRIVATE C:\Users\PRIVATE\app PRIVATE@example.invalid";
+        Diagnostics.Row[] Probe(long heartbeat = now, long quotaTime = now, string? scope = null, bool connected = true)
+        {
+            var data = JsonSerializer.SerializeToElement(new
+            {
+                pet = new { fetchedAt = heartbeat, bridgeConnected = connected, sources = new { appServer = true, session = true, desktopLog = true },
+                    tasks = new[] { new { id = privateValue, title = privateValue } } },
+                diagnostics = new { sources = new { desktopLog = new { available = false, error = privateValue } }, currentLogPath = privateValue },
+                quota = new { fetchedAt = quotaTime, secondary = new { usedPercent = 0 }, planLabel = privateValue },
+                error = new { scope, message = privateValue }
+            });
+            return Diagnostics.Bridge(data, now);
+        }
+        var rows = Probe();
+        string report = Diagnostics.Report(rows);
+        Require(rows.All(r => !r.Warning) && report.Contains("可用来源 · 服务、会话") && !report.Contains("日志") &&
+            report.Contains("已收到近期额度") && !report.Contains("PRIVATE"), "healthy weekly-only redaction");
+        Require(Probe(now - 15, now - 150).All(r => !r.Warning), "freshness boundary");
+        Require(Probe(now - 16).All(r => r.Warning) && Probe(now + 6).All(r => r.Warning), "stale or future data");
+        Require(Probe(connected: false)[0].Warning && Probe(scope: "bridge")[0].Warning, "disconnected bridge");
+        Require(Probe(scope: "activity")[1].Warning && Probe(scope: "threads")[1].Warning, "activity errors");
+        Require(Probe(quotaTime: now - 151)[2].Warning && Probe(scope: "quota")[2].Warning, "quota errors");
+        Require(Diagnostics.ReadBridge(root)[0].Message.Contains("首次心跳"), "missing bridge data");
+        var statePath = Path.Combine(root, "bridge-state.json");
+        File.WriteAllText(statePath, "{PRIVATE");
+        var bad = Diagnostics.ReadBridge(root);
+        Require(bad[0].Message.Contains("读取失败") && !Diagnostics.Report(bad).Contains("PRIVATE") &&
+            File.ReadAllText(statePath) == "{PRIVATE", "invalid snapshot or unexpected mutation");
+        Require(Diagnostics.CheckEnvironment(root, root).Warning, "missing runtime files");
+        Require(!Diagnostics.CheckEnvironment(root, Program.RuntimeRoot).Warning, "packaged runtime files");
+        Require(!Directory.EnumerateFiles(root, "*.tmp").Any(), "write probe or preference temp file leaked");
+        var window = Diagnostics.CreateWindow();
+        try
+        {
+            Require(((Button)window.FindName("Dismiss")).IsCancel && window.FindName("Copy") is Button &&
+                window.FindName("Repeat") is Button && window.FindName("Rows") is ItemsControl, "diagnostics window controls");
+        }
+        finally { window.Close(); }
+    }
+
+    public static void Run(string tempRoot)
+    {
+        var root = Directory.CreateDirectory(Path.Combine(tempRoot, "tools-" + Guid.NewGuid().ToString("N"))).FullName;
+        TestReleases(root);
+        DownloadTests.Run(root);
+        UpdatePrompt.Test();
+        TestDiagnostics(root);
+    }
+}

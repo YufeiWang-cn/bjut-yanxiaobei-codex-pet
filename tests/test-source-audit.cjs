@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { privateFile, secretLike, localTargets } = require('../scripts/Audit-Source.cjs');
 test('release audit excludes credential and runtime state filenames', () => {
-  for (const name of ['auth.json','bridge-state.json','ui-settings.json','mac-settings.json','.env','.env.local','autostart-enabled.flag','private.pem','private.key']) assert.equal(privateFile(name),true,name);
+  for (const name of ['auth.json','bridge-state.json','ui-settings.json','mac-settings.json','mac-settings.json.bak','mac-settings.json.invalid','.env','.env.local','autostart-enabled.flag','private.pem','private.key']) assert.equal(privateFile(name),true,name);
 });
 test('release audit also excludes SQLite sidecars, caches and archives', () => {
   for (const name of ['state.sqlite-wal','state.sqlite-shm','state.db-wal','notes.log','old.zip','build.dmg','module.pyc','Thumbs.db','.DS_Store']) assert.equal(privateFile(name),true,name);

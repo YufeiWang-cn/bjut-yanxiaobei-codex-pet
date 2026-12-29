@@ -1,6 +1,6 @@
 # BJUT 燕小北 · Codex 原生素材版
 
-当前源码 **0.2.12**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
+当前源码 **0.3.0**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
 这是个人制作、由 Codex 桌宠宿主加载的 v2 素材包，不包含独立额度窗口，也不是官方出品。
 
@@ -22,6 +22,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 需要五小时 / 每周额度、任务活动和独立窗口，请按操作系统下载 Windows 或 macOS 独立增强版；本包不需要 Node.js。
 
-在 Mac 上手动复制到 `~/.codex/pets/`，需要支持 v2 格式的宿主。本素材包仍待 Mac 宿主实测。若需额度与任务面板，请查看 `docs/MACOS.md`。Windows EXE 与 Mac 应用已在 [0.3.0-rc.2 预发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2) 单独提供，不会改变本包的版本。
+在 Mac 上手动复制到 `~/.codex/pets/`，需要支持 v2 格式的宿主。本素材包仍待 Mac 宿主实测。若需额度与任务面板，请查看 `docs/MACOS.md`。Windows EXE 与 Mac 应用已在 [0.3.0 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 单独提供。
 
 代码许可见 `LICENSE.md`；角色图片不适用 MIT，使用限制见 `docs/FAQ.md`。

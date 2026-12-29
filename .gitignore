@@ -8,6 +8,9 @@ bridge-state.json
 badge-position.json
 ui-settings.json
 mac-settings.json
+mac-settings.json.bak
+mac-settings.json.invalid
+update-preferences.json
 autostart-*.flag
 sessions/
 logs/
@@ -34,3 +37,6 @@ __pycache__/
 Thumbs.db
 Desktop.ini
 .DS_Store
+windows-exe/bin/
+windows-exe/obj/
+windows-exe/.vs/

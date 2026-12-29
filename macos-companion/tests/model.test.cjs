@@ -17,12 +17,12 @@ test('four panel visibility combinations have bounded explicit sizes',()=>{
   assert.deepEqual(model.sizeFor({quotaVisible:false,tasksVisible:false}),{width:132,height:182});
   assert.deepEqual(model.sizeFor({quotaVisible:true,tasksVisible:false}),{width:410,height:190});
   assert.deepEqual(model.sizeFor({quotaVisible:false,tasksVisible:true}),{width:410,height:256});
-  assert.deepEqual(model.sizeFor({quotaVisible:true,tasksVisible:true}),{width:410,height:374});
+  assert.deepEqual(model.sizeFor({quotaVisible:true,tasksVisible:true}),{width:410,height:382});
 });
 test('all edges, negative-coordinate monitor and removed display clamp safely',()=>{
   for(const area of [{x:0,y:24,width:1440,height:840},{x:-1920,y:-800,width:1920,height:1080},{x:0,y:0,width:200,height:120}])
     for(const x of [-5000,-10,0,100,9999])for(const y of [-5000,0,500,9999]){
-      const b=model.clampBounds({x,y,width:410,height:374},area);
+      const b=model.clampBounds({x,y,width:410,height:382},area);
       assert.ok(b.x>=area.x&&b.y>=area.y&&b.x+b.width<=area.x+area.width&&b.y+b.height<=area.y+area.height);
     }
 });
@@ -85,7 +85,8 @@ test('diagnostics only use fixed labels, verified version numbers and fresh sour
     quota:{fetchedAt:98,planLabel:secret,secondary:{usedPercent:22}},error:{message:secret},update:'update'};
   const report=diagnosticReport(input,100000);
   assert.match(report,/1\.2\.3/);assert.match(report,/数据服务、会话记录、桌面日志/);assert.match(report,/近期已收到/);
-  assert.match(report,/有新版本/);assert.match(report,/重新构建/);
+  assert.match(report,/有新版本/);assert.match(report,/校验 DMG/);
+  assert.match(diagnosticReport({...input,version:'0.3.0-beta.4',update:'partial'},100000),/0\.3\.0-beta\.4.*\n[^]*发布列表不完整/);
   assert.doesNotMatch(report,/secret|22%/);
   const stale=diagnosticReport({...input,version:'1.2.3\n'+secret,node:secret,update:secret},119000);
   assert.doesNotMatch(stale,/secret|已连接|近期已收到|桌面日志/);
@@ -110,14 +111,15 @@ function fixtureMain({showMessageBox,checkRelease,argv=[]}={}){
     app:{setPath(){},requestSingleInstanceLock:()=>false,quit(){}},protocol:{registerSchemesAsPrivileged(){}},
     dialog:{showMessageBox},clipboard:{writeText:text=>copies.push(text)},shell:{openExternal:url=>opened.push(url)},
   };
-  const fileSystem={constants:{W_OK:2},accessSync(){},existsSync:()=>true,mkdirSync(){},writeFileSync:(_file,text)=>writes.push(text)};
+  const fileSystem={constants:{W_OK:2},accessSync(){},existsSync:()=>true,mkdirSync(){},writeFileSync:(_file,text)=>writes.push(text),
+    lstatSync(){throw Object.assign(new Error('missing'),{code:'ENOENT'});},openSync(){return 1;},closeSync(){},fsyncSync(){},renameSync(){}};
   const context=vm.createContext({__dirname:root,process:{argv,env:{},versions:{node:'22.19.0'}},
     require:name=>{
       if(name==='electron')return electron;
       if(name==='fs')return fileSystem;
       if(name==='os')return {homedir:()=>'/Users/private'};
       if(name==='child_process')return {};
-      if(name.endsWith('update-check.js'))return {checkWithFetch:checkRelease,RELEASES:'release-page'};
+      if(name==='./lib/releases.cjs')return {checkRelease,RELEASES:'release-page',electronFetcher:()=>()=>{}};
       return name.startsWith('./')?require(path.join(root,name)):require(name);
     },setTimeout:fn=>{timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),
     mockWindow:{isDestroyed:()=>false,webContents:{send:(_channel,value)=>packets.push(value)}},

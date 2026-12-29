@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>燕小北 Windows EXE · 0.3.0</title>
+<style>
+body{max-width:48rem;margin:auto;padding:3rem 1.5rem 5rem;background:#112030;color:#e3edf6;font:16px/1.8 "Microsoft YaHei UI",sans-serif}h1{font-size:2rem;margin:.5rem 0}h2{font-size:1.2rem;margin-top:2rem}b,a,small{color:#7bdfdc}small{letter-spacing:.07em}code{overflow-wrap:anywhere}li{margin:.5rem 0}
+</style>
+<main><small>WINDOWS x64　 /　0.3.0</small>
+<h1>燕小北 · 桌宠使用说明</h1>
+<p>安装版和便携版均包含 .NET 10 和 Node.js。打开 Codex 桌面客户端并登录。已有桌宠运行时，右键选择“关闭桌宠”，无需退出 Codex。</p>
+<h2>选择一种使用方式</h2>
+<p><b>安装版</b>　双击 <code>YanXiaoBei-0.3.0-win-x64-Setup.exe</code>，确认跟随和桌面快捷方式选项，点“安装”。程序仅安装到当前用户的 <code>%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei</code>。完成后可立即启动，也可从开始菜单打开。</p>
+<p><b>便携版</b>　将 ZIP 完整解压到独立目录，保留 <code>runtime</code> 文件夹，双击 <code>YanXiaoBei.exe</code>。请勿解压到安装版目录。</p>
+<h2>旧设置与跟随启动</h2>
+<p>脚本版、便携版与安装版共用 <code>%LOCALAPPDATA%\BJUT-YanXiaoBei</code> 中的设置，位置、面板开关和忽略的更新版本会自动沿用。安装程序会按原跟随选择预填，新用户默认开启。勾选时将跟随入口切换到安装版，取消勾选会关闭跟随。旧程序目录、Codex 账号和会话不受影响。</p>
+<p>拖动角色或标题移动窗口，双击角色回到 Codex。展开任务队列并点击任务即可切换会话。右键角色可以恢复隐藏的额度面板，或打开“运行诊断”。</p>
+<p>试用其他 EXE 时会保留原来有效的跟随入口。希望改用当前副本时，先关闭跟随，等待至少 3 秒再开启。若安装向导提示无法备份，请保留旧程序，卸载后手动恢复跟随。</p>
+<h2>更新与修复</h2>
+<p><b>从 rc.1、rc.2、rc.3 或 beta.3 升级</b>　右键选择“检查更新”，核实目标为 0.3.0 后点“立即更新”。开发构建不会推送给现有用户。重启后可在“运行诊断”核实版本。<a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases">下载与校验</a> · <a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/PREVIEW.md">界面图解</a></p>
+<p><b>从脚本版或 beta 版迁移</b>　beta.1 和 beta.2 只能打开发布页。请先右键关闭旧桌宠，运行新版 Setup 或将新版便携 ZIP 完整解压到新目录。无需清除设置。升级后请核对位置、面板开关和跟随选择。0.2.12 脚本版也可以继续使用。</p>
+<p><b>后续自动更新</b>　启动时会检查 GitHub，也可右键选择“检查更新”。候选版只接收更高的候选版或正式版，正式版只接收正式版。看到新版本提示后，点击“立即更新”才开始下载。下载期间可以取消。</p>
+<p>保持 Codex 运行。安装版和便携版均使用同一版本的安装包。通过 SHA256 校验后，更新程序会在原目录逐个替换程序文件，保留个人设置和其他文件，然后重新启动桌宠。便携版仍然免安装。下载或校验失败时，原桌宠继续运行。替换失败时会尝试回滚。若提示恢复未完成，请保留备份目录。</p>
+<p><b>手动更新</b>　从<a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases">项目发布页</a>获取新版文件，右键关闭桌宠。安装版运行新版 Setup，便携版将新版 ZIP 完整解压到新目录再启动。重新运行相同版本的安装包可以修复程序。请勿用脚本版 <code>Update.vbs</code> 更新 EXE。</p>
+<h2>卸载与回退</h2>
+<p>关闭桌宠后，在 Windows“设置 → 应用 → 已安装的应用”中搜索“燕小北”，选择卸载，或双击安装目录的 <code>Uninstall.exe</code>。默认保留个人设置，勾选清除并再次确认会影响旧版共用的设置。移走便携版前，请取消跟随，等待约 3 秒，右键关闭桌宠。</p>
+<p><b>恢复原版跟随启动</b>　从 rc.2 起，安装版接管旧脚本版或便携版已开启的跟随入口时会备份原入口。请保留旧程序目录。卸载时如果保留设置、仍由安装版跟随且原程序通过校验，旧入口会自动恢复，并尝试启动原版跟随程序。若 Codex 仍在运行，旧桌宠可能随之出现。跟随程序启动失败时，已恢复的入口会在下次登录 Windows 时生效。关闭跟随或清除设置时跳过恢复。已手动切换的入口会保留。</p>
+<p><b>没有备份或旧程序已移动</b>　rc.1 和更早的安装版没有备份原入口。请从可信的旧版目录运行 <code>windows-companion/Start.vbs</code> 或 <code>YanXiaoBei.exe</code>，右键开启“跟随 Codex 启动”。若已勾选，先关闭该选项，等待至少 3 秒再开启。</p>
+<p>安装、更新和卸载使用 Windows 的 .NET Framework 4.8。更新和卸载时会调用系统自带的 Windows PowerShell 5.1，在程序退出后清理本次生成的临时副本。若系统策略限制 PowerShell，请根据提示处理。</p>
+<p>本版未签名。手动下载时请核对来源，并对照同一版本的 <code>SHA256SUMS.txt</code> 校验文件。桌宠仅在本机读取 Codex 任务、日志和额度，检查更新会访问 GitHub。复制诊断信息前可先预览内容。</p>
+</main></html>
