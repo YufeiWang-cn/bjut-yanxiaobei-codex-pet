@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {
   filename, installed, identity, prepare, install, swap, cleanup, acknowledge,
-  uninstall, clearData, withDmg, findUpgrade, prepareUpgrade, handoff
+  uninstall, clearData, withDmg, findUpgrade, prepareUpgrade, handoff,locate,bound
 } = require('../lib/maintenance.cjs');
 
 const oldVersion = '0.3.0-beta.4';
@@ -21,7 +21,7 @@ async function bundleAt(dir,value) {
 // All installations, user data and simulated mounts live under a fresh temporary
 // directory. Never invoke macOS helpers, the real Trash or login item APIs.
 async function fixture(t) {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(),'yanxiaobei-maintenance-'));
+  const temp = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'yanxiaobei-maintenance-'));
   t.after(() => fs.rm(temp,{recursive:true,force:true}));
   const root = path.join(temp,'应用程序 (test)');
   const roots = [root];
@@ -42,6 +42,159 @@ async function fixture(t) {
   }
   return {temp,root,roots,target,source,options,stage};
 }
+
+async function selectedFixture(t){
+  const base=await fixture(t);
+  const {temp,source,options}=base;
+  const data=path.join(temp,'data'), selected=path.join(temp,'自选 (1)'), moved=path.join(temp,'迁移 (2)');
+  for(const dir of [data,selected,moved])await fs.mkdir(dir);
+  const custom={data,check:options.check,copy:options.copy,readVersion:read};
+  const registered=await install(source,version,selected,custom);
+  const active=await bound(registered,version,data);
+  return {...base,...custom,custom,selected,moved,registered,active};
+}
+
+test('a registered bundle follows a Finder move, protects copies and retains its location across rollback and upgrade',async t=>{
+  const {registered,active,custom,data,moved,source,selected}=await selectedFixture(t);
+  const target=path.join(moved,filename);
+  await fs.rename(registered,target);
+  const next=await locate(target,version,custom);
+  assert.deepEqual(next.active,{...active,target});
+  await assert.rejects(bound(registered,version,data,active));
+  // A new occupant of the original path is not a migration.
+  await bundleAt(registered,version);
+  assert(!(await locate(registered,version,{...custom,adopt:true})).active);
+  await assert.rejects(uninstall(registered,version,{...custom,active,trash:assert.fail}));
+  const goal='4.0.0';
+  const existing=await findUpgrade(goal,custom);
+  assert.equal(existing.target,target);
+  await fs.writeFile(path.join(source,'version'),goal);
+  const tx=await prepareUpgrade(source,existing,goal,custom);
+  await assert.rejects(swap(tx,async()=>{
+    assert.equal((await bound(target,goal,data)).id,tx.nextID);
+    throw new Error('test restart failed');
+  }),/test restart failed/);
+  await bound(target,version,data,next.active);
+  await swap(tx,async()=>assert.equal((await bound(target,goal,data)).id,tx.nextID));
+  await cleanup(tx);
+  assert.deepEqual(await fs.readdir(selected),[filename]);
+  const updated=await bound(target,goal,data);
+  assert.equal(updated.team,active.team);
+  let login=true;
+  const actions={...custom,active:updated,getLogin:()=>login,setLogin:v=>{login=v;}};
+  await assert.rejects(uninstall(target,goal,{...actions,trash:async()=>{throw new Error('busy');}}),/busy/);
+  await bound(target,goal,data,updated);
+  assert.equal(login,true);
+  await uninstall(target,goal,{...actions,trash:file=>fs.rename(file,path.join(moved,'Trash'))});
+  assert.equal(login,false);
+  await missing(path.join(data,'mac-installation.json'));
+  assert.equal(await read(registered),version);
+  assert.equal(await read(source),goal);
+});
+
+test('portable and cross-volume copies only become active by explicit choice after the old copy is gone',async t=>{
+  const {registered,active,custom,data,moved,source}=await selectedFixture(t);
+  const copy=path.join(moved,filename);
+  await bundleAt(copy,version);
+  for (const other of [source,copy]) {
+    assert.deepEqual(await locate(other,version,{...custom,adopt:true}),{prior:active});
+  }
+  await fs.rename(registered,registered+'.gone');
+  const pending=await locate(copy,version,custom);
+  assert.equal(pending.canAdopt,await identity(copy));
+  assert.equal(pending.active,undefined);
+  for(const team of [null,'TESTTEAM02']) {
+    await assert.rejects(locate(copy,version,{...custom,adopt:pending.canAdopt,check:async()=>team}));
+  }
+  assert.equal((await locate(copy,oldVersion,{...custom,adopt:true})).active,undefined);
+  const {active:now}=await locate(copy,version,{...custom,adopt:pending.canAdopt});
+  assert.equal(now.target,copy);
+  await bound(copy,version,data,now);
+  await fs.rename(copy,copy+'.gone');
+  await bundleAt(copy,version);
+  await assert.rejects(bound(copy,version,data,now));
+  const conflict=await locate(copy,version,{...custom,adopt:pending.canAdopt});
+  assert(!conflict.active);
+  assert.equal(conflict.canAdopt,await identity(copy));
+});
+
+test('destination and registration checks reject symlinks, app internals, Trash, malformed and stale records',async t=>{
+  const {temp,registered,active,custom,data,source}=await selectedFixture(t);
+  const record=path.join(data,'mac-installation.json');
+  const type=process.platform==='win32'?'junction':'dir';
+  const alias=path.join(temp,'alias');
+  await fs.symlink(path.dirname(registered),alias,type);
+  await assert.rejects(install(source,version,alias,custom));
+  for(const part of ['.Trash','AppTranslocation','another.app','.yanxiaobei-ABC123']){
+    const root=path.join(temp,part);
+    await fs.mkdir(root);
+    await assert.rejects(install(source,version,root,custom));
+    assert.deepEqual(await fs.readdir(root),[]);
+  }
+  await fs.writeFile(record,'{}');
+  await assert.rejects(locate(registered,version,custom));
+  await fs.writeFile(record,JSON.stringify({...active,target:path.join(alias,filename)}));
+  await assert.rejects(findUpgrade('4.0.0',custom));
+  await fs.unlink(record);
+  await fs.symlink(source,record,type);
+  await assert.rejects(locate(registered,version,custom));
+  assert.equal(await read(source),version);
+  assert.equal(await read(registered),version);
+});
+
+test('default installation is recognized once and a portable app cannot register itself',async t=>{
+  const {temp,source,target,options}=await fixture(t);
+  const data=path.join(temp,'data');
+  await fs.mkdir(data);
+  assert(!(await locate(source,version,{data,...options,adopt:true})).active);
+  const {active}=await locate(target,oldVersion,{data,...options});
+  assert.equal(active.target,target);
+  assert.deepEqual(await bound(target,oldVersion,data),active);
+  await locate(target,oldVersion,{data,...options,check:assert.fail});
+  await assert.rejects(findUpgrade(version,{data,...options,readVersion:read,check:async()=>null}));
+});
+
+test('native install dialog routes default, custom, cancellation, portable, and confirmed adoption separately',async()=>{
+  const main=await fs.readFile(path.join(__dirname,'..','main.cjs'),'utf8');
+  const source=main.slice(main.indexOf('let activeInstallation='),main.indexOf('async function uninstallApp()'));
+  async function run(choice,{canceled=false,canAdopt,active}={}){
+    const calls=[];
+    const ctx={
+      local:version,dataRoot:'preferences',packagedMac:true,process:{argv:[]},
+      app:{quit:()=>calls.push('quit'),releaseSingleInstanceLock:()=>calls.push('release')},
+      dialog:{
+        showMessageBox:async({buttons})=>{
+          assert.equal(buttons.includes('使用当前位置'),!!canAdopt);
+          assert.ok(buttons.includes(choice));
+          return {response:buttons.indexOf(choice)};
+        },
+        showOpenDialog:async opts=>{
+          assert.deepEqual([...opts.properties],['openDirectory','createDirectory']);
+          calls.push('pick');return {canceled,filePaths:canceled?[]:['selected']};
+        },
+        showErrorBox:assert.fail
+      },
+      maintenance:{
+        current:'bundle',personal:'default',findUpgrade:async()=>null,
+        locate:async(_target,_version,{adopt})=>{
+          if(adopt){assert.equal(adopt,canAdopt);calls.push('adopt');return {active:{}};}
+          return {active,canAdopt};
+        },
+        install:async(_target,_version,root)=>{calls.push(root);return 'target';}
+      },
+      execute:async(command,args)=>{assert.equal(command,'/usr/bin/open');assert.deepEqual([...args],['-n','target']);calls.push('open');}
+    };
+    const managed=await require('node:vm').runInNewContext(source+'\nofferInstall().then(installedBundle)',ctx);
+    return {calls,managed};
+  }
+  assert.deepEqual(await run('安装并启动'),{calls:['default','release','open','quit'],managed:false});
+  assert.deepEqual(await run('选择文件夹…'),{calls:['pick','selected','release','open','quit'],managed:false});
+  assert.deepEqual(await run('选择文件夹…',{canceled:true}),{calls:['pick','quit'],managed:false});
+  assert.deepEqual(await run('仅本次运行'),{calls:[],managed:false});
+  assert.deepEqual(await run('退出'),{calls:['quit'],managed:false});
+  assert.deepEqual(await run('使用当前位置',{canAdopt:'confirmed-file-id'}),{calls:['adopt'],managed:true});
+  assert.deepEqual(await run('already open',{active:{}}),{calls:[],managed:true});
+});
 
 test('manual upgrade only accepts one verified, strictly older installation with a compatible team',async t=>{
   const {temp,target,source,options}=await fixture(t);

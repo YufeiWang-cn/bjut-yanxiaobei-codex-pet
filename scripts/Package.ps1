@@ -46,7 +46,7 @@ function Get-SourceFiles([string[]]$directories, [string[]]$files) {
             $relative = $file.FullName.Substring($repoRoot.Length+1).Replace('\','/')
             # A positive directory list plus a runtime-data deny list, independent of git status.
             if ($relative -match '(^|/)(windows-exe/(bin|obj|\.vs)|\.git|\.codex|\.test-output|node_modules|dist|logs|sessions|__pycache__|\.release-backups)(/|$)' -or
-                $file.Name -match '^(auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$' -or
+                $file.Name -match '^(auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-installation\.json|\.yanxiaobei-install|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$' -or
                 $file.Name -match '(\.(log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(db|sqlite)-[^.]+)$|^(Thumbs\.db|Desktop\.ini|\.DS_Store)$') { continue }
             if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Symlink not allowed in release: $($file.FullName)" }
             $items += [pscustomobject]@{ Source=$file.FullName; Relative=$relative }

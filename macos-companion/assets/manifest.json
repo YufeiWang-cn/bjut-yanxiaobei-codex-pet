@@ -1,8 +1,8 @@
 {
-  "runtime/quota-bridge.js": "a531d8687f7844d354438a36085c2009ed540b44b8190c5888f4f927c5bf41bd",
+  "runtime/quota-bridge.js": "867796f924fd21d793bd95e02701002bd6886ab7400660067b6399f6ba2e3dc3",
   "runtime/activity-state.js": "b9f683640bd2f59deab0ce0c5cb983f01af9ab15aeef161ce2e3fd49763c90f7",
   "runtime/platform-paths.js": "6857ecec4daa6298f06cab11250f32fb74a1c9753e1dc237a2b93e6acce8e5ea",
-  "runtime/update-check.js": "032d4db5a1ee9e7ec9d4faef1dc2141edbabb97263bebcd20b96c870bc6a1c01",
+  "runtime/update-check.js": "ea6d157ecf5e0fd615cf6de8b65a98ac39f33925faa3130cc48974551098e7a6",
   "assets/animation-timing.json": "b26f5e27d1f6ae39dff57454504378c97f5bad9aa0198f797affe21ec11bb505",
   "assets/LICENSE.md": "3f037c08e1af2dc58c2ac7e12b473795b6259249d8bb248f29c12b86347a41e6",
   "assets/frames/idle/00.png": "4a465a968ade5c7fc7ba2265b67470a4a22594a8046164a6bbc5b03dd24ee35f",

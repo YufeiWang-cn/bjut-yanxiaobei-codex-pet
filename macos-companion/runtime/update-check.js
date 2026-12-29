@@ -6,8 +6,12 @@ const path = require('node:path');
 const API = 'https://api.github.com/repos/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases?per_page=30';
 const RELEASES = 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases';
 const ATOM = RELEASES + '.atom';
+const LATEST = API.split('?')[0] + '/latest';
+const STABLE = RELEASES + '/latest';
 const REQUEST_DEADLINE_MS = 5000;
-const WINDOWS_DEADLINE_MS = 7500;
+const WINDOWS_DEADLINE_MS = 8000;
+const MANUAL_DEADLINE_MS = 12000;
+const BACKUP_DELAY_MS = 2500;
 const WINDOWS_PROXY_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
 function releaseDownload(remote, platform) {
   if (!version(remote) || !/^(?:windows|macos|native)$/.test(platform)) throw new Error('下载版本或平台无效');
@@ -65,7 +69,7 @@ function decodeEntities(value) {
     return {amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '}[name.toLowerCase()];
   });
 }
-function selectAtomRelease(xml, local) {
+function selectAtomRelease(xml, local, stableLink) {
   if (typeof xml !== 'string' || xml.length > 512*1024 ||
       !/<feed\b[^>]*xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/.test(xml) ||
       !xml.includes('<id>tag:github.com,2008:'+RELEASES+'</id>')) throw new Error('发布订阅格式错误');
@@ -74,7 +78,7 @@ function selectAtomRelease(xml, local) {
     const links=entry.match(/<link\b[^>]*\/?\s*>/g) || [];
     const link=links.map(tag=>/\bhref="([^"]+)"/.exec(tag)?.[1]).find(url=>
       /^https:\/\/github\.com\/YufeiWang-cn\/bjut-yanxiaobei-codex-pet\/releases\/tag\/v?\d+\.\d+\.\d+$/.test(url || ''));
-    if (!link) continue;
+    if (!link || (stableLink && link !== stableLink)) continue;
     const tag=link.slice(link.lastIndexOf('/')+1);
     const content=/<content\b[^>]*type="html"[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1] || '';
     const html=decodeEntities(content);
@@ -203,88 +207,168 @@ async function resolveWindowsProxy(run = execFile, env = process.env) {
   if (!proxy) throw new Error('需要系统代理解析');
   return {kind:'fixed',proxy};
 }
-async function curlBody(run, url, proxy, timeoutMs, accept) {
+function httpError(status) {
+  const error=new Error(status===403 || status===429
+    ? 'GitHub 暂时限制了更新查询，请稍后重试' : 'GitHub 返回 HTTP '+status);
+  error.status=status;
+  return error;
+}
+function timeoutError() { return Object.assign(new Error('连接 GitHub 超时；请检查系统代理是否可用'),{code:'ETIMEDOUT'}); }
+function networkError() { return Object.assign(new Error('无法连接 GitHub；请检查系统代理或网络设置'),{code:'ENETWORK'}); }
+function parseBody(url,body) {
+  if (url===ATOM || url===STABLE) return body;
+  try {return JSON.parse(body);}
+  catch {throw new Error('发布列表无效');}
+}
+async function curlBody(run, url, proxy, timeoutMs, signal) {
   const marker='\nYANXIAOBEI_HTTP_STATUS:';
-  const args=['-q','--silent','--show-error','--max-time',String(Math.max(0.2,timeoutMs/1000)),
-    '--connect-timeout','2','--max-filesize','524288','--proto','=https',
-    '--header','User-Agent: BJUT-YanXiaoBei-update-check','--header','Accept: '+accept,
-    '--write-out',marker+'%{http_code}'];
+  const args=['-q','--silent','--show-error','--compressed','--max-time',String(timeoutMs/1000),
+    '--connect-timeout',String(Math.min(timeoutMs/1000,9)),'--max-filesize','524288','--proto','=https',
+    '--header','User-Agent: BJUT-YanXiaoBei-update-check',
+    '--header','Accept: '+(url===ATOM?'application/atom+xml':url===STABLE?'text/html':'application/vnd.github+json'),
+    '--write-out',marker+'%{http_code}'+(url===STABLE?' %{redirect_url}':'')];
+  // Read only the redirect target, never follow it or fetch a page from it.
+  if (url===STABLE) args.push('--head','--output','NUL');
   if (proxy.kind==='fixed') args.push('--proxy',proxy.proxy);
   if (proxy.kind==='direct') args.push('--noproxy','*');
   args.push('--url',url);
-  const output=await execute(run,'curl.exe',args,
-    {windowsHide:true,timeout:timeoutMs+350,maxBuffer:700*1024,encoding:'utf8'});
+  let output;
+  try {
+    output=await execute(run,'curl.exe',args,
+      {windowsHide:true,timeout:timeoutMs,maxBuffer:700*1024,encoding:'utf8',signal});
+  } catch (error) {
+    // execFile errors include the command line. Never surface proxy settings in the UI.
+    if (error.killed || error.code===28 || error.code==='ETIMEDOUT') throw timeoutError();
+    throw networkError();
+  }
   const split=output.lastIndexOf(marker);
   if (split<0) throw new Error('GitHub 响应格式错误');
-  const status=Number(output.slice(split+marker.length).trim());
-  if (status!==200) throw new Error(status===403 || status===429
-    ? 'GitHub 暂时限制了更新查询，请稍后重试' : 'GitHub 返回 HTTP '+status);
-  return output.slice(0,split);
+  const trailer=output.slice(split+marker.length);
+  if (!/^\d{3}(?: |$)/.test(trailer)) throw new Error('GitHub 响应格式错误');
+  const status=Number(trailer.slice(0,3));
+  if (url===STABLE && status===302 && trailer[3]===' ') return trailer.slice(4);
+  if (status!==200 || url===STABLE) throw httpError(status);
+  if (Buffer.byteLength(output.slice(0,split))>524288) throw new Error('发布列表响应过大');
+  return parseBody(url,output.slice(0,split));
 }
-async function fetchWindowsFast(run = execFile, env = process.env) {
-  const started=Date.now();
-  let proxy;
-  try {proxy=await resolveWindowsProxy(run,env);}
-  catch (error) {error.fallback=true;throw error;}
-  let atomError;
-  try {
-    const body=await curlBody(run,ATOM,proxy,3500,'application/atom+xml');
-    selectAtomRelease(body,'0.0.0');
-    return body;
-  } catch (error) {atomError=error;}
-  const remaining=REQUEST_DEADLINE_MS-(Date.now()-started);
-  if (remaining<500) {atomError.fallback=true;throw atomError;}
-  try {
-    const body=await curlBody(run,API,proxy,remaining,'application/vnd.github+json');
-    return JSON.parse(body);
-  } catch (error) {
-    if (!/^GitHub 返回 HTTP |^GitHub 暂时限制/.test(error.message)) error.fallback=true;
-    throw error;
-  }
-}
-function fetchWindowsReleases(run = execFile, deadlineMs = WINDOWS_DEADLINE_MS) {
+function fetchWindowsReleases(run = execFile, deadlineMs = WINDOWS_DEADLINE_MS, url = LATEST, signal) {
   return new Promise((resolve,reject) => {
     run('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(__dirname,'Get-ReleaseJson.ps1'),
-      '-TimeoutMilliseconds',String(Math.max(500,deadlineMs-1000))],
-      {windowsHide:true,timeout:deadlineMs,maxBuffer:1024*1024,encoding:'utf8'},(error,stdout) => {
+      '-Url',url,'-TimeoutMilliseconds',String(Math.max(100,deadlineMs-750))],
+      {windowsHide:true,timeout:deadlineMs,maxBuffer:1024*1024,encoding:'utf8',signal},(error,stdout) => {
         if (error) {
-          reject(new Error(error.killed || error.code === 'ETIMEDOUT' ? '连接 GitHub 超时；请检查系统代理是否可用'
-            : '无法连接 GitHub；请检查系统代理或网络设置'));
+          reject(error.killed || error.code==='ETIMEDOUT' ? timeoutError() : networkError());
           return;
         }
         const output=String(stdout || '').trim();
-        if (output.startsWith('ERROR|HTTP|')) {
-          const status=Number(output.slice(11));
-          reject(new Error(status === 403 || status === 429 ? 'GitHub 暂时限制了更新查询，请稍后重试' : 'GitHub 返回 HTTP '+status));
-          return;
-        }
-        if (output.startsWith('ERROR|TIMEOUT')) {reject(new Error('连接 GitHub 超时；请检查系统代理是否可用'));return;}
-        if (output.startsWith('ERROR|')) {reject(new Error('无法连接 GitHub；请检查系统代理或网络设置'));return;}
-        try { resolve(output.startsWith('ATOM|') ? Buffer.from(output.slice(5),'base64').toString('utf8')
-          : JSON.parse(Buffer.from(output,'base64').toString('utf8'))); }
-        catch { reject(new Error('发布列表无效')); }
+        if (output.startsWith('ERROR|HTTP|')) {reject(httpError(Number(output.slice(11))));return;}
+        if (output.startsWith('ERROR|TIMEOUT')) {reject(timeoutError());return;}
+        if (output.startsWith('ERROR|')) {reject(networkError());return;}
+        try {
+          if (url===STABLE) {
+            if (!output.startsWith('REDIRECT|')) throw new Error('发布地址无效');
+            resolve(output.slice(9));
+          } else {
+            const encoded=output.startsWith('ATOM|')?output.slice(5):output;
+            const bytes=Buffer.from(encoded,'base64');
+            if (bytes.length>524288) throw new Error('发布列表响应过大');
+            resolve(parseBody(url,bytes.toString('utf8')));
+          }
+        } catch (error) { reject(error); }
       });
   });
 }
-async function checkWindows(local, run) {
-  if (!version(local)) throw new Error('本地版本号无效');
-  const started=Date.now();
-  let releases;
-  if (run) releases=await fetchWindowsReleases(run);
-  else {
-    try {releases=await fetchWindowsFast();}
+function windowsRelease(item) {
+  if (!item || item.draft!==false || item.prerelease!==false || !/^v\d+\.\d+\.\d+$/.test(item.tag_name) ||
+      item.html_url!==RELEASES+'/tag/'+item.tag_name || !Array.isArray(item.assets)) return false;
+  return ['bjut-yanxiaobei-windows.zip','SHA256SUMS.txt'].every(name=>{
+    const files=item.assets.filter(asset=>asset?.name===name);
+    return files.length===1 && files[0].state==='uploaded' &&
+      files[0].browser_download_url===RELEASES+'/download/'+item.tag_name+'/'+name;
+  });
+}
+async function queryWindows(request, deadlineMs, delayMs, local) {
+  const controller=new AbortController();
+  const end=Date.now()+deadlineMs;
+  let requireList=false;
+  const get=async url=>{
+    const remaining=end-Date.now();
+    if (remaining<=0 || controller.signal.aborted) throw timeoutError();
+    return request(url,remaining,controller.signal);
+  };
+  async function api() {
+    // The latest stable release is much smaller than the full release history.
+    // A latest release without the script assets still needs the old list search.
+    let latest;
+    try {latest=await get(LATEST);}
     catch (error) {
-      const remaining=WINDOWS_DEADLINE_MS-(Date.now()-started);
-      if (!error.fallback || remaining<1700) throw error;
-      releases=await fetchWindowsReleases(execFile,remaining);
+      if (error.code || (error.status && error.status!==404)) throw error;
     }
+    if (windowsRelease(latest) && compare(latest.tag_name,local)>=0) return [latest];
+    // Missing or malformed release data is not a network outage. Atom does
+    // not include assets and must not override explicit incompatibility.
+    requireList=true;
+    const list=await get(API);
+    if (!Array.isArray(list)) throw new Error('发布列表格式错误');
+    return list.filter(windowsRelease);
   }
-  return typeof releases === 'string' ? selectAtomRelease(releases,local) : selectRelease(releases,local);
+  async function feed() {
+    // A numeric tag in Atom alone does not establish that the release is stable.
+    if (requireList) throw new Error('需要核实正式发布附件');
+    const [target,body]=await Promise.all([get(STABLE),get(ATOM)]);
+    if (requireList || !/^https:\/\/github\.com\/YufeiWang-cn\/bjut-yanxiaobei-codex-pet\/releases\/tag\/v\d+\.\d+\.\d+$/.test(target) ||
+        selectAtomRelease(body,local,target).status!=='update') throw new Error('无法核实 GitHub 正式发布版本');
+    return {body,target};
+  }
+  let timer, deadline, startBackup;
+  const expired=new Promise((_,reject)=>{
+    deadline=setTimeout(()=>reject(timeoutError()),Math.max(1,deadlineMs));
+  });
+  const backup=new Promise(resolve=>{
+    startBackup=resolve;
+    timer=setTimeout(resolve,delayMs);
+  }).then(feed);
+  const primary=api().catch(error=>{startBackup();throw error;});
+  try {return await Promise.race([Promise.any([primary,backup]),expired]);}
+  catch (error) {
+    if (!(error instanceof AggregateError)) throw error;
+    const errors=error.errors;
+    throw errors.find(e=>e.status===403 || e.status===429) ||
+      errors.find(e=>e.code==='ETIMEDOUT') || errors[0];
+  } finally {
+    clearTimeout(timer);
+    clearTimeout(deadline);
+    controller.abort();
+  }
+}
+async function fetchWindowsFast(run = execFile, env = process.env, deadlineMs = WINDOWS_DEADLINE_MS, delayMs = BACKUP_DELAY_MS, local='0.0.0') {
+  const started=Date.now();
+  let proxy;
+  try {proxy=await resolveWindowsProxy(run,env);}
+  catch { /* Windows HTTP handles PAC or a slow registry lookup. */ }
+  const request=async (url,remaining,signal)=>{
+    if (!proxy) return fetchWindowsReleases(run,remaining,url,signal);
+    const start=Date.now();
+    try {return await curlBody(run,url,proxy,remaining,signal);}
+    catch (error) {
+      const left=remaining-(Date.now()-start);
+      if (signal.aborted || left<1700 || error.code!=='ENETWORK') throw error;
+      return fetchWindowsReleases(run,left,url,signal);
+    }
+  };
+  return queryWindows(request,deadlineMs-(Date.now()-started),delayMs,local);
+}
+async function checkWindows(local, run, manual = false) {
+  if (!version(local)) throw new Error('本地版本号无效');
+  const budget=manual?MANUAL_DEADLINE_MS:WINDOWS_DEADLINE_MS;
+  const releases=run ? await queryWindows((url,ms,signal)=>fetchWindowsReleases(run,ms,url,signal),budget,BACKUP_DELAY_MS,local)
+    : await fetchWindowsFast(execFile,process.env,budget,BACKUP_DELAY_MS,local);
+  return Array.isArray(releases) ? selectRelease(releases,local) : selectAtomRelease(releases.body,local,releases.target);
 }
 if (require.main === module) {
   const local = fs.readFileSync(path.resolve(__dirname,'..','VERSION.txt'),'utf8').trim();
-  (process.platform === 'win32' ? checkWindows(local) : check(local)).then(result=>process.stdout.write(asciiJSON(result)+'\n'),error=>{
+  (process.platform === 'win32' ? checkWindows(local,undefined,process.argv.includes('--manual')) : check(local)).then(result=>process.stdout.write(asciiJSON(result)+'\n'),error=>{
     process.stdout.write(asciiJSON({status:'error',local,message:error.message})+'\n');
   });
 }
-module.exports={version,compare,asciiJSON,releaseDownload,summarizeReleaseNotes,selectRelease,selectAtomRelease,fetchReleases,fetchReleasesWithFetch,fetchWindowsFast,fetchWindowsReleases,resolveWindowsProxy,check,checkWithFetch,checkWindows,API,ATOM,RELEASES,REQUEST_DEADLINE_MS,WINDOWS_DEADLINE_MS};
+module.exports={version,compare,asciiJSON,releaseDownload,summarizeReleaseNotes,selectRelease,selectAtomRelease,fetchReleases,fetchReleasesWithFetch,fetchWindowsFast,fetchWindowsReleases,resolveWindowsProxy,check,checkWithFetch,checkWindows,API,ATOM,LATEST,STABLE,RELEASES,REQUEST_DEADLINE_MS,WINDOWS_DEADLINE_MS,MANUAL_DEADLINE_MS};

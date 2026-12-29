@@ -10,16 +10,20 @@ const {execFile,spawn} = require('node:child_process');
 const {promisify} = require('node:util');
 const {setTimeout: delay} = require('node:timers/promises');
 const run = promisify(execFile);
-const {upgrade}=require('./version.cjs');
+const {upgrade,parse}=require('./version.cjs');
+const {randomUUID}=require('node:crypto');
 const name = 'BJUT YanXiaoBei';
 const filename = name+'.app';
 const personal = path.join(os.homedir(),'Applications');
 const defaultData = path.join(os.homedir(),'Library','Application Support','BJUT-YanXiaoBei');
+const dataFolder = ()=>process.env.YANXIAOBEI_DATA_DIR || defaultData;
+const regularRoots = [personal,'/Applications'];
+const registration = data=>path.join(data,'mac-installation.json');
 const stagePattern = /^\.yanxiaobei-[a-zA-Z0-9]{6}$/;
 const binary = bundle=>path.join(bundle,'Contents','MacOS',name);
 const current = path.resolve(process.execPath,'../../..');
 function ensure(ok) { if (!ok) throw new Error('Invalid application or transaction'); }
-function installed(bundle, roots=['/Applications',personal]) {
+function installed(bundle, roots=regularRoots) {
   return roots.some(root=>path.join(root,filename)===bundle);
 }
 async function directory(dir) {
@@ -33,8 +37,85 @@ async function absent(file) {
   throw Object.assign(new Error('Destination exists'),{code:'EEXIST'});
 }
 async function identity(bundle) {
-  const stat=await directory(bundle);
-  return stat.dev+':'+stat.ino;
+  const stat=await fs.lstat(bundle,{bigint:true});
+  ensure(stat.isDirectory() && !stat.isSymbolicLink());
+  return stat.dev+':'+stat.ino+':'+stat.birthtimeNs;
+}
+// Keep the signed app unmodified. An explicit installation is tied to a
+// particular directory entry, never just a matching bundle name or version.
+function validRoot(root) {
+  return typeof root==='string' && path.isAbsolute(root) && path.resolve(root)===root &&
+    path.dirname(root)!==root && !/[\u0000-\u001f]/.test(root) &&
+    !root.split(path.sep).some(part=>/^(?:\.Trash(?:es)?|AppTranslocation|\.yanxiaobei-.+|.*\.app)$/i.test(part));
+}
+async function checkRoot(root) {
+  ensure(validRoot(root));
+  for(let dir=root;dir!==path.dirname(dir);dir=path.dirname(dir))await directory(dir);
+}
+async function readRegistration(data) {
+  await directory(data);
+  const file=registration(data);
+  const stat=await fs.lstat(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
+  if(!stat)return null;
+  ensure(stat.isFile() && stat.size<=16384 && stat.nlink===1);
+  const row=JSON.parse(await fs.readFile(file,'utf8'));
+  ensure(row?.format===1 && typeof row.target==='string' && path.basename(row.target)===filename &&
+    validRoot(path.dirname(row.target)) && path.resolve(row.target)===row.target && parse(row.version) &&
+    (row.team===null || /^[A-Z0-9]{10}$/.test(row.team)) && /^\d+:\d+:-?\d+$/.test(row.id));
+  return row;
+}
+function sameRecord(a,b) {
+  return a===b || !!(a&&b&&a.id===b.id&&a.target===b.target&&a.version===b.version&&a.team===b.team);
+}
+async function writeRegistration(data,prior,next) {
+  const file=registration(data);
+  ensure(sameRecord(await readRegistration(data),prior));
+  if(!next){await fs.unlink(file);return;}
+  const temp=path.join(data,'.install-'+randomUUID());
+  await fs.writeFile(temp,JSON.stringify(next)+'\n',{flag:'wx',mode:0o600});
+  try{
+    ensure(sameRecord(await readRegistration(data),prior));
+    await fs.rename(temp,file);
+  }finally{await fs.unlink(temp).catch(()=>{});}
+}
+async function bound(bundle,version,data,expected) {
+  const row=await readRegistration(data);
+  ensure(row && row.target===bundle && row.version===version && (!expected||sameRecord(row,expected)));
+  await checkRoot(path.dirname(bundle));
+  ensure(await identity(bundle)===row.id);
+  return row;
+}
+async function locate(bundle,version,{data=dataFolder(),roots=regularRoots,check=verify,adopt=false}={}) {
+  const prior=await readRegistration(data);
+  const parent=path.dirname(bundle);
+  if(path.basename(bundle)!==filename || !validRoot(parent))return {prior};
+  const id=await identity(bundle);
+  if(prior?.target===bundle && prior.id===id && prior.version===version){
+    await checkRoot(parent);
+    return {active:prior};
+  }
+  if(!prior&&!installed(bundle,roots))return {prior};
+  if(prior){
+    if(prior.target!==bundle){
+      const old=await fs.lstat(prior.target).catch(error=>{if(error.code!=='ENOENT')throw error;});
+      if(old)return {prior};
+    }
+    if(prior.version!==version && !upgrade(prior.version,version))return {prior};
+  }
+  await checkRoot(parent);
+  if(!installed(bundle,roots)){
+    try { await fs.access(parent,fs.constants.W_OK); }
+    catch{return {prior};}
+  }
+  // Cross-volume moves get new file IDs, as do copies. Only the user
+  // can opt into managing a different copy after the previous one is gone.
+  if(prior && prior.id!==id && (!adopt || adopt!==id))return {prior,canAdopt:id};
+  const team=await check(bundle,version);
+  ensure(!prior?.team || team===prior.team);
+  ensure(await identity(bundle)===id);
+  const active={format:1,target:bundle,id,version,team};
+  await writeRegistration(data,prior,active);
+  return {active};
 }
 async function bundleVersion(bundle){
   await directory(bundle);
@@ -44,28 +125,35 @@ async function bundleVersion(bundle){
   const {stdout}=await run('/usr/bin/plutil',['-extract','CFBundleShortVersionString','raw','-o','-',plist],{timeout:10000});
   return stdout.trim();
 }
-async function findUpgrade(version,{roots=[personal,'/Applications'],readVersion=bundleVersion,check=verify}={}){
+async function findUpgrade(version,{roots=regularRoots,readVersion=bundleVersion,check=verify,data}={}){
+  const prior=data && await readRegistration(data);
+  if(prior)roots=[path.dirname(prior.target)];
   let found=null;
   for(const root of roots){
     const target=path.join(root,filename);
     const stat=await fs.lstat(target).catch(error=>{if(error.code!=='ENOENT')throw error;});
     if(!stat)continue;
-    await directory(root);
+    await checkRoot(root);
     const oldID=await identity(target);
     const local=await readVersion(target);
     if(found||!upgrade(local,version))throw Object.assign(new Error('Ambiguous or incompatible installation'),{code:'EEXIST'});
     const team=await check(target,local);
+    if(prior)ensure(prior.id===oldID&&prior.version===local&&prior.team===team);
     found={target,oldID,local,team};
+    if(data)Object.assign(found,{data,prior});
   }
   return found;
 }
 async function prepareUpgrade(source,existing,version,options={}){
   ensure(upgrade(existing.local,version));
   ensure(await identity(existing.target)===existing.oldID);
-  const tx=await prepare(source,existing.target,version,options);
+  if(existing.prior)await bound(existing.target,existing.local,existing.data,existing.prior);
+  const roots=existing.prior?[path.dirname(existing.target)]:options.roots;
+  const tx=await prepare(source,existing.target,version,{...options,roots});
   try{
     ensure(!existing.team||tx.team===existing.team);
     tx.oldID=existing.oldID;
+    if(existing.data)Object.assign(tx,{data:existing.data,prior:existing.prior,version});
     return tx;
   }catch(error){await cleanup(tx);throw error;}
 }
@@ -117,6 +205,7 @@ function transaction(target,stage,roots) {
   return {target,stage,next:path.join(stage,filename),backup:path.join(stage,'Previous.app'),ready:path.join(stage,'ready')};
 }
 async function validateStage(tx) {
+  await checkRoot(path.dirname(tx.stage));
   const stat=await directory(tx.stage);
   if(process.platform==='darwin')ensure(stat.uid===process.getuid() && !(stat.mode & 0o077));
 }
@@ -131,7 +220,7 @@ async function prepare(source,target,version,{roots,check=verify,copy=async(src,
   run('/usr/bin/ditto',[src,dst],{timeout:180000})}={}) {
   ensure(installed(target,roots));
   const parent=path.dirname(target);
-  await directory(parent);
+  await checkRoot(parent);
   await directory(source);
   const stage=await fs.mkdtemp(path.join(parent,'.yanxiaobei-'));
   const tx=transaction(target,stage,roots);
@@ -143,14 +232,31 @@ async function prepare(source,target,version,{roots,check=verify,copy=async(src,
     return tx;
   }catch(error){await cleanup(tx).catch(()=>{});throw error;}
 }
-async function install(source,version,root=personal) {
-  await fs.mkdir(root,{recursive:true});
+async function install(source,version,root=personal,{data,prior=null,...options}={}) {
+  ensure(validRoot(root));
+  if(root===personal || !data)await fs.mkdir(root,{recursive:true});
+  await checkRoot(root);
+  if(data){
+    ensure(sameRecord(await readRegistration(data),prior));
+    if(prior)await absent(prior.target);
+    ensure(!prior || prior.version===version || upgrade(prior.version,version));
+  }
   const target=path.join(root,filename);
   await absent(target);
-  const tx=await prepare(source,target,version,{roots:[root]});
+  const tx=await prepare(source,target,version,{...options,roots:[root]});
   try {
+    ensure(!prior?.team || tx.team===prior.team);
     await absent(target);
     await fs.rename(tx.next,target);
+    if(data){
+      try{
+        ensure(await identity(target)===tx.nextID);
+        await writeRegistration(data,prior,{format:1,target,id:tx.nextID,team:tx.team,version});
+      }catch(error){
+        if(await identity(target)===tx.nextID){await absent(tx.next);await fs.rename(target,tx.next);}
+        throw error;
+      }
+    }
     return target;
   }finally{await cleanup(tx);}
 }
@@ -162,29 +268,47 @@ async function clearData(data=defaultData) {
     if(stat?.isFile())await fs.unlink(file);
   }
 }
-async function uninstall(target,version,{getLogin,setLogin,trash,roots,check=verify}) {
+async function uninstall(target,version,{getLogin,setLogin,trash,roots,check=verify,active,data=dataFolder()}) {
+  if(active){
+    await bound(target,version,data,active);
+    roots=[path.dirname(target)];
+  }
   ensure(installed(target,roots));
-  await directory(path.dirname(target));
+  await checkRoot(path.dirname(target));
   const id=await identity(target);
-  await check(target,version);
+  const team=await check(target,version);
+  ensure(!active || (active.team===team && active.id===id));
   const restore=getLogin();
   setLogin(false);
   try {
     ensure((await identity(target))===id);
+    if(active)await bound(target,version,data,active);
     await trash(target);
   }catch(error){if(restore)setLogin(true);throw error;}
+  if(active){
+    try { await writeRegistration(data,active,null); }
+    catch(registrationError){return {registrationError};}
+  }
+  return {};
 }
 async function swap(tx,launch) {
   await validateStage(tx);
   await absent(tx.backup);
   await absent(tx.ready);
   ensure(await identity(tx.target)===tx.oldID && await identity(tx.next)===tx.nextID);
+  if(tx.data)ensure(sameRecord(await readRegistration(tx.data),tx.prior));
   await fs.rename(tx.target,tx.backup);
-  let replaced=false;
+  let replaced=false,record;
   try {
     await absent(tx.target);
     await fs.rename(tx.next,tx.target);
     replaced=true;
+    if(tx.data){
+      ensure(await identity(tx.target)===tx.nextID);
+      const next={format:1,target:tx.target,version:tx.version,team:tx.team,id:tx.nextID};
+      await writeRegistration(tx.data,tx.prior,next);
+      record=next;
+    }
     await launch(tx);
   }catch(error){
     if(replaced){
@@ -193,7 +317,9 @@ async function swap(tx,launch) {
       await fs.rename(tx.target,tx.next);
     }
     await absent(tx.target);
+    ensure(await identity(tx.backup)===tx.oldID);
     await fs.rename(tx.backup,tx.target);
+    if(record)await writeRegistration(tx.data,record,tx.prior);
     throw error;
   }
   // Never roll a healthy new version back because of a cleanup error.
@@ -237,7 +363,8 @@ async function startAndWait(tx,version,args=[]) {
 // interrupted handshake must never replace a running installation.
 async function handoff(tx,local,version,{smoke=false}={}) {
   ensure(upgrade(local,version));
-  ensure(current===tx.target && installed(current));
+  ensure(current===tx.target);
+  await bound(current,local,dataFolder(),tx.prior);
   const child=spawn(process.execPath,[path.join(current,'Contents','Resources','maintenance.cjs'),
     path.basename(tx.stage),local,version,String(process.pid),...(smoke?['--smoke-test']:[])],{
     detached:true,stdio:['pipe','pipe','ignore'],cwd:os.tmpdir(),
@@ -264,16 +391,19 @@ async function handoff(tx,local,version,{smoke=false}={}) {
 async function helper() {
   const [stageName,local,version,pid,mode]=process.argv.slice(2);
   const test=mode==='--smoke-test';
-  const args=test?['--smoke-test','--verify-preferences']:[];
+  const args=test?['--smoke-test','--verify-preferences','--verify-installation']:[];
   ensure(process.platform==='darwin' && process.ppid===Number(pid) && stagePattern.test(stageName) && upgrade(local,version));
-  const tx=transaction(current,path.join(path.dirname(current),stageName));
-  await directory(path.dirname(current));
+  const data=dataFolder();
+  const prior=await bound(current,local,data);
+  const tx=transaction(current,path.join(path.dirname(current),stageName),[path.dirname(current)]);
+  Object.assign(tx,{data,prior,version});
   await validateStage(tx);
   tx.oldID=await identity(current);
   tx.nextID=await identity(tx.next);
   const team=await verify(current,local);
   const nextTeam=await verify(tx.next,version);
-  ensure(!team || team===nextTeam);
+  ensure(prior.id===tx.oldID && prior.team===team && (!team || team===nextTeam));
+  tx.team=nextTeam;
   process.stdout.write('READY');
   let signal='';
   for await(const chunk of process.stdin)signal+=chunk;
@@ -298,6 +428,6 @@ async function helper() {
     });
   }
 }
-module.exports={current,personal,defaultData,filename,binary,installed,verify,withDmg,prepare,install,findUpgrade,prepareUpgrade,
+module.exports={current,personal,defaultData,filename,binary,installed,locate,bound,verify,withDmg,prepare,install,findUpgrade,prepareUpgrade,
   clearData,uninstall,swap,cleanup,acknowledge,startAndWait,handoff,identity};
 if(require.main===module)helper().catch(()=>{process.exitCode=1;});

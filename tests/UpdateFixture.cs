@@ -20,7 +20,7 @@ internal sealed class UpdateFixture : HttpMessageHandler
     {
         token.ThrowIfCancellationRequested();
         string url = request.RequestUri!.AbsoluteUri;
-        if (url == Updates.Api)
+        if (url == Updates.Api || url == Updates.Latest)
         {
             var files = new[] { "SHA256SUMS.txt", $"YanXiaoBei-{Target}-win-x64-Setup.exe" };
             var feed = new[]
@@ -32,7 +32,8 @@ internal sealed class UpdateFixture : HttpMessageHandler
                 }
             };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                { Content = new StringContent(JsonSerializer.Serialize(feed)) });
+                { Content = new StringContent(url == Updates.Latest
+                    ? JsonSerializer.Serialize(feed[0]) : JsonSerializer.Serialize(feed)) });
         }
         string asset = url.StartsWith(Prefix, StringComparison.Ordinal) ? url[Prefix.Length..] : "";
         if (asset != "SHA256SUMS.txt" && asset != $"YanXiaoBei-{Target}-win-x64-Setup.exe")

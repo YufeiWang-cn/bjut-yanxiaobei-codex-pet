@@ -152,7 +152,7 @@ function inspectPackages(dir, version, plan, hashes) {
   inspectZip(path.join(dir, repair), (get, entries) => {
     const prefix = repair.slice(0, -4) + '/';
     const launcher = get(prefix + 'Repair-Legacy.ps1'), updater = get(prefix + 'Updater.ps1');
-    check(entries.size === 6 && get(prefix + 'Repair.cmd').length && get(prefix + 'README.txt').length &&
+    check(entries.size === 6 && get(prefix + 'Repair.cmd').length && get(prefix + 'README.txt').toString().split(/\r?\n/, 1)[0].endsWith('离线修复至 ' + version) &&
       launcher.includes("-TargetVersion '" + version + "'") &&
       launcher.includes('/releases/download/v' + version + '/' + scriptZip) &&
       updater.includes("$TargetVersion -ne '" + version + "'"), 'Wrong repair target');
@@ -224,4 +224,4 @@ if (require.main === module) {
     console.log('PASS ' + values.version + ': ' + count + ' release files and all checksums verified.');
   })().catch(error => { console.error(error.message); process.exitCode = 1; });
 }
-module.exports = { verify, assemble };
+module.exports = { verify, assemble, names };

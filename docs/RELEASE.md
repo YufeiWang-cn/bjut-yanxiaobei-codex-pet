@@ -6,42 +6,49 @@
 
 ## 兼容旧版
 
-下载 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.0.zip` 后完整解压到旧桌宠目录外，保留内层 ZIP。退出旧桌宠，运行 `Repair.cmd`，选择包含 `VERSION.txt` 和 `windows-companion` 的旧目录。该名称只适用于目标 0.3.0。
+面向 0.3.1 的修复包名为 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.1.zip`。下载后完整解压到旧桌宠目录外，保留内层 ZIP。退出旧桌宠，运行 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。该名称只适用于目标 0.3.1。
 
-0.2.8 至 0.2.12 的 Windows 脚本包通过原菜单更新后仍运行脚本版。切换 EXE 时退出旧桌宠，手动运行 Setup，核对迁移和跟随选项。保留旧目录，卸载安装版时保留设置。若向导提示无法备份旧入口，请在卸载后从旧版手动重新开启跟随。旧 Mac 的源码下载和完整应用分别提供。自行构建过的用户先关闭登录项并备份旧应用与设置，按 [Mac 指南](MACOS.md) 操作。
+0.2.8 至 0.2.12 以及 0.3.0 的 Windows 脚本包通过原菜单更新后仍运行脚本版。切换 EXE 时退出旧桌宠，手动运行 Setup，核对迁移和跟随选项。保留旧目录，卸载安装版时保留设置。若向导提示无法备份旧入口，请在卸载后从旧版手动重新开启跟随。旧 Mac 的源码下载和完整应用分别提供。自行构建过的用户先关闭登录项并备份旧应用与设置，按 [Mac 指南](MACOS.md) 操作。
 
-## 核对正式版源码
+## 核对源码和演练版本
 
-Windows EXE、Mac 应用和兼容脚本均为 `0.3.0`。在干净的正式版工作树执行以下命令。版本脚本只核对已同步的 0.3.0，在 rc.3 的隔离副本中运行时才会写入正式版版本号。
+Windows EXE、Mac 应用和兼容脚本均为 `0.3.1`。在项目根目录执行以下只读检查。开发分支标注开发中，下载链接仍应指向上一正式版。
 
 ```sh
-node scripts/Set-ReleaseVersion.cjs 0.3.0
+node scripts/Set-ReleaseVersion.cjs 0.3.1
 node scripts/Audit-Source.cjs
 node --test tests/test-release-version.cjs tests/test-source-audit.cjs tests/test-release-assets.cjs
 ```
 
-核对 EXE、Mac 应用、兼容脚本、离线修复工具、共享资源清单及离线指南。版本转换只接受同一版本的候选版到正式版。禁止将纯数字测试标签上传 GitHub。旧客户端读取发布订阅时无法判断纯数字标签是否为预发布。仅在发布说明和所有附件就绪后才可对外发布。
+需要演练发布时，在不含 `.git` 的独立源码副本中执行以下命令。第一条将当前开发说明与下载链接切换到正式版本，已有的历史记录和旧版测试样本仍指向原版本。第二条用于在另一个正式版副本中模拟下一补丁升级，生成的测试版本不得发布。
+
+```sh
+node scripts/Set-ReleaseVersion.cjs 0.3.1 --release
+node scripts/Set-ReleaseVersion.cjs 0.3.2 --next-patch
+```
+
+正式打包前核对 EXE、Mac 应用、兼容脚本、离线修复工具、共享资源清单及离线指南。版本工具只更新隔离副本，不创建标签、不修改 CI 配置、不发布附件。变更发布版本时请另行核对工作流、基线哈希和验收命令。禁止将纯数字测试标签上传 GitHub。旧客户端读取发布订阅时无法判断纯数字标签是否为预发布。仅在发布说明和所有附件就绪后才可对外发布。
 
 ## 构建和迁移
 
 - Windows 在源码根目录使用 Node.js 22.12 以上和 .NET 10 SDK。用默认脚本宿主运行 `powershell.exe -NoProfile -STA -File scripts/Test.ps1`。用 PowerShell 7.4 以上另跑 `tests/test-pet-window-restore.ps1`、`tests/test-exe-parity.ps1`、`tests/Test-FollowRestore.ps1`、`tests/test-windows-signing.ps1`。用 `scripts/Build-WindowsExe.ps1` 生成安装包、便携包和独立校验清单。正式版另在空目录用 `scripts/Package.ps1 -OutputDirectory <legacy>` 打包兼容文件。两种构建必须分目录保存。
-- `tests/Test-ExeMigration.ps1` 分别传入 beta.3、rc.1、rc.2 和 rc.3 原版 `-PreviousSetup` 及新 `-Setup`。测试 rc.2 和 rc.3 时另传 `-PreviousPortable` 指向同版本原始便携 ZIP，用 `-LegacyWindowsZip` 指向原版 0.2.12 脚本包，验证升级回滚、设置和跟随入口。`tests/Test-ExeHandoff.ps1 -Baseline <解压后的程序目录>` 验证跨进程更新，候选版加 `-ToStable` 验证转正式版，正式版默认模拟下一补丁版。
+- `tests/Test-ExeMigration.ps1` 分别传入 beta.3、rc.1、rc.2、rc.3 和 0.3.0 原版 `-PreviousSetup` 及新 `-Setup`。测试 rc.2、rc.3 和 0.3.0 时另传 `-PreviousPortable` 指向同版本原始便携 ZIP，用 `-LegacyWindowsZip` 指向原版 0.2.12 脚本包，验证升级回滚、设置和跟随入口，另测自选目录、移动、更新和卸载。`tests/Test-ExeHandoff.ps1 -Baseline <解压后的程序目录>` 验证跨进程更新，候选版加 `-ToStable` 验证转正式版，正式版默认模拟下一补丁版。
 - Windows 如需签名，给 EXE 构建脚本同时传入 `-SignTool`（Windows SDK 中 signtool.exe 的绝对路径）、`-SignThumbprint`（当前用户代码签名证书指纹）、`-TimestampUrl`（HTTPS RFC 3161 服务）。签名后复验主程序、卸载器、安装器与时间戳，再生成最终校验清单。默认未签名。
-- macOS 工作流在 release/v0.3.0 和 main 推送后，分别在 Apple Silicon 和 Intel 上重新构建 0.3.0 正式版。每种架构验证 beta.4 迁移、已发布 rc.1 至 rc.3 升级和下一补丁版模拟更新。每组保存 DMG、应用 ZIP 和两个 `.sha256`。检查 ZIP 启动、DMG 挂载、旧版迁移、更新回滚与卸载。常规 CI 使用临时签名。需要 Developer ID 与公证的发布须另行配置 `YXB_MAC_IDENTITY`、`YXB_MAC_NOTARIZE` 和相应凭据，重新构建、检查公证和首次打开。
+- macOS 工作流在 develop/v0.3.1、release/v0.3.1 和 main 推送后，分别在 Apple Silicon 和 Intel 上重新构建 0.3.1。每种架构验证 beta.4 迁移、已发布 rc.1 至 rc.3 和 0.3.0 升级、自选目录及移动后升级、隔离的 0.3.2 模拟更新。每组保存 DMG、应用 ZIP 和两个 `.sha256`。检查 ZIP 启动、DMG 挂载、旧版迁移、更新回滚与卸载。常规 CI 使用临时签名。需要 Developer ID 与公证的发布须另行配置 `YXB_MAC_IDENTITY`、`YXB_MAC_NOTARIZE` 和相应凭据，重新构建、检查公证和首次打开。
 
 ## 汇总同一提交的附件
 
 每个输入目录只使用同一提交、对应版本和架构的输出。输出目录须为新目录。候选版使用对应完整版本号，省略 `--legacy`。
 
 ```powershell
-node scripts/Assemble-Release.cjs --version 0.3.0 --windows win --arm64 arm64 --x64 x64 --legacy legacy --out staged
-node scripts/Assemble-Release.cjs --version 0.3.0 --verify staged
+node scripts/Assemble-Release.cjs --version 0.3.1 --windows win --arm64 arm64 --x64 x64 --legacy legacy --out staged
+node scripts/Assemble-Release.cjs --version 0.3.1 --verify staged
 pwsh -NoProfile -File scripts/Audit-Release.ps1 -ReleaseDirectory staged -NodeExecutable node
 powershell.exe -NoProfile -STA -File tests/test-legacy-repair.ps1 -ReleaseDirectory staged -LegacyDirectory originals
 pwsh -NoProfile -STA -File tests/Test-LegacyUpgrade.ps1 -ReleaseDirectory staged -LegacyDirectory originals -NodeExecutable node
 ```
 
-`originals` 放置经核对的原版 `windows-0.2.6.zip`、`windows-0.2.7.zip` 和 `windows-0.2.12.zip`。旧版测试使用隔离目录和本地附件，另需在发布后核验真实联网提示及重启。
+`originals` 放置经核对的原版 `windows-0.2.6.zip`、`windows-0.2.7.zip`、`windows-0.2.12.zip` 和 `windows-0.3.0.zip`。旧版测试使用隔离目录和本地附件，另需在发布后核验真实联网提示及重启。
 
 | 附件 | 候选版 | 正式版 |
 | --- | ---: | ---: |

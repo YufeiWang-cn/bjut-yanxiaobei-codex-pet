@@ -28,6 +28,7 @@ internal static class SetupTests
             SetupMigrationTests.Run(root);
             SetupLifecycleTests.Run(root);
             SetupUpdateTests.Run(root);
+            SetupPathTests.Run(root);
             Console.WriteLine("PASS setup " + Build.Version);
         }
         finally

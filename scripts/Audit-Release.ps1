@@ -7,7 +7,7 @@ $version = (Get-Content -Raw -LiteralPath (Join-Path $repo 'VERSION.txt')).Trim(
 function Public-File($file) {
     $relative = $file.FullName.Substring($repo.Length+1).Replace('\','/')
     return -not ($relative -match '(^|/)(windows-exe/(bin|obj|\.vs)|\.git|\.codex|\.test-output|node_modules|dist|logs|sessions|__pycache__|\.release-backups)(/|$)' -or
-        $file.Name -match '^(auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$' -or
+        $file.Name -match '^(auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-installation\.json|\.yanxiaobei-install|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$' -or
         $file.Name -match '(\.(log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(db|sqlite)-[^.]+)$|^(Thumbs\.db|Desktop\.ini|\.DS_Store)$')
 }
 $specs = @(

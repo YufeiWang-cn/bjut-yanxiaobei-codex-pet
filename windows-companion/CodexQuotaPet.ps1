@@ -877,6 +877,7 @@ function Start-UpdateCheck([bool]$manual) {
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = $nodeExecutable
     $info.Arguments = '"' + (Join-Path $appRoot 'update-check.js') + '"'
+    if ($manual) { $info.Arguments += ' --manual' }
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardOutput = $true

@@ -41,7 +41,7 @@ $dialog.Close(); $window.Close()
 if ($source -notmatch '\$info\.StandardOutputEncoding\s*=\s*\[Text\.Encoding\]::UTF8') {
     throw 'Windows update process must explicitly decode Node UTF-8 output.'
 }
-foreach($required in @('Schedule-AutoUpdateCheck 1500','Schedule-AutoUpdateCheck 8000','ignoredVersion','Start-UpdateProgram')){
+foreach($required in @('Schedule-AutoUpdateCheck 1500','Schedule-AutoUpdateCheck 8000','ignoredVersion','Start-UpdateProgram',' --manual')){
     if(-not $source.Contains($required)){throw "Automatic update workflow is missing: $required"}
 }
 $info = [Diagnostics.ProcessStartInfo]::new()

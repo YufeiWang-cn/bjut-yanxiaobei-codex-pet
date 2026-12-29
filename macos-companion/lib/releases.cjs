@@ -8,7 +8,9 @@ const {UserError, actionError} = require('./diagnostics.cjs');
 
 const project = 'YufeiWang-cn/bjut-yanxiaobei-codex-pet';
 const RELEASES = 'https://github.com/'+project+'/releases';
-const api = 'https://api.github.com/repos/'+project+'/releases?per_page=30';
+const apiRoot = 'https://api.github.com/repos/'+project+'/releases';
+const api = apiRoot+'?per_page=30';
+const latest = apiRoot+'/latest';
 const feed = RELEASES+'.atom';
 const tag = RELEASES+'/tag/v';
 const cdn = new Set(['release-assets.githubusercontent.com','objects.githubusercontent.com']);
@@ -106,7 +108,7 @@ async function transfer(fetcher,url,{signal,timeout=5000,method='GET',write,limi
       controller.signal.throwIfAborted();
       if (res.redirected || (res.url && res.url!==url)) throw new UserError('检测到未经核对的下载地址，已停止更新。');
       if (![301,302,303,307,308].includes(res.status)) break;
-      if (n>=2 || url===api || url===feed) throw new UserError('GitHub 跳转异常，请稍后重试。');
+      if (n>=2 || url===api || url===latest || url===feed) throw new UserError('GitHub 跳转异常，请稍后重试。');
       url = redirect(res.headers.get('location'));
     }
     checkStatus(res.status);
@@ -144,7 +146,7 @@ async function transfer(fetcher,url,{signal,timeout=5000,method='GET',write,limi
   }
 }
 
-function fromAPI(items,local,arch) {
+function fromAPI(items,local,arch,single=false) {
   if (!Array.isArray(items)) throw new UserError('发布列表格式错误。');
   let best;
   for (const item of items) {
@@ -155,8 +157,8 @@ function fromAPI(items,local,arch) {
     const file = assetName(version,arch);
     if (![file,file+'.sha256'].every(name=>{
       const found = item.assets.filter(a=>a?.name===name);
-      return found.length===1 && (!found[0].state || found[0].state==='uploaded') &&
-        (!found[0].browser_download_url || found[0].browser_download_url===assetURL(version,name));
+      return found.length===1 && (found[0].state==='uploaded' || (!single && !found[0].state)) &&
+        (found[0].browser_download_url===assetURL(version,name) || (!single && !found[0].browser_download_url));
     })) continue;
     best = {latest:version,link:tag+version,summary:notes(item.body)};
   }
@@ -172,19 +174,55 @@ async function checksum(fetcher,version,name,signal,timeout=15000) {
   return match[1].toLowerCase();
 }
 
+async function checkAPI(local,fetcher,arch,signal) {
+  const deadline = performance.now()+8000;
+  const load = async url=>{
+    const body = await transfer(fetcher,url,{signal,timeout:Math.max(1,deadline-performance.now()),accept:'application/vnd.github+json'});
+    const data = JSON.parse(body);
+    return fromAPI(url===latest?[data]:data,local,arch,url===latest);
+  };
+  if (local.includes('-')) return load(api);
+
+  // Only a verified current or newer build can finish the check early.
+  const usable = result=>result?.status==='current' || result?.status==='update';
+  const single = load(latest).catch(error=>({error}));
+  let timer;
+  const slow = new Promise(resolve=>{ timer = setTimeout(resolve,2500); });
+  const first = await Promise.race([single,slow]);
+  clearTimeout(timer);
+  if (usable(first)) return first;
+  if (first?.error instanceof Limited) throw first.error;
+  if (first) return load(api);
+
+  const list = load(api).catch(error=>({error}));
+  const winner = await Promise.race([single,list]);
+  if (usable(winner)) return winner;
+  const [one,all] = await Promise.all([single,list]);
+  if (usable(one)) return one;
+  if (all.error) throw all.error;
+  return all;
+}
+
 async function checkRelease(local,fetcher,arch=process.arch) {
   assetName(local,arch);
-  let failure;
+  const controller = new AbortController();
+  const {signal} = controller;
+  let atom,xml,failure;
+  // Prefetch on an unusually slow connection. An API result always takes priority.
+  const readFeed = ()=>atom ??= transfer(fetcher,feed,{signal,accept:'application/atom+xml',timeout:5000}).catch(()=>'');
+  const timer = setTimeout(readFeed,4000);
   try {
-    const body = await transfer(fetcher,api,{accept:'application/vnd.github+json'});
-    return fromAPI(JSON.parse(body),local,arch);
+    return await checkAPI(local,fetcher,arch,signal);
   } catch (error) {
     failure = error instanceof UserError ? error : new UserError('发布列表格式错误。');
+    xml = await readFeed();
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
   }
   // Atom contains no attachment or prerelease metadata. Only offer a higher
   // version to a preview installation after probing both fixed release URLs.
   try {
-    const xml = await transfer(fetcher,feed,{accept:'application/atom+xml',timeout:3500});
     if (!xml.includes('<id>tag:github.com,2008:'+RELEASES+'</id>') || !/<feed\b[^>]*xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/.test(xml))
       throw failure;
     let best;

@@ -132,7 +132,7 @@ internal static class SetupLifecycleTests
         Check(Open().Existing, "installed version detection");
         SetupTests.VerifyPrograms(app);
         var current = ReleaseVersion.Parse(Build.Version)!.Value;
-        foreach (var newer in new[] { "0.3.0-rc.3", "0.3.0", "0.3.1-beta.1", "999.0.0" })
+        foreach (var newer in new[] { "0.3.1", "0.3.2-beta.1", "0.3.2-rc.1", "0.3.2", "999.0.0" })
         {
             if (ReleaseVersion.Parse(newer)!.Value.CompareTo(current) <= 0) continue;
             File.WriteAllText(version, newer);

@@ -70,7 +70,7 @@ internal static class Build
     if ($uninstall) { $options = @('/define:REMOVE',"/out:$remove") }
     else {
         $options = @("/out:$setup","/resource:$Archive,payload.zip","/resource:$remove,Uninstall.exe")
-        foreach ($name in @('SetupTests.cs','SetupMigrationTests.cs','SetupLifecycleTests.cs','SetupUpdateTests.cs')) {
+        foreach ($name in @('SetupTests.cs','SetupMigrationTests.cs','SetupLifecycleTests.cs','SetupUpdateTests.cs','SetupPathTests.cs')) {
             $options += Join-Path $root "tests\$name"
         }
     }

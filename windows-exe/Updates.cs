@@ -20,7 +20,9 @@ internal sealed class Updates : IDisposable
 {
     internal const string Releases = "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases";
     internal const string Feed = Releases + ".atom";
-    internal const string Api = "https://api.github.com/repos/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases?per_page=30";
+    private const string ApiRoot = "https://api.github.com/repos/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases";
+    internal const string Latest = ApiRoot + "/latest";
+    internal const string Api = ApiRoot + "?per_page=30";
     private const string Prefix = Releases + "/tag/v";
     private static readonly HttpClient Client = new(new HttpClientHandler
     {
@@ -105,7 +107,8 @@ internal sealed class Updates : IDisposable
             string.Join("\n", selected.GetRange(0, Math.Min(selected.Count, 5)));
     }
 
-    internal static Release? Select(string body, bool atom, ReleaseVersion local, bool requireProjectRelease = false)
+    internal static Release? Select(string body, bool atom, ReleaseVersion local, bool requireProjectRelease = false,
+        bool latest = false)
     {
         Release? best = null;
         bool projectRelease = false;
@@ -139,64 +142,155 @@ internal sealed class Updates : IDisposable
         else
         {
             using var json = JsonDocument.Parse(body);
-            if (json.RootElement.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
-            foreach (var item in json.RootElement.EnumerateArray())
+            void ConsiderApi(JsonElement item)
             {
                 if (item.ValueKind != JsonValueKind.Object ||
                     !item.TryGetProperty("draft", out var draft) || draft.ValueKind != JsonValueKind.False ||
                     !item.TryGetProperty("tag_name", out var tag) || tag.ValueKind != JsonValueKind.String ||
                     !item.TryGetProperty("html_url", out var url) || url.ValueKind != JsonValueKind.String ||
-                    url.GetString() != Releases + "/tag/" + tag.GetString()) continue;
+                    url.GetString() != Releases + "/tag/" + tag.GetString()) return;
                 if (!item.TryGetProperty("prerelease", out var pre) ||
                     pre.ValueKind is not (JsonValueKind.True or JsonValueKind.False) ||
-                    (pre.GetBoolean() && local.Stable)) continue;
+                    (pre.GetBoolean() && local.Stable)) return;
                 Consider(url.GetString(), item.TryGetProperty("body", out var notes) &&
                     notes.ValueKind == JsonValueKind.String ? notes.GetString() : null, item);
             }
+            if (latest) ConsiderApi(json.RootElement);
+            else if (json.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in json.RootElement.EnumerateArray()) ConsiderApi(item);
+            }
+            else throw new InvalidDataException();
         }
         if (requireProjectRelease && !projectRelease) throw new InvalidDataException("GitHub release feed empty");
         return best == null ? null : best with { Summary = Summarize(best.Summary) };
     }
 
+    private static async Task<Release?> LoadAsync(string url, ReleaseVersion local, HttpClient client,
+        bool requireProjectRelease, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.ParseAdd("BJUT-YanXiaoBei/" + Program.Version);
+        request.Headers.Accept.ParseAdd(url == Feed ? "application/atom+xml" : "application/vnd.github+json");
+        using var response = await client.SendAsync(request, token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return Select(body, url == Feed, local, requireProjectRelease, latest: url == Latest);
+    }
+
+    private static bool QueryError(Exception ex) =>
+        ex is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException or IOException;
+
+    internal static async Task<Release?> FetchApiAsync(ReleaseVersion local, HttpClient client, CancellationToken token,
+        bool requireProjectRelease = false, int listDelayMs = 2500, int apiTimeoutMs = 8000)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(apiTimeoutMs);
+        if (!local.Stable)
+            return await LoadAsync(Api, local, client, requireProjectRelease, budget.Token).ConfigureAwait(false);
+
+        // A single published release is usually enough. If that request stalls, start the list
+        // without waiting for a timeout. Neither path may bypass channel or attachment checks.
+        async Task<(Release? Release, Exception? Error)> Query(string url)
+        {
+            try
+            {
+                var release = await LoadAsync(url, local, client, requireProjectRelease, budget.Token).ConfigureAwait(false);
+                return (release, null);
+            }
+            catch (Exception ex) when (QueryError(ex)) { return (null, ex); }
+        }
+
+        try
+        {
+            var latest = Query(Latest);
+            if (!latest.IsCompleted)
+                await Task.WhenAny(latest, Task.Delay(listDelayMs, budget.Token)).ConfigureAwait(false);
+            budget.Token.ThrowIfCancellationRequested();
+            if (latest.IsCompleted)
+            {
+                var first = await latest.ConfigureAwait(false);
+                if (first.Release is { } release && release.Number.CompareTo(local) >= 0) return release;
+                if (first.Error is HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests })
+                    throw first.Error;
+                return await LoadAsync(Api, local, client, requireProjectRelease, budget.Token).ConfigureAwait(false);
+            }
+            var list = Query(Api);
+            var winner = await Task.WhenAny(latest, list).ConfigureAwait(false);
+            var result = await winner.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            var pending = winner == list ? latest : list;
+            // GitHub's two endpoints may refresh at different times. Only wait for an
+            // already running peer, never start an extra request to confirm equality.
+            if (result.Release is { } match && match.Number.CompareTo(local) >= 0)
+            {
+                if (!pending.IsCompleted && match.Number.CompareTo(local) == 0)
+                    await Task.WhenAny(pending, Task.Delay(200, budget.Token)).ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                if (!pending.IsCompleted) return match;
+                var second = await pending.ConfigureAwait(false);
+                return second.Release is { } next && next.Number.CompareTo(match.Number) > 0 ? next : match;
+            }
+            var other = await pending.ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (other.Release is { } alternative && alternative.Number.CompareTo(local) >= 0) return alternative;
+            var full = winner == list ? result : other;
+            if (full.Error != null) throw full.Error;
+            return full.Release;
+        }
+        finally { budget.Cancel(); }
+    }
+
     internal static async Task<Release?> FetchAsync(CancellationToken token, HttpClient? client = null,
-        bool requireProjectRelease = false)
+        bool requireProjectRelease = false, int feedDelayMs = 4000)
     {
         var local = ReleaseVersion.Parse(Program.Version) ?? throw new InvalidDataException();
-        async Task<Release?> Load(bool atom)
+        using var fallbackBudget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        async Task<Release?> ReadFeed()
         {
-            using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
-            budget.CancelAfter(TimeSpan.FromMilliseconds(atom ? 3500 : 4000));
-            using var request = new HttpRequestMessage(HttpMethod.Get, atom ? Feed : Api);
-            request.Headers.UserAgent.ParseAdd("BJUT-YanXiaoBei/" + Program.Version);
-            request.Headers.Accept.ParseAdd(atom ? "application/atom+xml" : "application/vnd.github+json");
-            using var response = await (client ?? Client).SendAsync(request, budget.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            return Select(await response.Content.ReadAsStringAsync(budget.Token).ConfigureAwait(false),
-                atom, local, requireProjectRelease);
+            fallbackBudget.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                return await LoadAsync(Feed, local, client ?? Client, requireProjectRelease, fallbackBudget.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (QueryError(ex) || ex is XmlException) { return null; }
         }
-        try { return await Load(false).ConfigureAwait(false); }
-        catch (Exception primary) when (!token.IsCancellationRequested &&
-            primary is HttpRequestException or OperationCanceledException or JsonException or InvalidDataException)
+
+        var api = FetchApiAsync(local, client ?? Client, token, requireProjectRelease);
+        Task<Release?>? fallback = null;
+        try
+        {
+            // Overlap only a slow API call. A quick but stale feed can never win this race.
+            if (!api.IsCompleted)
+                await Task.WhenAny(api, Task.Delay(feedDelayMs, fallbackBudget.Token)).ConfigureAwait(false);
+            if (!api.IsCompleted && !token.IsCancellationRequested) fallback = ReadFeed();
+            return await api.ConfigureAwait(false);
+        }
+        catch (Exception primary) when (!token.IsCancellationRequested && QueryError(primary))
         {
             // Atom omits both assets and prerelease flags. Only a preview user
             // can be offered an upgrade, and only after checking both assets.
-            Release? feed = null;
+            var feed = await (fallback ?? ReadFeed()).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (feed == null) throw;
             try
             {
-                feed = await Load(true).ConfigureAwait(false);
-                if (feed != null && !local.Stable && local.CanUpgradeTo(feed.Number))
+                if (!local.Stable && local.CanUpgradeTo(feed.Number))
                 {
                     await UpdateDownload.ProbeAsync(feed.Version, token, client).ConfigureAwait(false);
                     return feed;
                 }
             }
-            catch (Exception fallback) when (!token.IsCancellationRequested &&
-                fallback is HttpRequestException or OperationCanceledException or XmlException or IOException or
+            catch (Exception failedProbe) when (!token.IsCancellationRequested &&
+                failedProbe is HttpRequestException or OperationCanceledException or IOException or
                 InvalidDataException or System.Text.DecoderFallbackException) { }
             token.ThrowIfCancellationRequested();
-            if (feed == null) throw;
             return feed with { Warning = ErrorMessage(primary) + " 未能核实完整的发布列表及安装包。" };
         }
+        finally { fallbackBudget.Cancel(); }
     }
 
     internal static string ErrorMessage(Exception error) => error switch

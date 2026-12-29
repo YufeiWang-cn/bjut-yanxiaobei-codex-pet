@@ -1,5 +1,5 @@
 param(
-    [uri]$Url = 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases.atom',
+    [uri]$Url = 'https://api.github.com/repos/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest',
     [int]$TimeoutMilliseconds = 6000
 )
 $ErrorActionPreference = 'Stop'
@@ -31,59 +31,54 @@ try {
     } else {
         $handler.Proxy = [Net.WebRequest]::GetSystemWebProxy()
     }
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    $handler.AutomaticDecompression = [Net.DecompressionMethods]::GZip -bor [Net.DecompressionMethods]::Deflate
     $handler.DefaultProxyCredentials = [Net.CredentialCache]::DefaultCredentials
     $client = [Net.Http.HttpClient]::new($handler)
     $client.Timeout = [TimeSpan]::FromMilliseconds($TimeoutMilliseconds)
-    $atomUrl = 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases.atom'
-    $sources = @($Url)
-    if ($Url.AbsoluteUri -eq $atomUrl) {
-        $sources += [uri]'https://api.github.com/repos/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases?per_page=30'
-    }
-    $clock = [Diagnostics.Stopwatch]::StartNew()
-    $lastError = 'ERROR|NETWORK'
-    foreach ($source in $sources) {
-        $remaining = $TimeoutMilliseconds - [int]$clock.ElapsedMilliseconds
-        if ($remaining -lt 200) { break }
-        $budget = if ($sources.Count -gt 1 -and $source.AbsoluteUri -eq $atomUrl) {
-            [Math]::Min(3500, $remaining)
-        } else { $remaining }
-        $request = $null; $response = $null; $stream = $null; $buffer = $null; $cancellation = $null
-        try {
-            $cancellation = [Threading.CancellationTokenSource]::new()
-            $cancellation.CancelAfter($budget)
-            $request = [Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::Get, $source)
-            $request.Headers.UserAgent.ParseAdd('BJUT-YanXiaoBei-update-check')
-            $request.Headers.Accept.ParseAdd($(if ($source.AbsoluteUri -eq $atomUrl) { 'application/atom+xml' } else { 'application/vnd.github+json' }))
-            $response = $client.SendAsync($request, [Net.Http.HttpCompletionOption]::ResponseHeadersRead, $cancellation.Token).GetAwaiter().GetResult()
-            if (-not $response.IsSuccessStatusCode) {
-                $lastError = 'ERROR|HTTP|' + [int]$response.StatusCode
-                continue
-            }
-            if ($response.Content.Headers.ContentLength -gt 524288) { throw 'Response too large' }
-            $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
-            $buffer = [IO.MemoryStream]::new()
-            $chunk = [byte[]]::new(8192)
-            while (($read = $stream.ReadAsync($chunk, 0, $chunk.Length, $cancellation.Token).GetAwaiter().GetResult()) -gt 0) {
-                if ($buffer.Length + $read -gt 524288) { throw 'Response too large' }
-                $buffer.Write($chunk, 0, $read)
-            }
-            # Base64 is ASCII, so the parent Node process is independent of the PS 5.1 code page.
-            $prefix = if ($source.AbsoluteUri -eq $atomUrl) { 'ATOM|' } else { '' }
-            [Console]::WriteLine($prefix + [Convert]::ToBase64String($buffer.ToArray()))
+    # Node coordinates the deadlines and cancels outstanding requests when a
+    # source wins. Keep redirects off for both API and feed. For /latest read
+    # only the status and the Location header, never follow the URL.
+    $atom = $Url.AbsoluteUri -eq 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases.atom'
+    $stable = $Url.AbsoluteUri -eq 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest'
+    $request = $null; $response = $null; $stream = $null; $buffer = $null
+    $cancellation = [Threading.CancellationTokenSource]::new()
+    try {
+        $cancellation.CancelAfter($TimeoutMilliseconds)
+        $method = if ($stable) { [Net.Http.HttpMethod]::Head } else { [Net.Http.HttpMethod]::Get }
+        $request = [Net.Http.HttpRequestMessage]::new($method, $Url)
+        $request.Headers.UserAgent.ParseAdd('BJUT-YanXiaoBei-update-check')
+        $request.Headers.Accept.ParseAdd($(if ($atom) { 'application/atom+xml' } elseif ($stable) { 'text/html' } else { 'application/vnd.github+json' }))
+        $response = $client.SendAsync($request, [Net.Http.HttpCompletionOption]::ResponseHeadersRead, $cancellation.Token).GetAwaiter().GetResult()
+        if ($stable -and [int]$response.StatusCode -eq 302) {
+            [Console]::WriteLine('REDIRECT|' + $response.Headers.Location.OriginalString)
             return
-        } catch [System.Threading.Tasks.TaskCanceledException] {
-            $lastError = 'ERROR|TIMEOUT'
-        } catch {
-            $lastError = 'ERROR|NETWORK'
-        } finally {
-            if ($buffer) { $buffer.Dispose() }
-            if ($stream) { $stream.Dispose() }
-            if ($response) { $response.Dispose() }
-            if ($request) { $request.Dispose() }
-            if ($cancellation) { $cancellation.Dispose() }
         }
+        if ($stable -or [int]$response.StatusCode -ne 200) {
+            [Console]::WriteLine('ERROR|HTTP|' + [int]$response.StatusCode)
+            return
+        }
+        if ($response.Content.Headers.ContentLength -gt 524288) { throw 'Response too large' }
+        $stream = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+        $buffer = [IO.MemoryStream]::new()
+        $chunk = [byte[]]::new(8192)
+        while (($read = $stream.ReadAsync($chunk, 0, $chunk.Length, $cancellation.Token).GetAwaiter().GetResult()) -gt 0) {
+            if ($buffer.Length + $read -gt 524288) { throw 'Response too large' }
+            $buffer.Write($chunk, 0, $read)
+        }
+        # Base64 is ASCII, so the parent Node process is independent of the PS 5.1 code page.
+        $prefix = if ($atom) { 'ATOM|' } else { '' }
+        [Console]::WriteLine($prefix + [Convert]::ToBase64String($buffer.ToArray()))
+    } catch [System.OperationCanceledException] {
+        [Console]::WriteLine('ERROR|TIMEOUT')
+    } finally {
+        if ($buffer) { $buffer.Dispose() }
+        if ($stream) { $stream.Dispose() }
+        if ($response) { $response.Dispose() }
+        if ($request) { $request.Dispose() }
+        $cancellation.Dispose()
     }
-    [Console]::WriteLine($lastError)
 } catch {
     [Console]::WriteLine('ERROR|NETWORK')
 } finally {

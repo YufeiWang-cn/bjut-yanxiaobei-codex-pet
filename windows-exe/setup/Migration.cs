@@ -17,7 +17,7 @@ internal sealed partial class Migration
     private static readonly string[] Settings =
         { "badge-position.json", "ui-settings.json", "update-preferences.json", "bridge-state.json" };
 
-    private readonly string data, startup, shortcut, enabled, configured, exe;
+    private readonly string data, startup, shortcut, enabled, configured, exe, priorExe;
     private readonly bool isolated;
     private readonly Dictionary<string, string> backups = new();
     private readonly Dictionary<string, byte[]> created = new();
@@ -26,11 +26,12 @@ internal sealed partial class Migration
     internal bool FollowDefault { get; }
     internal string Summary { get; }
 
-    internal Migration(string dataDir, string startupDir, string exePath, bool isolated)
+    internal Migration(string dataDir, string startupDir, string exePath, bool isolated, string priorExe = null)
     {
         data = Path.GetFullPath(dataDir);
         startup = Path.GetFullPath(startupDir);
         exe = Path.GetFullPath(exePath);
+        this.priorExe = priorExe;
         this.isolated = isolated;
         shortcut = Path.Combine(startup, "BJUT-YanXiaoBei-Codex.lnk");
         enabled = Path.Combine(data, "autostart-enabled.flag");
@@ -88,7 +89,8 @@ internal sealed partial class Migration
                 string.Equals(Path.GetFileName(target), "YanXiaoBei.exe", StringComparison.OrdinalIgnoreCase))
             {
                 entry = target;
-                return string.Equals(target, exe, StringComparison.OrdinalIgnoreCase) ? Link.Installed : Link.OtherPet;
+                return string.Equals(target, exe, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(target, priorExe, StringComparison.OrdinalIgnoreCase) ? Link.Installed : Link.OtherPet;
             }
             if (string.Equals(target, Path.Combine(Environment.SystemDirectory, "wscript.exe"), StringComparison.OrdinalIgnoreCase)
                 && args.StartsWith("\"", StringComparison.Ordinal)
@@ -181,8 +183,13 @@ internal sealed partial class Migration
     internal void PauseForUpdate()
     {
         CheckDirectory(startup);
-        if (Inspect(shortcut) != Link.Installed) return;
+        if (Inspect(shortcut, out string target) != Link.Installed) return;
         PauseWatcher();
+        if (!string.Equals(target, exe, StringComparison.OrdinalIgnoreCase))
+        {
+            StageLink(Link.Installed);
+            AddShortcut();
+        }
         Restore(enabled);
     }
 
@@ -192,13 +199,14 @@ internal sealed partial class Migration
         CheckDirectory(startup);
         foreach (var name in Settings) PlainFile(Path.Combine(data, name));
         bool chosen = PlainFile(configured);
-        Link link = Inspect(shortcut);
+        Link link = Inspect(shortcut, out string target);
+        bool redirect = link == Link.Installed && !string.Equals(target, exe, StringComparison.OrdinalIgnoreCase);
         if (link == Link.Foreign && follow)
             throw new IOException("启动目录已有同名的其他快捷方式，未覆盖。请取消勾选跟随或先移走冲突项。");
         createdData = !Directory.Exists(data);
         Directory.CreateDirectory(data);
         PauseWatcher();
-        if (link == Link.OtherPet || (link == Link.Installed && !follow)) StageLink(link);
+        if (link == Link.OtherPet || (link == Link.Installed && !follow) || redirect) StageLink(link);
         KeepPrevious = follow && link == Link.Installed && backups.ContainsKey(enabled);
         if (follow && link == Link.OtherPet && backups.ContainsKey(enabled))
         {
@@ -207,7 +215,7 @@ internal sealed partial class Migration
             if (Previous == null)
                 FollowResult = "未能核实旧版跟随入口，无法备份。卸载后如需切回，请在旧版中关闭跟随，等待 3 秒再开启。";
         }
-        if (follow && link != Link.Installed) AddShortcut();
+        if (follow && (link != Link.Installed || redirect)) AddShortcut();
         if (!chosen) AddMarker(configured);
         if (follow)
         {

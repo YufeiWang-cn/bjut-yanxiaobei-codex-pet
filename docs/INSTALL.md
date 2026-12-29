@@ -8,6 +8,8 @@
 
 本项目为个人制作。只想换 Codex 自带桌宠外观：选原生素材版；要同时看额度和任务，按系统选 Windows 或 macOS 增强版。三种版本互不依赖，不需要都安装。
 
+本分支的 0.3.1 尚未发布。下载链接指向 0.3.0 正式版。
+
 [0.3.0 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 提供 Windows x64、Apple Silicon 和 Intel 的安装包、便携包及校验文件，同时保留 Windows 脚本包和 Mac 源码包。正在使用 Windows EXE 或已安装的 Mac 应用 rc.1、rc.2、rc.3 时，右键“检查更新”，核实目标为 0.3.0 后点“立即更新”。无需先卸载。
 
 [查看安装和卸载界面](PREVIEW.md) · [Mac 安装、升级与构建](MACOS.md)。下面的 PowerShell 和 VBS 命令仅用于 Windows。
@@ -70,6 +72,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 从 rc.2 起，安装时若旧脚本版或便携版已开启跟随，勾选“由安装版跟随 Codex 启动”会备份旧入口。想在卸载后切回旧版，请保留旧程序目录、跟随开关和个人设置。卸载时仍由安装版跟随且校验通过，旧入口会自动恢复，并尝试启动旧版跟随程序。如果 Codex 正在运行，旧桌宠可能会重新出现。未备份、已关闭跟随或已手动切换时请看 [常见问题](FAQ.md)。
 
+### Windows 安装版换目录
+
+- **原版仍在原处**。先右键关闭桌宠。用 0.3.1 或更新的 Setup 重装，默认沿用上次登记的位置。点“浏览”选择本机固定盘上的独立空目录，或填入完整的新目录，例如 `D:\Apps\BJUT-YanXiaoBei`。向导直接使用所选路径，请包含最终文件夹名。核对跟随和快捷方式选项，再开始安装。仅迁移已知程序，设置和旧版跟随备份保留，其他文件留在原处。
+- **手动移动 0.3.1 及以上安装版**。先退出桌宠，移动整个目录，保留 `.yanxiaobei-install`、`Uninstall.exe` 及所有子目录。双击新位置的 `YanXiaoBei.exe`，核对开始菜单、桌面与跟随入口。自动更新和卸载均核验实际路径。尚未启动时也可直接运行新目录中的 `Uninstall.exe`。
+- **原安装还在或提示位置不匹配**。程序只在安装标记一致且原路径已不存在时自动修复登记。两份并存请先核对位置，避免手动覆盖。0.3.0 及更早版本请按本节第一条用 Setup 迁移。便携版不用 Setup。
+
 ## Windows 脚本版
 
 ### 运行条件
@@ -116,7 +124,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configure-Autostart.ps1 -Disable
 ```
 
-启用后不要随意移动文件夹。需要移动时先关闭跟随启动，移动后从新位置启动并重新启用。默认启动项名称为 `BJUT-YanXiaoBei-Codex.lnk`。原有私人版的启动项不会被本项目删除；迁移时请自行停用旧版，避免旧路径重新启动旧程序。
+脚本版启用后不要随意移动文件夹。需要移动时先关闭跟随启动，移动后从新位置启动并重新启用。默认启动项名称为 `BJUT-YanXiaoBei-Codex.lnk`。原有私人版的启动项不会被本项目删除；迁移时请自行停用旧版，避免旧路径重新启动旧程序。
 
 ### 数据位置与更新
 
@@ -145,7 +153,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 
 若无法原地修复，请保留旧目录，将修复包内的 `bjut-yanxiaobei-windows.zip` 或[发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)的 Windows 独立包解压到新文件夹。若旧桌宠仍在运行，先关闭旧版的“跟随 Codex 启动”并退出旧桌宠，再运行新文件夹的 `windows-companion/Start.vbs`。需要跟随时，在新版右键重新开启。保留原有用户数据，无需清除设置或退出 Codex。
 
-增强版每次启动会联网检查 GitHub Release；启动检查失败会静默重试一次，右键燕小北 →“检查更新”可主动检查。Windows 脚本版先读取 GitHub 发布订阅，订阅不可用才尝试可能限流的 REST API，无需 GitHub 令牌。Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`；未开代理时尝试直连。Mac 使用系统代理。Mac 应用安装后可校验并替换应用，源码版只打开发布页。发现更高版本后优先展示发布说明里的“新增 / 修复 / 优化”等条目；Windows 的长说明可换行、滚动阅读并点击“立即更新”。“忽略此版本”写入当前版本号，直到下一个更高版本才再提示；“暂时忽略”不写入偏好，下次启动仍会提醒。若作者尚未创建并填写新版 Release，本地改动不会凭空出现在更新提示中。原生素材版无法修改 Codex 宿主的右键菜单。
+增强版每次启动会联网检查 GitHub Release，启动检查失败会静默重试一次。也可以右键燕小北，选择“检查更新”。从 0.3.1 起，正式版优先查询最新一条正式发布，2.5 秒仍未收到结果时会提前尝试备用查询。候选版仍查询发布列表。检查更新无需 GitHub 令牌。
+
+Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`。未开代理时尝试直连。Mac 使用系统代理。Mac 应用安装后可校验并替换应用，源码版只打开发布页。
+
+发现更高版本后优先展示发布说明里的“新增 / 修复 / 优化”等条目。Windows 的长说明可换行、滚动阅读并点击“立即更新”。“忽略此版本”记录本次提示的版本号，直到下一个更高版本才再提示。“暂时忽略”不写入偏好，下次启动仍会提醒。分支提交不会触发更新。原生素材版无法修改 Codex 宿主的右键菜单。
 
 可选环境变量：`NODE_EXE` 指定 Node 可执行文件，`CODEX_EXE` 指定 Codex 可执行文件，`CODEX_HOME` 指定 Codex 数据目录，`YANXIAOBEI_DATA_DIR` 指定助手运行数据目录。平时不需要设置。
 

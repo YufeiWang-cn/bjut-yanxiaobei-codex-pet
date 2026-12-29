@@ -23,12 +23,15 @@ internal static class SetupUpdateTests
     {
         var current = ReleaseVersion.Parse(Build.Version)!.Value;
         Check(Installation.Older("0.3.0-beta.2") && Installation.Older("0.3.0-beta.3") &&
-            Installation.Older("0.3.0-beta.30") && !Installation.Older(Build.Version) &&
+            Installation.Older("0.3.0-beta.30") && Installation.Older("0.3.0") == current.Stable && !Installation.Older(Build.Version) &&
             !Installation.Older("0.3.0-rc.01") && !Installation.Older("0.3.0-beta.1/path"), "version bounds");
-        foreach (var other in new[] { "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0", "0.3.1-beta.1", "0.2.12" })
+        foreach (var other in new[] { "0.3.0-rc.1", "0.3.0-rc.2", "0.3.0-rc.3", "0.3.0", "0.3.1-beta.1",
+                     "0.3.1-rc.1", "0.3.1", "0.3.2-beta.1", "0.3.2", "0.2.12" })
         {
             var prior = ReleaseVersion.Parse(other)!.Value;
-            bool expected = prior.CompareTo(current) < 0 && (!prior.Stable || current.Stable);
+            bool channel = current.Stable || other.Contains("-beta.") ||
+                (other.Contains("-rc.") && Build.Version.Contains("-rc."));
+            bool expected = prior.CompareTo(current) < 0 && channel;
             Check(Installation.Older(other) == expected, "channel or order " + other);
         }
         var root = Path.Combine(temp, "更新 回归 (1)");
@@ -76,7 +79,8 @@ internal static class SetupUpdateTests
             void Verify(string expected)
             {
                 Check(File.ReadAllText(user) == "keep" && File.ReadAllText(readme) == expected, "rollback contents");
-                Check(!Directory.EnumerateDirectories(stageRoot, ".yanxiaobei-*").Any(), "staging files left");
+                Check(!Directory.EnumerateDirectories(stageRoot, ".yanxiaobei-*").Any() &&
+                    !Directory.EnumerateDirectories(app.Home, ".yanxiaobei-*").Any(), "staging files left");
                 Check(app.Existing != isPortable && File.Exists(Path.Combine(app.Home, "Uninstall.exe")) != isPortable, "mode changed");
                 using var key = Registry.CurrentUser.OpenSubKey(app.RegistryPath);
                 Check((string)key.GetValue("InstallLocation") == installed.Home, "portable registration");

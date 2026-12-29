@@ -24,28 +24,47 @@ let updateCheckPromise=null,manualUpdateRequested=false,refreshTimer=null,autoUp
 let updateStatus=null,diagnosticsOpen=false,lastPacket=null,lastTooltip='',lastSettings='',restartPromise=null;
 let downloadController=null,uninstalling=false;
 const packagedMac=!!app.isPackaged&&!demo&&process.platform==='darwin';
-const installedBundle=()=>packagedMac&&maintenance.installed(maintenance.current);
+let activeInstallation=null;
+const installedBundle=()=>packagedMac&&!!activeInstallation;
 async function offerInstall(){
-  if(!packagedMac||installedBundle())return false;
-  let existing;
-  try{existing=await maintenance.findUpgrade(local);}
+  if(!packagedMac)return false;
+  const {current,personal}=maintenance;
+  const updating=process.argv.some(arg=>arg.startsWith('--yanxiaobei-updated='));
+  let existing,location;
+  try{
+    location=await maintenance.locate(current,local,{data:dataRoot});
+    if(location.active){activeInstallation=location.active;return false;}
+    if(updating)throw new Error('Unrecognized update target');
+    if(!location.canAdopt)existing=await maintenance.findUpgrade(local,{data:dataRoot});
+  }
   catch(error){
+    if(updating)throw error;
     const {response}=await dialog.showMessageBox({type:'warning',message:'无法安全替换现有应用',
-      detail:actionError(error,'请核对两个应用程序目录，确认仅有一份同架构、低于当前版本且签名有效的燕小北。已有文件未改动。'),
+      detail:actionError(error,'请核对已安装的燕小北、版本、架构和签名。要迁移应用，请先退出并移动原应用，再从新位置打开。已有文件未改动。'),
       buttons:['退出','仅本次运行'],defaultId:0,cancelId:0});
     if(response===1)return false;
     app.quit();return true;
   }
+  const buttons=existing?['升级并启动']:['安装并启动','选择文件夹…'];
+  if(location.canAdopt)buttons.push('使用当前位置');
+  buttons.push('仅本次运行','退出');
   const {response}=await dialog.showMessageBox({type:'question',
     message:existing?'升级燕小北 '+existing.local+' → '+local+'？':'将燕小北安装到个人应用程序目录？',
     detail:existing?existing.target+'\n\n将保留个人设置，确认新版启动后清理旧版。':
-      '安装后支持登录时启动和自动更新。保留已有设置，不会覆盖同名应用。',
-    buttons:[existing?'升级并启动':'安装并启动','仅本次运行','退出'],defaultId:0,cancelId:2});
-  if(response===1)return false;
-  if(response===0){
+      '默认安装到 '+personal+'，也可选择可写文件夹。保留已有设置，不会覆盖同名应用。'+
+      (location.canAdopt?'\n\n旧位置已失效。如已移动原应用，选择“使用当前位置”登记并管理此副本：\n'+current:''),
+    buttons,defaultId:0,cancelId:buttons.length-1});
+  const choice=buttons[response];
+  if(choice==='仅本次运行')return false;
+  if(choice && choice!=='退出'){
     try{
-      if(existing){
-        const tx=await maintenance.prepareUpgrade(maintenance.current,existing,local);
+      if(choice==='使用当前位置'){
+        const {active}=await maintenance.locate(current,local,{data:dataRoot,adopt:location.canAdopt});
+        if(!active)throw new Error('Installation changed');
+        activeInstallation=active;
+        return false;
+      }else if(existing){
+        const tx=await maintenance.prepareUpgrade(current,existing,local);
         try{
           await maintenance.swap(tx,async()=>{
             app.releaseSingleInstanceLock();
@@ -55,12 +74,19 @@ async function offerInstall(){
           await maintenance.cleanup(tx).catch(()=>dialog.showErrorBox('请检查升级备份','请先保留并核对 '+tx.stage+' 下的备份。'));
         }
       }else{
-        const target=await maintenance.install(maintenance.current,local);
+        let root=personal;
+        if(choice==='选择文件夹…'){
+          const pick=await dialog.showOpenDialog({title:'选择燕小北安装文件夹',buttonLabel:'安装并启动',
+            properties:['openDirectory','createDirectory']});
+          if(pick.canceled||pick.filePaths.length!==1){app.quit();return true;}
+          [root]=pick.filePaths;
+        }
+        const target=await maintenance.install(current,local,root,{data:dataRoot,prior:location.prior});
         app.releaseSingleInstanceLock();
         await execute('/usr/bin/open',['-n',target]);
       }
     }catch(error){
-      dialog.showErrorBox('燕小北安装未完成',error.code==='EEXIST'?'个人应用程序目录已有同名应用，请先检查或备份原版。':
+      dialog.showErrorBox('燕小北安装未完成',error.code==='EEXIST'?'安装目录已有同名应用，请先检查或备份原版。':
         actionError(error,'请检查版本、架构、签名和安装目录权限，确认旧桌宠已退出。'));
     }
   }
@@ -74,7 +100,7 @@ async function uninstallApp(){
     const buttons=['卸载并保留设置','取消'];
     if(dataRoot===maintenance.defaultData)buttons.push('同时清除设置…');
     const {response}=await dialog.showMessageBox(win,{type:'warning',message:'将燕小北移到废纸篓？',
-      detail:'会关闭燕小北登录项。不会退出 Codex 或删除会话。',buttons,defaultId:0,cancelId:1});
+      detail:maintenance.current+'\n\n会关闭燕小北登录项。不会退出 Codex 或删除会话。',buttons,defaultId:0,cancelId:1});
     if(quitting||response===1)return;
     if(response===2){
       const confirm=await dialog.showMessageBox(win,{type:'warning',message:'确定清除本机燕小北设置？',
@@ -85,11 +111,13 @@ async function uninstallApp(){
     savePosition();
     await stopBridge();
     try{
-      await maintenance.uninstall(maintenance.current,local,{
+      const {registrationError}=await maintenance.uninstall(maintenance.current,local,{
+        data:dataRoot,active:activeInstallation,
         getLogin:()=>app.getLoginItemSettings().openAtLogin,
         setLogin:openAtLogin=>app.setLoginItemSettings({openAtLogin}),
         trash:file=>shell.trashItem(file)
       });
+      if(registrationError)dialog.showErrorBox('燕小北已卸载','应用已移入废纸篓，但未能清理安装位置记录。请核对设置目录权限。');
     }catch(error){
       if(!quitting)startBridge();
       dialog.showErrorBox('燕小北卸载未完成',actionError(error,'请检查应用和登录项权限，或退出后在 Finder 手动移到废纸篓。'));
@@ -108,6 +136,7 @@ async function applyUpdate(result){
   const controller=downloadController=new AbortController();
   let folder,file,tx,handedOff=false;
   try{
+    await maintenance.bound(maintenance.current,local,dataRoot,activeInstallation);
     updateStatus='downloading';rebuildMenus();
     folder=await fs.promises.mkdtemp(path.join(os.tmpdir(),'yanxiaobei-update-'));
     file=await downloadDmg({local,version:result.latest,folder,fetcher:electronFetcher(net),signal:controller.signal,
@@ -119,7 +148,8 @@ async function applyUpdate(result){
     controller.signal.throwIfAborted();
     updateStatus='installing';rebuildMenus();notice('正在校验应用，完成后将自动重启…');
     await maintenance.withDmg(file,async source=>{
-      tx=await maintenance.prepare(source,maintenance.current,result.latest);
+      tx=await maintenance.prepareUpgrade(source,{target:maintenance.current,oldID:activeInstallation.id,
+        team:activeInstallation.team,local,data:dataRoot,prior:activeInstallation},result.latest);
     });
     controller.signal.throwIfAborted();
     await maintenance.handoff(tx,local,result.latest);
@@ -197,7 +227,7 @@ async function performUpdateCheck() {
   if(manual)notice('已发现新版本 '+result.latest);
   const automatic=installedBundle();
   const hint=automatic?'将下载并校验对应架构的 DMG，完成后自动重启并保留个人设置。':
-    app.isPackaged?'请在发布页下载对应架构的 DMG，安装到应用程序目录。':
+    app.isPackaged?'请在发布页下载对应架构的 DMG，打开后选择安装位置。':
     '请选择 bjut-yanxiaobei-macos.zip，完整解压并重新安装依赖。也可以使用 DMG 或重新构建应用。';
   const buttons=automatic?['立即更新','打开发布页','忽略此版本','暂时忽略']:['前往更新','忽略此版本','暂时忽略'];
   const {response}=await dialog.showMessageBox(win,{type:'info',title:'燕小北发现新版本',
@@ -300,7 +330,8 @@ async function choose(kind) {
   notice('路径已更新，正在重新连接');save();await restartBridge();
 }
 async function loginToggle() {
-  if(!installedBundle()) return notice('请先安装到应用程序目录');
+  if(!installedBundle()) return notice('请先安装燕小北');
+  await maintenance.bound(maintenance.current,local,dataRoot,activeInstallation);
   const enabled=app.getLoginItemSettings().openAtLogin;
   app.setLoginItemSettings({openAtLogin:!enabled});
   const result=app.getLoginItemSettings();
@@ -578,6 +609,9 @@ else {
     if(await offerInstall())return;
     let settingsStatus='demo';
     const checkSettings=smoke&&process.argv.includes('--verify-preferences')&&!!process.env.YANXIAOBEI_DATA_DIR;
+    if(checkSettings&&app.isPackaged&&process.argv.includes('--verify-installation')){
+      await maintenance.bound(maintenance.current,local,dataRoot);
+    }
     if(!demo||checkSettings){
       let previousLogin=false;
       if(!demo)try{previousLogin=!!app.getLoginItemSettings().openAtLogin;}catch{}
@@ -637,7 +671,8 @@ else {
     if(settingsStatus==='blocked')notice('无法读取个人设置，已保留原文件。请检查配置目录后重新启动。');
     if(settingsStatus==='recovered')notice('已从上一次有效备份读取设置，原文件已保留。');
     if(stageName&&(installedBundle()||smoke&&app.isPackaged)){
-      await maintenance.acknowledge(maintenance.current,stageName,local,smoke?[path.dirname(maintenance.current)]:undefined);
+      if(!smoke)await maintenance.bound(maintenance.current,local,dataRoot,activeInstallation);
+      await maintenance.acknowledge(maintenance.current,stageName,local,[path.dirname(maintenance.current)]);
       if(!smoke)notice('燕小北已更新到 '+local);
     }else if(!demo&&!smoke)setTimeout(()=>{if(!updateStatus)checkUpdates(false);},1500);
     heartbeat=setInterval(broadcast,1000);watcher=setInterval(checkCodex,1000);checkCodex();

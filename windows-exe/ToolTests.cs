@@ -44,6 +44,167 @@ internal static class ToolTests
         }
     }
 
+    private sealed class PendingLatest : HttpMessageHandler
+    {
+        internal CancellationToken Pending { get; private set; }
+        internal int Calls { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (++Calls == 1)
+            {
+                Require(request.RequestUri!.AbsoluteUri == Updates.Latest, "slow request was not latest");
+                Pending = token;
+                await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
+            }
+            Require(Calls == 2 && request.RequestUri!.AbsoluteUri == Updates.Api && !Pending.IsCancellationRequested,
+                "list should start before a slow latest times out");
+            return new(HttpStatusCode.OK) { Content = new StringContent(ApiBody("0.3.2")) };
+        }
+    }
+
+    private sealed class Overlap(bool delayFeed) : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource releaseApi = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal CancellationToken FeedToken { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri!.AbsoluteUri == Updates.Feed)
+            {
+                FeedToken = token;
+                releaseApi.SetResult();
+                if (delayFeed) await Task.Delay(Timeout.Infinite, token).ConfigureAwait(false);
+                return new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("9.0.0") + "</feed>") };
+            }
+            await releaseApi.Task.WaitAsync(token).ConfigureAwait(false);
+            var body = ApiBody("1.0.3");
+            return new(HttpStatusCode.OK)
+                { Content = new StringContent(request.RequestUri!.AbsoluteUri == Updates.Latest ? body[1..^1] : body) };
+        }
+    }
+
+    // Both endpoints are already in flight before either reply is released.
+    private sealed class TwoApis(string? latest, string? list) : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource<HttpResponseMessage> first = new();
+        internal CancellationToken LatestToken { get; private set; }
+        internal CancellationToken ListToken { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            static HttpResponseMessage Reply(string value) =>
+                new(HttpStatusCode.OK) { Content = new StringContent(value) };
+            if (request.RequestUri!.AbsoluteUri == Updates.Latest)
+            {
+                LatestToken = token;
+                return first.Task.WaitAsync(token);
+            }
+            Require(request.RequestUri!.AbsoluteUri == Updates.Api && !LatestToken.IsCancellationRequested,
+                "expected simultaneous release checks");
+            ListToken = token;
+            if (latest != null) first.SetResult(Reply(ApiBody(latest)[1..^1]));
+            return list != null ? Task.FromResult(Reply(ApiBody(list))) :
+                new TaskCompletionSource<HttpResponseMessage>().Task.WaitAsync(token);
+        }
+    }
+
+    private static void TestSharedBudget(ReleaseVersion stable)
+    {
+        foreach (var (latest, list, expected) in new (string?, string?, string)[]
+        {
+            ("0.3.0", "0.3.2", "0.3.2"), ("0.3.2", "0.3.0", "0.3.2"),
+            ("0.3.1", "0.3.2", "0.3.2"), ("0.3.2", "0.3.1", "0.3.2"),
+            ("0.3.2", null, "0.3.2"), (null, "0.3.0", "0.3.0")
+        })
+        {
+            var pair = new TwoApis(latest, list);
+            using var client = new HttpClient(pair);
+            var result = Updates.FetchApiAsync(stable, client, default, listDelayMs: 0)
+                .WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult();
+            Require(result?.Version == expected, "competing API responses selected the wrong version");
+            if (latest == null) Require(pair.LatestToken.IsCancellationRequested, "latest not cancelled");
+            if (list == null) Require(pair.ListToken.IsCancellationRequested, "list not cancelled");
+        }
+        var hanging = new TwoApis(null, null);
+        using var stalled = new HttpClient(hanging);
+        try
+        {
+            Updates.FetchApiAsync(stable, stalled, default, listDelayMs: 0, apiTimeoutMs: 100).GetAwaiter().GetResult();
+            throw new InvalidOperationException("timeout returned a release");
+        }
+        catch (OperationCanceledException)
+        {
+            Require(hanging.LatestToken.IsCancellationRequested && hanging.ListToken.IsCancellationRequested,
+                "API deadline did not cancel both requests");
+        }
+    }
+
+    private static void TestReleaseQueries(ReleaseVersion stable, ReleaseVersion candidate)
+    {
+        static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK) { Content = new StringContent(body) };
+        TestSharedBudget(stable);
+        int checks = 0;
+        using var current = new HttpClient(new Handler(url =>
+        {
+            Require(++checks == 1 && url == Updates.Latest, "current release must need only one request");
+            return Json(ApiBody("0.3.0")[1..^1]);
+        }));
+        Require(Updates.FetchApiAsync(stable, current, default).GetAwaiter().GetResult()?.Version == "0.3.0",
+            "current stable version did not match");
+        using var preview = new HttpClient(new Handler(url =>
+        {
+            Require(url == Updates.Api, "preview must use the complete list");
+            return Json(ApiBody("0.3.0-rc.12", beta: true));
+        }));
+        Require(Updates.FetchApiAsync(candidate, preview, default).GetAwaiter().GetResult()?.Version == "0.3.0-rc.12",
+            "preview channel lost");
+        foreach (var invalid in new[]
+        {
+            ApiBody("0.2.12"), ApiBody("0.4.0", draft: true), ApiBody("0.4.0", beta: true),
+            ApiBody("0.4.0-rc.2"), ApiBody("0.4.0").Replace("uploaded", "pending"),
+            ApiBody("0.4.0").Replace("/download/v0.4.0/", "/download/v0.4.1/"),
+            ApiBody("0.4.0").Replace("SHA256SUMS.txt", "missing.txt")
+        })
+        {
+            int calls = 0;
+            using var client = new HttpClient(new Handler(url =>
+            {
+                Require(url == (++calls == 1 ? Updates.Latest : Updates.Api), "incorrect fallback order");
+                return Json(calls == 1 ? invalid[1..^1] : ApiBody("0.3.1"));
+            }));
+            Require(Updates.FetchApiAsync(stable, client, default).GetAwaiter().GetResult()?.Version == "0.3.1" &&
+                calls == 2, "stale or invalid latest result did not use list");
+        }
+        var pending = new PendingLatest();
+        using var slow = new HttpClient(pending);
+        Require(Updates.FetchApiAsync(stable, slow, default, listDelayMs: 10).GetAwaiter().GetResult()?.Version == "0.3.2" &&
+            pending.Pending.IsCancellationRequested, "slower latest request not cancelled");
+        using var cancel = new CancellationTokenSource();
+        var waiting = new PendingLatest();
+        using var interrupted = new HttpClient(waiting);
+        var check = Updates.FetchApiAsync(stable, interrupted, cancel.Token);
+        cancel.Cancel();
+        try
+        {
+            check.GetAwaiter().GetResult();
+            throw new InvalidOperationException("cancelled latest request succeeded");
+        }
+        catch (OperationCanceledException)
+        {
+            Require(waiting.Calls == 1 && waiting.Pending.IsCancellationRequested, "fallback after cancellation");
+        }
+        foreach (bool delayFeed in new[] { false, true })
+        {
+            var overlap = new Overlap(delayFeed);
+            using var client = new HttpClient(overlap);
+            var result = Updates.FetchAsync(default, client, feedDelayMs: 10).GetAwaiter().GetResult();
+            Require(result is { Version: "1.0.3", Warning: null } && overlap.FeedToken.CanBeCanceled,
+                "unverified feed superseded a valid API response");
+            if (delayFeed) Require(overlap.FeedToken.IsCancellationRequested, "slow fallback left running");
+        }
+    }
+
     private static void TestReleases(string root)
     {
         ReleaseVersion Parse(string value) => ReleaseVersion.Parse(value) ?? throw new InvalidDataException(value);
@@ -51,12 +212,19 @@ internal static class ToolTests
         var beta = Parse("0.3.0-beta.3");
         var candidate = Parse("0.3.0-rc.1");
         Require(beta.CanUpgradeTo(local), "beta.3 upgrade");
-        Require(candidate.CanUpgradeTo(local) && !local.CanUpgradeTo(candidate), "rc.1 upgrade and downgrade prevention");
+        bool acceptsRc = !Program.Version.Contains("-beta.", StringComparison.Ordinal);
+        Require(candidate.CanUpgradeTo(local) == acceptsRc && !local.CanUpgradeTo(candidate),
+            "rc.1 upgrade and downgrade prevention");
         var rc2 = Parse("0.3.0-rc.2");
-        Require(rc2.CanUpgradeTo(local) && !local.CanUpgradeTo(rc2), "rc.2 upgrade and downgrade prevention");
-        Require(Updates.Select(ApiBody(Program.Version, beta: !local.Stable), false, rc2)?.Version == Program.Version,
-            "published rc.2 cannot discover the current installer");
+        Require(rc2.CanUpgradeTo(local) == acceptsRc && !local.CanUpgradeTo(rc2),
+            "rc.2 upgrade and downgrade prevention");
+        var active = ApiBody(Program.Version, beta: !local.Stable);
+        Require(Updates.Select(active, false, rc2)?.Version == (acceptsRc ? Program.Version : null),
+            "published rc.2 received a release from the wrong channel");
         var stable = Parse("0.3.0");
+        Require(stable.CanUpgradeTo(local) == local.Stable && !local.CanUpgradeTo(stable) &&
+            Updates.Select(active[1..^1], false, stable, latest: true)?.Version == (local.Stable ? Program.Version : null),
+            "published 0.3.0 must only discover stable installers without allowing downgrade");
         Require(rc2.CanUpgradeTo(stable) && stable.CanUpgradeTo(Parse("0.3.1")) &&
             !stable.CanUpgradeTo(Parse("0.3.1-rc.1")), "stable upgrade channel");
         Require(Updates.Select(ApiBody("0.3.1"), false, stable)?.Version == "0.3.1" &&
@@ -116,10 +284,14 @@ internal static class ToolTests
         var text = Updates.Select(ApiBody("0.3.1"), false, local)?.Summary;
         Require(text == "新增 版本检查\n修复显示问题", "Markdown summary");
 
+        TestReleaseQueries(stable, candidate);
+        int requests = 0;
         using var success = new HttpClient(new Handler(url =>
         {
-            Require(url == Updates.Api, "valid API should not need an Atom fallback");
-            return new(HttpStatusCode.OK) { Content = new StringContent(ApiBody("1.0.3")) };
+            Require(++requests == 1 && url == (local.Stable ? Updates.Latest : Updates.Api),
+                "valid release should need only one request");
+            var body = ApiBody("1.0.3");
+            return new(HttpStatusCode.OK) { Content = new StringContent(local.Stable ? body[1..^1] : body) };
         }));
         Require(Updates.FetchAsync(CancellationToken.None, success).GetAwaiter().GetResult()?.Version == "1.0.3", "API request");
         try
@@ -128,24 +300,29 @@ internal static class ToolTests
             throw new InvalidOperationException("cancelled request returned a release");
         }
         catch (OperationCanceledException) { }
-        int calls = 0;
+        int calls = 0, latestCalls = 0;
         using var fallback = new HttpClient(new Handler(url =>
         {
+            if (url == Updates.Latest)
+            {
+                Require(local.Stable && ++latestCalls == 1 && calls == 0, "unexpected retry of latest");
+                return new(HttpStatusCode.OK) { Content = new StringContent("<bad/>") };
+            }
             calls++;
-            var file = UpdateDownload.SetupName("0.3.2");
-            var prefix = Updates.Releases + "/download/v0.3.2/";
+            var file = UpdateDownload.SetupName("9.0.0");
+            var prefix = Updates.Releases + "/download/v9.0.0/";
             Require(url == (calls switch { 1 => Updates.Api, 2 => Updates.Feed, 3 => prefix + "SHA256SUMS.txt",
                 4 => prefix + file, _ => "" }), "unexpected server or request order");
             return new(HttpStatusCode.OK) { Content = new StringContent(calls switch {
-                1 => "<bad/>", 2 => FeedHeader + Entry("0.3.2") + "</feed>",
+                1 => "<bad/>", 2 => FeedHeader + Entry("9.0.0") + "</feed>",
                 3 => new string('a',64) + "  " + file, _ => "header only" }) };
         }));
         var result = Updates.FetchAsync(CancellationToken.None, fallback).GetAwaiter().GetResult();
         if (local.Stable)
-            Require(calls == 2 && result?.Version == "0.3.2" && result.Warning?.Contains("发布列表") == true,
+            Require(latestCalls == 1 && calls == 2 && result?.Version == "9.0.0" && result.Warning?.Contains("发布列表") == true,
                 "stable Atom fallback must warn and avoid probing unclassified assets");
         else
-            Require(calls == 4 && result?.Version == "0.3.2" && result.Warning == null, "preview Atom fallback");
+            Require(calls == 4 && result?.Version == "9.0.0" && result.Warning == null, "preview Atom fallback");
         using var delayedFeed = new HttpClient(new Handler(url => new(HttpStatusCode.OK)
         {
             Content = new StringContent(url == Updates.Feed
@@ -156,13 +333,22 @@ internal static class ToolTests
             Require(delayed == null, "stable installation offered a preview");
         else
             Require(delayed?.Version == "0.3.0-rc.12", "outdated feed concealed a newer preview");
-        using var limitedApi = new HttpClient(new Handler(url => url == Updates.Feed
-            ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.2.12") + "</feed>") }
-            : new(HttpStatusCode.Forbidden)));
-        var partial = Updates.FetchAsync(CancellationToken.None, limitedApi).GetAwaiter().GetResult();
-        Require(partial?.Version == "0.2.12" && partial.Warning?.Contains("发布列表") == true, "partial result lost or unmarked");
+        foreach (var statusCode in new[] { HttpStatusCode.Forbidden, HttpStatusCode.TooManyRequests })
+        {
+            int apiAttempts = 0;
+            using var limitedApi = new HttpClient(new Handler(url =>
+            {
+                if (url == Updates.Feed)
+                    return new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.2.12") + "</feed>") };
+                Require(++apiAttempts == 1, "retried a rate-limited GitHub API");
+                return new(statusCode);
+            }));
+            var partial = Updates.FetchAsync(CancellationToken.None, limitedApi).GetAwaiter().GetResult();
+            Require(partial?.Version == "0.2.12" && partial.Warning?.Contains("发布列表") == true &&
+                partial.Warning.Contains("限制"), "partial result lost or unmarked");
+        }
         using var missingAsset = new HttpClient(new Handler(url => url == Updates.Feed
-            ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("0.3.1") + "</feed>") }
+            ? new(HttpStatusCode.OK) { Content = new StringContent(FeedHeader + Entry("9.0.0") + "</feed>") }
             : new(HttpStatusCode.NotFound)));
         Require(Updates.FetchAsync(CancellationToken.None, missingAsset).GetAwaiter().GetResult()?.Warning != null,
             "unverified Atom update offered");

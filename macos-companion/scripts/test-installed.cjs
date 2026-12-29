@@ -12,7 +12,7 @@ const { version } = require('../package.json');
 const { assetName,checkRelease,downloadDmg,RELEASES } = require('../lib/releases.cjs');
 const { Readable } = require('node:stream');
 const preview = '0.3.0-beta.4';
-const releasedVersions = ['0.3.0-rc.1','0.3.0-rc.2','0.3.0-rc.3'];
+const releasedVersions = ['0.3.0-rc.1','0.3.0-rc.2','0.3.0-rc.3','0.3.0'];
 const nextVersion = version.includes('-') ? version.split('-')[0] : version.replace(/\d+$/,patch=>String(Number(patch)+1));
 const mac = require('../lib/maintenance.cjs');
 
@@ -73,7 +73,7 @@ async function exercise(source, work, arch, previous, nextDir) {
   console.log('Mounted, verified, installed, rejected a duplicate and loaded the bundled updater.');
 
   const roots = [root];
-  const existing=await mac.findUpgrade(version,{roots});
+  const existing=await mac.findUpgrade(version,{roots,data});
   assert.equal(existing.local,preview);
   assert.equal(existing.team,previousTeam);
   const tx = await mac.prepareUpgrade(source, existing, version, { roots });
@@ -86,6 +86,7 @@ async function exercise(source, work, arch, previous, nextDir) {
     }), /Simulated launch failure/);
     assert.equal(await mac.identity(target), oldID);
     assert.equal(await mac.identity(tx.next), tx.nextID);
+    await assert.rejects(fs.stat(path.join(data,'mac-installation.json')),{code:'ENOENT'});
     assert.equal(await fs.readFile(settings, 'utf8'), prefs);
     console.log('Restored the original installation after simulated launch failure.');
 
@@ -114,8 +115,9 @@ async function exercise(source, work, arch, previous, nextDir) {
 
   let login = true;
   const trash = path.join(work, 'Trash.app');
+  const active=await mac.bound(target,nextVersion,data);
   await mac.uninstall(target, nextVersion, {
-    roots, getLogin: () => login, setLogin: value => { login = value; },
+    active,data,getLogin: () => login, setLogin: value => { login = value; },
     trash: file => {
       assert.equal(file, target);
       assert.equal(login, false);
@@ -125,6 +127,7 @@ async function exercise(source, work, arch, previous, nextDir) {
   assert.equal(login, false);
   assert.deepEqual(await fs.readdir(root), []);
   assert.equal(await mac.identity(trash), finalID);
+  await assert.rejects(fs.stat(path.join(data,'mac-installation.json')),{code:'ENOENT'});
   assert.equal(await fs.readFile(settings, 'utf8'), prefs);
   await mac.clearData(data);
   await assert.rejects(fs.stat(settings), { code: 'ENOENT' });
@@ -146,8 +149,10 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   // Only the HTTP transport is simulated. Feed the signed test DMG and its
   // checksum through the real streamed download and mounting implementation.
   const fetcher=async url=>{
-    if(url.startsWith('https://api.github.com/'))return Response.json([{tag_name:'v'+goal,prerelease:goal.includes('-'),
-      html_url:RELEASES+'/tag/v'+goal,draft:false,assets}]);
+    if(url.startsWith('https://api.github.com/')){
+      const row={tag_name:'v'+goal,prerelease:goal.includes('-'),html_url:RELEASES+'/tag/v'+goal,draft:false,assets};
+      return Response.json(url.endsWith('/latest')?row:[row]);
+    }
     const asset=assets.find(a=>a.browser_download_url===url);
     assert(asset,'Unexpected download URL');
     const file=path.join(nextDir,asset.name);
@@ -159,7 +164,9 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   const folder=await fs.mkdtemp(path.join(work,'download-'));
   const dmg=await downloadDmg({local,version:result.latest,folder,arch,fetcher});
   const roots=[path.dirname(target)];
-  const tx=await mac.withDmg(dmg,src=>mac.prepare(src,target,goal,{roots}));
+  const registered=local===version && await mac.findUpgrade(goal,{data});
+  if(local===version)assert.equal(registered.target,target);
+  const tx=await mac.withDmg(dmg,src=>registered?mac.prepareUpgrade(src,registered,goal):mac.prepare(src,target,goal,{roots}));
   await fs.unlink(dmg);
   await fs.rmdir(folder);
   for(const name of ['migration-result.json','smoke-result.json'])await fs.unlink(path.join(data,name));
@@ -167,7 +174,7 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   // swap the actual running installation. Its user Applications is temporary.
   const helper=path.join(target,'Contents','Resources','maintenance.cjs');
   const invoke="require(process.argv[1]).handoff(JSON.parse(process.argv[2]),process.argv[3],process.argv[4],{smoke:true}).catch(e=>{console.error(e);process.exit(1)})";
-  execFileSync(mac.binary(target),['-e',invoke,helper,JSON.stringify({stage:tx.stage,target}),local,goal],{
+  execFileSync(mac.binary(target),['-e',invoke,helper,JSON.stringify({stage:tx.stage,target,prior:tx.prior}),local,goal],{
     env:{...process.env,HOME:work,ELECTRON_RUN_AS_NODE:'1'},cwd:work,stdio:'inherit',timeout:160000
   });
   const report=path.join(data,'smoke-result.json');
@@ -183,6 +190,44 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   if(await fs.stat(tx.stage).catch(()=>null))console.error('Remaining stage entries:',await fs.readdir(tx.stage));
   assert.deepEqual(await fs.readdir(roots[0]),[mac.filename]);
   console.log('Verified '+local+' to '+goal+' via streamed DMG, detached update, relaunch and cleanup.');
+}
+
+async function exerciseMoved(source,work,arch,nextDir){
+  const {data,settings,prefs}=await seedSettings(work,version);
+  const selected=path.join(work,'自选位置 (1)'), moved=path.join(work,'移动测试 (2)');
+  await fs.mkdir(selected); await fs.mkdir(moved);
+  const original=await mac.install(source,version,selected,{data});
+  const prior=await mac.bound(original,version,data);
+  const target=path.join(moved,mac.filename);
+  await fs.rename(original,target);
+  // Keep the DMG copy open as an independent, same-name portable app.
+  const other=await mac.locate(source,version,{data});
+  assert(!other.active);
+  const {active}=await mac.locate(target,version,{data});
+  assert.equal(active.id,prior.id);
+  assert.equal(active.target,target);
+  assert(!(await mac.locate(source,version,{data,adopt:true})).active);
+  await assert.rejects(mac.bound(original,version,data,prior));
+  assert.deepEqual(await fs.readdir(selected),[]);
+  execFileSync(mac.binary(target),['--smoke-test','--verify-preferences','--verify-installation'],{
+    env:{...process.env,HOME:work},cwd:work,stdio:'inherit',timeout:60000
+  });
+  await confirmMigration(data,version);
+  await automaticUpdate(target,work,arch,nextDir,data,version,nextVersion);
+  await confirmMigration(data,nextVersion);
+  const updated=await mac.bound(target,nextVersion,data);
+  assert.notEqual(updated.id,prior.id);
+  const trash=path.join(work,'Trash.app');
+  let login=true;
+  await mac.uninstall(target,nextVersion,{data,active:updated,getLogin:()=>login,setLogin:v=>{login=v;},
+    trash:file=>fs.rename(file,trash)});
+  assert.equal(login,false);
+  assert.equal(await mac.identity(trash),updated.id);
+  assert.deepEqual(await fs.readdir(moved),[]);
+  assert.equal(await fs.readFile(settings,'utf8'),prefs);
+  await assert.rejects(fs.stat(path.join(data,'mac-installation.json')),{code:'ENOENT'});
+  await mac.verify(source,version,arch);
+  console.log('Verified selected installation, moved bundle identity, isolated portable app, in-place update and uninstall.');
 }
 
 async function exerciseReleased(work,arch,baselineDir,dist,released) {
@@ -214,7 +259,10 @@ async function testInstalled(arch,previousDir,nextDir,baselineDir) {
   const work = await fs.mkdtemp(path.join(await fs.realpath(scratch), 'Mac 安装 (CI)-'));
   try {
     const previous=path.resolve(previousDir,arch==='arm64'?'mac-arm64':'mac',mac.filename);
-    await mac.withDmg(dmg, source => exercise(source, work, arch,previous,path.resolve(nextDir)));
+    await mac.withDmg(dmg, async source => {
+      await exercise(source, work, arch,previous,path.resolve(nextDir));
+      await exerciseMoved(source,path.join(work,'custom'),arch,path.resolve(nextDir));
+    });
     for (const released of releasedVersions){
       await exerciseReleased(path.join(work,'published-'+released),arch,baselineDir,path.dirname(dmg),released);
     }

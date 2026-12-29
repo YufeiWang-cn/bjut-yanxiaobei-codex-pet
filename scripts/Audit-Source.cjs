@@ -18,7 +18,7 @@ const binaryExtensions = new Set(['.png', '.gif', '.webp']);
 const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py', '.cs', '.csproj']);
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 function privateFile(name) {
-  return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
+  return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-installation\.json|\.yanxiaobei-install|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
     /(?:\.(?:log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(?:db|sqlite)-[^.]+)$/i.test(name) || /^(?:Thumbs\.db|Desktop\.ini|\.DS_Store)$/i.test(name);
 }
 function secretLike(text) {
@@ -99,6 +99,10 @@ function audit(root, { syntax = true, complete = true } = {}) {
   }
   const version = texts.get('VERSION.txt')?.trim();
   if (!/^\d+\.\d+\.\d+$/.test(version || '')) fail('VERSION.txt','invalid version');
+  const changelog = texts.get('CHANGELOG.md') || '';
+  const development = changelog.match(/^## (.+)$/m)?.[1] === version+'（开发中）';
+  const published = development ? changelog.match(/^## (\d+\.\d+\.\d+)(?:\s|$)/m)?.[1] : version;
+  const stableHeading = development ? /^## (\d+\.\d+\.\d+)（开发中）$/m : /^## (\d+\.\d+\.\d+)(?:\s|$)/m;
   // Native apps must agree. VERSION.txt belongs to the stable scripts.
   const windowsVersion = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)<\/Version>/)?.[1];
   let macVersion;
@@ -107,8 +111,8 @@ function audit(root, { syntax = true, complete = true } = {}) {
     else for (const [file, marker] of Object.entries({
       'windows-exe/START-HERE.html': /<title>燕小北 Windows EXE · ([^<]+)<\/title>/,
       'windows-exe/README.md': /^# 燕小北 Windows EXE · (\S+)/m,
-      'README.md': windowsVersion.includes('-') ? /^\*\*Windows EXE 候选版 ([^*]+)\*\*/m : /^\*\*Windows EXE 正式版 ([^*]+)\*\*/m,
-      'CHANGELOG.md': windowsVersion.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : /^## (\d+\.\d+\.\d+)(?:\s|$)/m,
+      'README.md': windowsVersion.includes('-') ? /^\*\*Windows EXE 候选版 ([^*]+)\*\*/m : development ? /^\*\*Windows EXE 开发版 ([^*]+)\*\*/m : /^\*\*Windows EXE 正式版 ([^*]+)\*\*/m,
+      'CHANGELOG.md': windowsVersion.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : stableHeading,
     })) {
       if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE version differs from project');
     }
@@ -119,7 +123,8 @@ function audit(root, { syntax = true, complete = true } = {}) {
       if (!texts.has(file)) fail(file, 'missing release tool, documentation or test');
     }
     for (const file of ['scripts/Build-WindowsSetup.ps1', 'scripts/WindowsExeVersion.ps1', 'tests/Test-WindowsSetup.ps1', 'tests/Test-ExeMigration.ps1',
-      'windows-exe/setup/Installation.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
+      'windows-exe/setup/Installation.cs', 'windows-exe/setup/InstallIdentity.cs', 'windows-exe/setup/InstallPaths.cs',
+      'tests/SetupPathTests.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
       'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs', 'windows-exe/setup/TempCleanup.cs',
       'windows-exe/setup/Upgrade.cs', 'windows-exe/setup/ReleaseVersion.cs', 'windows-exe/Preferences.cs', 'windows-exe/UpdateTransfer.cs', 'windows-exe/UpdateDownload.cs',
       'windows-exe/UpdatePrompt.cs', 'windows-exe/DownloadTests.cs', 'tests/SetupUpdateTests.cs',
@@ -128,7 +133,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
     }
     // Historical versions in upgrade instructions must not satisfy the current release checks.
     const markers = {
-      'README.md': '当前版本 **'+version+'**',
+      'README.md': '当前版本 **'+version+'**'+(development ? '（开发中）' : '。'),
       'windows-companion/Updater.ps1': "'BJUT-YanXiaoBei-Updater/"+version+"'",
       'scripts/Repair-Legacy.ps1': "-TargetVersion '"+version+"'",
       'docs/releases/repair.txt': '离线修复至 '+version,
@@ -137,9 +142,24 @@ function audit(root, { syntax = true, complete = true } = {}) {
     for (const [file, marker] of Object.entries(markers)) {
       if (!texts.get(file)?.includes(marker)) fail(file, 'current version differs from VERSION.txt');
     }
-    const repairLink = '/releases/download/v'+version+'/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-'+version+'.zip';
+    const repairName = 'bjut-yanxiaobei-repair-0.2.6-0.2.7-to-'+published+'.zip';
+    const releases = 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/';
+    const repairLink = releases+'download/v'+published+'/'+repairName;
+    const downloads = new Set();
+    try {
+      for (const asset of require('./Assemble-Release.cjs').names(published).all) {
+        downloads.add('download/v'+published+'/'+asset);
+        if (development) downloads.add('latest/download/'+asset);
+      }
+    } catch { fail('CHANGELOG.md','invalid published version for download links'); }
+    for (const [file, text] of texts) {
+      if (!/\.(md|html)$/.test(file) || file === 'CHANGELOG.md') continue;
+      for (const [,url] of text.matchAll(/(https:\/\/[^\s)"<>]+\/releases\/(?:latest\/)?download\/[^\s)"<>]+)/g)) {
+        if (!url.startsWith(releases) || !downloads.has(url.slice(releases.length))) fail(file,'download link differs from published assets');
+      }
+    }
     for (const file of ['README.md','docs/INSTALL.md','docs/BEGINNER.md','docs/FAQ.md']) {
-      if (!texts.get(file)?.includes(repairLink)) fail(file,'legacy repair download link is stale');
+      if (!texts.get(file)?.includes(repairLink) && !(development && texts.get(file)?.includes(releases+'latest/download/'+repairName))) fail(file,'legacy repair download link is stale');
     }
     if (!texts.get('windows-companion/Updater.ps1')?.includes("$TargetVersion -ne '"+version+"'")) fail('windows-companion/Updater.ps1','legacy repair target is stale');
     const latest = texts.get('CHANGELOG.md')?.match(/^## (\d+\.\d+\.\d+)\b/m)?.[1];
@@ -161,10 +181,10 @@ function audit(root, { syntax = true, complete = true } = {}) {
       'docs/MACOS.md': /^当前源码 ([\w.-]+)。/m,
       'macos-companion/README.md': /^当前源码 ([\w.-]+)。/m,
       'macos-companion/START-HERE.html': /<title>燕小北 · macOS 使用说明 · ([^<]+)<\/title>/,
-      'CHANGELOG.md': macVersion?.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : /^## (\d+\.\d+\.\d+)(?:\s|$)/m,
+      'CHANGELOG.md': macVersion?.includes('-') ? /^## Windows EXE 与 macOS ([\w.-]+)/m : stableHeading,
       [macReadme]: /^当前源码 \*\*([^*]+)\*\*/m,
     };
-    if (repository) macMarkers['README.md'] = macVersion?.includes('-') ? /^\*\*macOS 候选版 ([^*]+)\*\*/m : /^\*\*macOS 正式版 ([^*]+)\*\*/m;
+    if (repository) macMarkers['README.md'] = macVersion?.includes('-') ? /^\*\*macOS 候选版 ([^*]+)\*\*/m : development ? /^\*\*macOS 开发版 ([^*]+)\*\*/m : /^\*\*macOS 正式版 ([^*]+)\*\*/m;
     for (const [file, marker] of Object.entries(macMarkers)) {
       if (texts.get(file)?.match(marker)?.[1] !== macVersion) fail(file, 'Mac version differs from package.json');
     }

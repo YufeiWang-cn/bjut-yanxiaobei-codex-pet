@@ -36,7 +36,7 @@ function Edit-FixtureSource([string]$relative,[string]$old,[string]$replacement)
     if (!$code.Contains($old)) { throw "Missing fixture hook in $relative" }
     [IO.File]::WriteAllText($file,$code.Replace($old,$replacement))
 }
-foreach ($unit in 'Program','Desktop','setup\Installation','setup\SetupProgram','setup\Migration') {
+foreach ($unit in 'Program','Desktop','setup\Installation','setup\InstallIdentity','setup\Migration') {
     Edit-FixtureSource "windows-exe\$unit.cs" '4E8F21B3' $id
 }
 Edit-FixtureSource 'windows-exe\Program.cs' 'if (test) return SelfTest.Run' 'if (args is ["--fixture"]) return UpdateFixture.Go(); if (test) return SelfTest.Run'

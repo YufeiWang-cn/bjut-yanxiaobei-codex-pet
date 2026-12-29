@@ -9,19 +9,20 @@ namespace YanXiaoBei.Setup;
 
 internal static class SetupProgram
 {
-    private const string SetupMutex = @"Local\YanXiaoBeiSetup-4E8F21B3";
+    private const string SetupMutex = InstallIdentity.SetupMutex;
 
     [STAThread]
     private static int Main(string[] args)
     {
         bool test = args.Length == 1 && args[0] == "--self-test";
+        string removalHome = null;
         try
         {
 #if REMOVE
             // Run outside Home so Windows can release the original Uninstall.exe.
             if (args.Length == 0 || test) return Handoff(test);
             if (args.Length != 1 || (args[0] != "--remove" && args[0] != "--check-ui")) return 2;
-            try { PrepareRemoval(args[0] == "--check-ui"); }
+            try { removalHome = PrepareRemoval(args[0] == "--check-ui"); }
             catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
             if (args[0] == "--check-ui") { TestWindows(true); return 0; }
             bool remove = true;
@@ -34,7 +35,7 @@ internal static class SetupProgram
 #endif
             using var gate = new Mutex(true, SetupMutex, out bool owner);
             if (!owner) throw new IOException("燕小北安装或卸载程序已打开，请先完成当前操作。");
-            try { return Run(remove); }
+            try { return Run(remove, removalHome); }
             finally { gate.ReleaseMutex(); }
         }
         catch (Exception ex)
@@ -45,9 +46,9 @@ internal static class SetupProgram
         }
     }
 
-    private static int Run(bool remove)
+    private static int Run(bool remove, string removalHome)
     {
-        var app = new Installation();
+        var app = remove ? Installation.FromDirectory(removalHome) : Installation.Discover();
         var preferences = app.Preferences();
         bool existing = app.Existing;
         if (remove && !existing) throw new IOException("未找到本用户的燕小北安装记录。没有修改任何文件。");
@@ -57,11 +58,14 @@ internal static class SetupProgram
             summary += " 保持勾选会将跟随入口切换到安装版。";
         if (remove && preferences.FollowDefault)
             summary += " 若有有效的旧版跟随备份，保留设置卸载时将自动恢复。";
-        var wizard = new Wizard(remove, existing, Build.Version, app.Home, summary,
+        Wizard wizard = null;
+        wizard = new Wizard(remove, existing, Build.Version, app.Home, summary,
             preferences.FollowDefault, !remove && app.DesktopDefault,
             (follow, desktop, clear, progress) =>
             {
-                app.Execute(remove, follow, desktop, clear, progress);
+                var target = remove ? app : app.SelectDirectory(wizard.InstallDirectory);
+                target.Execute(remove, follow, desktop, clear, progress);
+                app = target;
                 installed = !remove;
                 autoFollow = follow;
             }, () => app.FollowResult);
@@ -103,15 +107,25 @@ internal static class SetupProgram
     private const string ImageName = "Uninstall.exe";
     private const string HandoffEvent = @"Local\YanXiaoBei-Uninstall-";
 
-    private static void PrepareRemoval(bool test)
+    private static string PrepareRemoval(bool test)
     {
         string directory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string id = TempCleanup.Check(directory, ImageName);
         using var ready = EventWaitHandle.OpenExisting(HandoffEvent + id);
         using var parent = Process.GetProcessById(int.Parse(Environment.GetEnvironmentVariable("YXB_REMOVE_PARENT")));
+        string image = parent.MainModule.FileName;
+        using var current = Process.GetCurrentProcess();
+        if (parent.SessionId != current.SessionId || !InstallIdentity.Same(Path.GetFileName(image), ImageName))
+            throw new IOException("请直接打开原安装目录中的卸载程序。");
+        using (var original = File.OpenRead(image))
+        using (var copy = File.OpenRead(Assembly.GetExecutingAssembly().Location))
+        using (var sha = System.Security.Cryptography.SHA256.Create())
+            if (!System.Linq.Enumerable.SequenceEqual(sha.ComputeHash(original), sha.ComputeHash(copy)))
+                throw new IOException("卸载工具版本不一致，请从原安装目录重试。");
         TempCleanup.Schedule(directory, ImageName);
         ready.Set();
         if (!test && !parent.WaitForExit(10000)) throw new IOException("原卸载程序尚未退出，请稍后重试。");
+        return Path.GetDirectoryName(image);
     }
 
     private static int Handoff(bool test)

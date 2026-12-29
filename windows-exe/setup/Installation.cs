@@ -7,21 +7,22 @@ using System.Security.Cryptography;
 using System.IO.Compression;
 using System.Reflection;
 using Microsoft.Win32;
+using static YanXiaoBei.Setup.InstallIdentity;
 
 namespace YanXiaoBei.Setup;
 
 internal sealed partial class Installation
 {
     internal const string Pet = @"Local\YanXiaoBeiCodexPet-4E8F21B3";
-    private const string ProductId = "BJUT-YanXiaoBei-4E8F21B3";
-    private const string Marker = ".yanxiaobei-install";
-    private const string LinkDescription = "BJUT YanXiaoBei - Codex desktop pet";
+    private const string LinkDescription = InstallIdentity.Description;
     private const string RemoveName = "Uninstall.exe";
     private const string LinkName = "燕小北.lnk";
     internal static readonly string TestKey = @"Software\BJUT.YanXiaoBei.Tests\" + Guid.NewGuid().ToString("N");
     internal readonly string Home, Data, Startup, DesktopLink, MenuLink, Exe, RegistryPath;
     private readonly string parent;
     private readonly bool isolated;
+    private readonly string testRoot, defaultHome, priorHome;
+    private readonly Installation source;
     private static readonly string[] Payload =
     {
         "YanXiaoBei.exe", "VERSION.txt", "LICENSE.md", "START-HERE.html",
@@ -33,8 +34,13 @@ internal sealed partial class Installation
     private static readonly string[] Files = Payload.Concat(new[] { RemoveName, Marker }).ToArray();
 
     internal Installation(string isolatedRoot = null, string portableHome = null)
+        : this(isolatedRoot, portableHome, null, null, null) { }
+
+    private Installation(string isolatedRoot, string portableHome, string destination, string registered, Installation original)
     {
         isolated = isolatedRoot != null;
+        testRoot = isolatedRoot;
+        source = original;
         string Folder(Environment.SpecialFolder kind)
         {
             string path = isolated ? Path.Combine(isolatedRoot, kind.ToString()) : Environment.GetFolderPath(kind);
@@ -42,8 +48,10 @@ internal sealed partial class Installation
             return Path.GetFullPath(path);
         }
         var local = Folder(Environment.SpecialFolder.LocalApplicationData);
-        parent = Path.Combine(local, "Programs");
-        Home = Path.Combine(parent, "BJUT-YanXiaoBei");
+        defaultHome = Path.Combine(local, "Programs", "BJUT-YanXiaoBei");
+        Home = destination ?? defaultHome;
+        parent = Path.GetDirectoryName(Home);
+        priorHome = Same(Home, registered) ? null : registered;
         if (portableHome != null)
         {
             Home = Path.GetFullPath(portableHome);
@@ -54,30 +62,7 @@ internal sealed partial class Installation
         DesktopLink = Path.Combine(Folder(Environment.SpecialFolder.DesktopDirectory), LinkName);
         MenuLink = Path.Combine(Folder(Environment.SpecialFolder.Programs), LinkName);
         Exe = Path.Combine(Home, Payload[0]);
-        RegistryPath = isolated ? TestKey : @"Software\Microsoft\Windows\CurrentVersion\Uninstall\BJUT-YanXiaoBei";
-    }
-
-    private static FileAttributes? Info(string path)
-    {
-        try { return File.GetAttributes(path); }
-        catch (FileNotFoundException) { return null; }
-        catch (DirectoryNotFoundException) { return null; }
-    }
-
-    private static void SafeFolder(string path)
-    {
-        for (var dir = new DirectoryInfo(path); dir != null; dir = dir.Parent)
-            if (Info(dir.FullName) is FileAttributes a &&
-                (a & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
-                throw new IOException("目录中存在链接或同名文件，操作已停止。\n" + dir.FullName);
-    }
-
-    private static bool Regular(string path)
-    {
-        if (Info(path) is not FileAttributes flags) return false;
-        if ((flags & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
-            throw new IOException("发现同名目录或链接，未覆盖。\n" + path);
-        return true;
+        RegistryPath = isolated ? TestKey : InstallIdentity.Key;
     }
 
     internal bool Existing
@@ -85,12 +70,12 @@ internal sealed partial class Installation
         get
         {
             SafeFolder(Home);
-            string marker = Path.Combine(Home, Marker);
-            return Regular(marker) && new FileInfo(marker).Length < 128 && File.ReadAllText(marker) == ProductId;
+            return ReadId(Home) != null;
         }
     }
 
-    internal Migration Preferences() => new Migration(Data, Startup, Exe, isolated);
+    private string PriorExe => priorHome == null ? null : Path.Combine(priorHome, Payload[0]);
+    internal Migration Preferences() => new Migration(Data, Startup, Exe, isolated, PriorExe);
 
     private bool OwnLink(string file)
     {
@@ -99,23 +84,34 @@ internal sealed partial class Installation
         {
             var link = ShellLinks.Read(file);
             return link.Description == LinkDescription && link.Arguments == "" &&
-                string.Equals(link.Target, Exe, StringComparison.OrdinalIgnoreCase);
+                (Same(link.Target, Exe) || Same(link.Target, PriorExe));
         }
         catch (Exception) { return false; }
     }
 
-    internal bool DesktopDefault => !Existing ? !File.Exists(DesktopLink) : OwnLink(DesktopLink);
+    internal bool DesktopDefault => OwnLink(DesktopLink) || (!Existing && !File.Exists(DesktopLink));
 
-    // Registration and ownership must agree. Neither the registry nor a downloaded
-    // archive may select a destination, or supply a list of paths to remove.
-    private void Preflight(bool uninstall, bool desktop, bool updating = false)
+    // Both ends of a move are checked again after staging the new payload.
+    private void Preflight(bool uninstall, bool desktop, bool updating = false, string staging = null)
     {
+        ValidateDirectory(Home);
         bool installed = Existing;
         using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
-        if (key != null && (!string.Equals(key.GetValue("InstallLocation") as string, Home, StringComparison.OrdinalIgnoreCase)
-            || (string)key.GetValue("ProductId") != ProductId || key.SubKeyCount != 0))
-            throw new IOException("系统里存在其他安装记录，未覆盖。请先核对 Windows 已安装的应用。");
-        if (!installed && (uninstall || (Directory.Exists(Home) && Directory.EnumerateFileSystemEntries(Home).Any())))
+        string registered = Location(key);
+        if (source != null)
+        {
+            if (installed || uninstall || updating || !Same(registered, source.Home) || !source.Existing)
+                throw new IOException("原安装目录或目标已变化。请重新打开安装程序。");
+            source.Preflight(false, desktop);
+        }
+        else if (installed)
+        {
+            if (!Same(registered, priorHome ?? Home)) throw new IOException("安装记录已变化，请重新打开安装程序。");
+            Verify(Home, registered, key, defaultHome);
+        }
+        else if (key != null)
+            throw new IOException("未找到原安装。若已移动，请选择移动后的完整安装目录，或从新位置启动桌宠。");
+        if (!installed && (uninstall || (Directory.Exists(Home) && Directory.EnumerateFileSystemEntries(Home).Any(p => !Same(p, staging)))))
             throw new IOException("无法确认目录属于燕小北安装版。请先备份并移走目录中其他文件。\n" + Home);
         SafeFolder(Path.Combine(Home, "runtime"));
         foreach (var name in Files) Regular(Path.Combine(Home, name));
@@ -159,7 +155,7 @@ internal sealed partial class Installation
     private static Stream Resource(string name) =>
         Assembly.GetExecutingAssembly().GetManifestResourceStream(name) ?? throw new InvalidDataException("安装包缺少资源，请重新下载。");
 
-    private static void Prepare(string stage, Action<string,int> progress)
+    private void Prepare(string stage, Action<string,int> progress)
     {
         progress("正在校验内置便携包…", 6);
         using var stream = Resource("payload.zip");
@@ -188,7 +184,9 @@ internal sealed partial class Installation
             using var output = new FileStream(Path.Combine(stage, RemoveName), FileMode.CreateNew, FileAccess.Write, FileShare.None);
             uninstaller.CopyTo(output);
         }
-        File.WriteAllText(Path.Combine(stage, Marker), ProductId);
+        string id = ReadId(source?.Home ?? Home);
+        if (string.IsNullOrEmpty(id)) id = Guid.NewGuid().ToString("N");
+        File.WriteAllText(Path.Combine(stage, Marker), Product + "\n" + id);
     }
 
     private void Register(bool uninstall, Stack<Action> undo, Migration migration, bool updating)
@@ -213,13 +211,12 @@ internal sealed partial class Installation
                 key.SetValue(Migration.PreviousValue, migration.Previous, RegistryValueKind.MultiString);
             else key.DeleteValue(Migration.PreviousValue, false);
         }
-        key.SetValue("ProductId", ProductId);
+        key.SetValue("ProductId", Product);
+        key.SetValue("InstallationId", ReadId(Home) ?? throw new IOException("安装标记不完整。"));
         key.SetValue("DisplayName", "燕小北 · Codex 桌宠");
         key.SetValue("DisplayVersion", Build.Version);
         key.SetValue("Publisher", "YufeiWang-cn");
-        key.SetValue("InstallLocation", Home);
-        key.SetValue("DisplayIcon", "\"" + Exe + "\",0");
-        key.SetValue("UninstallString", "\"" + Path.Combine(Home, RemoveName) + "\"");
+        WritePaths(key, Home);
         key.SetValue("URLInfoAbout", "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet");
         key.SetValue("EstimatedSize", (int)(Files.Sum(n => new FileInfo(Path.Combine(Home, n)).Length) / 1024));
         key.SetValue("NoModify", 1);
@@ -235,12 +232,11 @@ internal sealed partial class Installation
                 if (wanted) throw new IOException("无法覆盖同名快捷方式。\n" + path);
                 return;
             }
-            if (wanted) return;
+            if (wanted && Same(ShellLinks.Read(path).Target, Exe)) return;
             string backup = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             File.Move(path, backup);
             temporary.Add(backup);
             undo.Push(() => File.Move(backup, path));
-            return;
         }
         if (!wanted) return;
         Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -288,7 +284,10 @@ internal sealed partial class Installation
         var migration = Preferences();
         var undo = new Stack<Action>();
         var temporary = new List<string>();
-        var stage = Path.Combine(parent, ".yanxiaobei-" + Guid.NewGuid().ToString("N"));
+        // The user may select a writable folder whose parent is read-only.
+        bool hadHome = Directory.Exists(Home), hadRuntime = Directory.Exists(Path.Combine(Home, "runtime"));
+        var stage = Path.Combine(hadHome ? Home : parent, ".yanxiaobei-" + Guid.NewGuid().ToString("N").Substring(0, 20));
+        var oldBackup = source == null ? null : Path.Combine(source.Home, ".yanxiaobei-" + Guid.NewGuid().ToString("N"));
         bool keepBackup = false;
         Directory.CreateDirectory(stage);
         try
@@ -302,8 +301,10 @@ internal sealed partial class Installation
             if (updating)
             {
                 prepared();
+                if (!portable) Preflight(false, false, true);
                 migration.PauseForUpdate();
             }
+            else if (!uninstall) Preflight(false, desktop, staging: stage);
             progress("正在核对个人设置和跟随入口…", 52);
             if (uninstall)
             {
@@ -315,6 +316,7 @@ internal sealed partial class Installation
             SafeFolder(Home);
             if (!uninstall) Directory.CreateDirectory(Path.Combine(Home, "runtime"));
             progress(uninstall ? "正在移除程序文件…" : "正在安装程序文件…", 68);
+            source?.StageOriginal(oldBackup, undo, temporary);
             // Move only known program files. Keep sibling folders, notes and other user files in place.
             foreach (string name in portable ? Payload : Files)
             {
@@ -322,6 +324,7 @@ internal sealed partial class Installation
                 SafeFolder(Path.GetDirectoryName(dest));
                 if (Regular(dest))
                 {
+                    if (source != null) throw new IOException("迁移目标目录已变化，请重新选择空文件夹。");
                     var backup = Path.Combine(stage, Guid.NewGuid().ToString("N"));
                     try { MoveWithRetry(dest, backup); }
                     catch (IOException e) { throw new IOException("文件被占用，请关闭相关程序后重试。\n" + name, e); }
@@ -341,6 +344,14 @@ internal sealed partial class Installation
                 SetLink(MenuLink, !uninstall, undo, temporary);
                 SetLink(DesktopLink, !uninstall && desktop, undo, temporary);
             }
+            else if (priorHome != null)
+            {
+                foreach (string path in new[] { MenuLink, DesktopLink })
+                {
+                    SafeFolder(Path.GetDirectoryName(path));
+                    if (OwnLink(path)) SetLink(path, true, undo, temporary);
+                }
+            }
             if (!portable) Register(uninstall, undo, migration, updating);
             progress("正在确认更改…", 90);
             startNew?.Invoke();
@@ -357,10 +368,11 @@ internal sealed partial class Installation
             if (errors.Count != 0)
             {
                 keepBackup = true;
-                throw new RestoreFailure("恢复未完成，请保留以下备份和设置目录中的临时文件。\n" + stage + "\n" + original.Message, original);
+                throw new RestoreFailure("恢复未完成，请保留以下备份和设置目录中的临时文件。\n" +
+                    stage + (oldBackup == null ? "" : "\n" + oldBackup) + "\n" + original.Message, original);
             }
-            RemoveEmpty(Path.Combine(Home, "runtime"));
-            RemoveEmpty(Home);
+            if (!hadRuntime) RemoveEmpty(Path.Combine(Home, "runtime"));
+            if (!hadHome) RemoveEmpty(Home);
             throw;
         }
         finally
@@ -374,9 +386,11 @@ internal sealed partial class Installation
                 }
                 RemoveEmpty(Path.Combine(stage, "runtime"));
                 RemoveEmpty(stage);
+                if (oldBackup != null) RemoveEmpty(oldBackup);
             }
         }
         if (uninstall) { RemoveEmpty(Path.Combine(Home, "runtime")); RemoveEmpty(Home); }
+        if (source != null) { RemoveEmpty(Path.Combine(source.Home, "runtime")); RemoveEmpty(source.Home); }
         return migration;
     }
 }

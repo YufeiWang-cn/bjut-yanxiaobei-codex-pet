@@ -24,6 +24,8 @@ logs/
 *.pem
 *.key
 *.lnk
+mac-installation.json
+.yanxiaobei-install
 
 # Generated tests and release archives
 .test-output/

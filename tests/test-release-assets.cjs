@@ -7,6 +7,7 @@ const { createHash } = require('node:crypto');
 const { crc32, deflateRawSync } = require('node:zlib');
 const { verify, assemble } = require('../scripts/Assemble-Release.cjs');
 
+const stable = fs.readFileSync(path.resolve(__dirname, '../VERSION.txt'), 'utf8').trim();
 const sums = 'SHA256SUMS.txt';
 const sha = bytes => createHash('sha256').update(bytes).digest('hex').toUpperCase();
 const read = (dir, name) => fs.readFileSync(path.join(dir, name));
@@ -100,7 +101,7 @@ function example(t, version = '0.3.0-rc.3', broken = {}) {
     const repair = 'bjut-yanxiaobei-repair-0.2.6-0.2.7-to-' + version;
     const kit = {
       [repair + '/Repair.cmd']: 'start',
-      [repair + '/README.txt']: 'guide',
+      [repair + '/README.txt']: '离线修复至 ' + (broken.guide || version),
       [repair + '/Repair-Legacy.ps1']: '/releases/download/v' + (broken.url || version) + '/' + script +
         "\n-TargetVersion '" + (broken.target || version) + "'",
       [repair + '/Updater.ps1']: "$TargetVersion -ne '" + (broken.updater || version) +
@@ -114,7 +115,7 @@ function example(t, version = '0.3.0-rc.3', broken = {}) {
   return files;
 }
 
-for (const [version, count] of [['0.3.0-rc.3', 9], ['0.3.0', 14]]) {
+for (const [version, count] of [['0.3.0-rc.3', 9], [stable, 14]]) {
   test(version + ' produces the exact release, verifies all hashes and leaves original builds intact', async t => {
     const opts = example(t, version);
     const original = read(opts.windows, sums);
@@ -139,8 +140,8 @@ for (const [version, count] of [['0.3.0-rc.3', 9], ['0.3.0', 14]]) {
 
 test('bad input cannot leave a partial release or overwrite source files', async t => {
   const opts = example(t);
-  await assert.rejects(assemble({ ...opts, version: '../0.3.0' }), /Expected/);
-  await assert.rejects(assemble({ ...opts, version: '0.3.0' }), /legacy/);
+  await assert.rejects(assemble({ ...opts, version: '../' + stable }), /Expected/);
+  await assert.rejects(assemble({ ...opts, version: stable }), /legacy/);
   await assert.rejects(assemble({ ...opts, legacy: opts.windows }), /legacy/);
   await assert.rejects(assemble({ ...opts, out: opts.windows }), /already exists/);
   const win = read(opts.windows, sums);
@@ -179,11 +180,11 @@ for (const [issue, expected] of [
   ['payload', /Setup was not built/], ['dmg', /Invalid DMG trailer/],
   ['arch', /Mac ZIP architecture/], ['mac', /Mac ZIP version/],
   ['legacy', /Stale package/], ['target', /Wrong repair target/],
-  ['url', /Wrong repair target/], ['updater', /Wrong repair target/],
+  ['guide', /Wrong repair target/], ['url', /Wrong repair target/], ['updater', /Wrong repair target/],
   ['pin', /Repair payload/], ['inner', /Repair payload/]
 ]) {
   test('a fresh outer checksum cannot hide mismatched ' + issue, async t => {
-    const opts = example(t, '0.3.0', { [issue]: issue === 'arch' ? 'x64' : '0.2.12' });
+    const opts = example(t, stable, { [issue]: issue === 'arch' ? 'x64' : '0.2.12' });
     await assert.rejects(assemble(opts), expected);
     assert(!fs.existsSync(opts.out));
   });

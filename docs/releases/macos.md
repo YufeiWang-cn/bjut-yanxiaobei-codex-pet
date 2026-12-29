@@ -1,6 +1,8 @@
 # BJUT 燕小北 · macOS 增强版源码包
 
-当前源码 **0.3.0**。本包供自行构建使用。Mac 版本见 `macos-companion/package.json`，根目录 `VERSION.txt` 记录共享脚本版本 0.3.0。双击根目录 **START-HERE.html** 阅读分步指南，Mac 应用版说明见 `macos-companion/START-HERE.html`。
+当前源码 **0.3.1**。本包供自行构建使用。Mac 版本见 `macos-companion/package.json`，根目录 `VERSION.txt` 记录共享脚本版本 0.3.1。双击根目录 **START-HERE.html** 阅读分步指南，Mac 应用版说明见 `macos-companion/START-HERE.html`。
+
+本分支的 0.3.1 尚未发布。下载链接指向 0.3.0 正式版。
 
 **直接使用应用**时可在 [v0.3.0 正式版发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 下载对应芯片的 DMG 或完整应用 ZIP。Apple Silicon 选 `arm64`，Intel 选 `x64`，对照 `SHA256SUMS.txt` 校验后安装。无架构后缀的 `bjut-yanxiaobei-macos.zip` 是本源码包。
 
@@ -13,7 +15,7 @@
 1. 安装 Node.js 22.12+，完整解压。打开终端，进入 `macos-companion`。
 2. 依次运行 `npm ci`、`npm run prepare-assets`、`npm test`。
 3. 在苹果菜单 → 关于本机查看芯片。Apple Silicon 运行 `npm run dist:arm64`，Intel 运行 `npm run dist:x64`。仅需 .app 时可改用 `npm run pack:arm64` 或 `npm run pack:x64`。
-4. 首次安装时从 `dist` 打开 DMG，将完整的 **BJUT YanXiaoBei.app** 拖入 `/Applications` 或 `~/Applications`。若存在两份应用或同名应用不匹配，先备份并核对，避免直接覆盖。启动后核实面板、连接设置和登录项，再推出映像。
+4. 从 `dist` 打开 DMG，双击完整的 **BJUT YanXiaoBei.app**，选择“安装并启动”安装到 `~/Applications`，或点“选择文件夹…”指定本机可写目录。若存在两份应用或同名应用不匹配，先备份并核对，避免直接覆盖。启动后核实面板、连接设置和登录项，再推出映像。以后更换位置请先退出，移动整个应用，再从新位置打开。跨卷迁移请按 `docs/MACOS.md` 核对位置。
 5. 连接失败可右键选择 Codex 应用和 CLI，或运行诊断。不要上传登录文件。
 
 从自行构建的 0.2.12 旧应用切换到新版时，请先关闭旧登录项并退出桌宠，将原应用移到上述两个目录之外备份，再按首次安装步骤操作。保留数据目录以沿用原设置。

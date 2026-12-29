@@ -14,7 +14,11 @@ if (!$IsWindows -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') 
 $root = Split-Path -Parent $PSScriptRoot
 $version = ([xml][IO.File]::ReadAllText((Join-Path $root 'windows-exe\YanXiaoBei.csproj'))).Project.PropertyGroup.Version
 $old = (Get-Item -LiteralPath $PreviousSetup).VersionInfo.ProductVersion
-$restoreBaselines = @{
+$baselines = @{
+    '0.3.0-beta.2' = @{
+        Setup = '62F4607832171B3D41491A10E1597A65912127BE70A4FD766526A371B4D8EE3A'
+        Portable = 'A81D3236F69990D57B832F516EB18D0FCBF51F1D869DAE9351EE1B70D77712F4'
+    }
     '0.3.0-rc.2' = @{
         Setup = '61188DF1F16994D3796D5A532415F20D7AD330BDC2F252CF12AA3ABA32DC3E15'
         Portable = '0E9918B8477D6EDCF50C6F531A84CAF038EDB1AFB46568DACE6C9E2347230698'
@@ -23,10 +27,16 @@ $restoreBaselines = @{
         Setup = '1DB1D9A19C34AF1FF17AE22793BBC7F26070589A2BBC857B3DDA2F70121A1B98'
         Portable = 'E352F5C67C6D60CF1CECB78C08CF767500CED0B9AD426E0EE71C5579D86F3519'
     }
+    '0.3.0' = @{
+        Setup = '5457FF8097BA0DE5367253B9066D2A079B516C4A912BECF70BDFFC595C3C85BC'
+        Portable = '1BD289549110C9CA109CFBB48E00CB49523E59C7483F9585E7CD7F3ED1B73131'
+    }
 }
-$restoreExpected = $old -cin $restoreBaselines.Keys
-if (!$restoreExpected -and $old -cnotin '0.3.0-beta.3','0.3.0-rc.1') { throw 'Expected a beta.3, rc.1, rc.2 or rc.3 Windows installer.' }
-$followExpected = $old -cne '0.3.0-beta.3'
+$restoreExpected = $old -cin '0.3.0-rc.2','0.3.0-rc.3','0.3.0'
+if ($old -cnotin $baselines.Keys -and $old -cnotin '0.3.0-beta.3','0.3.0-rc.1') {
+    throw 'Expected a beta.2, beta.3, rc.1, rc.2, rc.3 or stable 0.3.0 Windows installer.'
+}
+$followExpected = $old -cnotin '0.3.0-beta.2','0.3.0-beta.3'
 if ($restoreExpected -and (!$LegacyWindowsZip -or (Get-FileHash -LiteralPath $LegacyWindowsZip -Algorithm SHA256).Hash -cne
     '1BE0E7FEC8457AB448FA69CFD477DCDDEFB49359A18AB1178290ABEE4F629CC8')) {
     throw "The $old migration test needs -LegacyWindowsZip pointing at the published 0.2.12 Windows script ZIP."
@@ -52,12 +62,17 @@ function Open-TestInstaller([string]$Path, [string]$Expected) {
     $digest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     $lines = [IO.File]::ReadAllLines((Join-Path $file.DirectoryName 'SHA256SUMS.txt'))
     Assert-Migration ($lines -contains "$digest  $($file.Name)") 'Unexpected installer digest'
-    if ($Expected -cin $restoreBaselines.Keys) {
-        Assert-Migration ($digest -ceq $restoreBaselines[$Expected].Setup) "Unexpected published $Expected installer checksum"
+    if ($Expected -cin $baselines.Keys) {
+        Assert-Migration ($digest -ceq $baselines[$Expected].Setup) "Unexpected original $Expected installer checksum"
     }
     $assembly = [Reflection.Assembly]::LoadFile($file.FullName)
     $type = $assembly.GetType('YanXiaoBei.Setup.Installation', $true)
-    $instance = $type.GetConstructor($members, $null, [type[]]@([string],[string]), $null).Invoke(@($work.PSObject.BaseObject,$null))
+    # beta.2 predates the portableHome overload. Always supply the disposable test root.
+    $instance = if ($Expected -ceq '0.3.0-beta.2') {
+        $type.GetConstructor($members, $null, [type[]]@([string]), $null).Invoke(@($work.PSObject.BaseObject))
+    } else {
+        $type.GetConstructor($members, $null, [type[]]@([string],[string]), $null).Invoke(@($work.PSObject.BaseObject,$null))
+    }
     $data = @{Instance=$instance; Type=$type}
     foreach ($name in 'Home','Data','Startup','MenuLink','DesktopLink','RegistryPath','Exe') {
         $value = $type.GetField($name,$members).GetValue($instance)
@@ -135,10 +150,10 @@ function Assert-TestSettings {
 function Test-PortableUpgrade {
     $archive = Get-Item -LiteralPath $PreviousPortable
     $name = "YanXiaoBei-$old-win-x64"
-    Assert-Migration ($restoreExpected -and $archive.Name -ceq "$name.zip" -and
+    Assert-Migration ($old -cin $baselines.Keys -and $archive.Name -ceq "$name.zip" -and
         $archive.DirectoryName -ieq (Get-Item -LiteralPath $PreviousSetup).DirectoryName) "Expected the original $old portable ZIP alongside its Setup"
     $digest = (Get-FileHash -LiteralPath $archive.FullName).Hash
-    Assert-Migration ($digest -ceq $restoreBaselines[$old].Portable -and
+    Assert-Migration ($digest -ceq $baselines[$old].Portable -and
         [IO.File]::ReadAllLines((Join-Path $archive.DirectoryName 'SHA256SUMS.txt')) -contains "$digest  $name.zip") "Unexpected $old portable checksum"
     $folder = Join-Path $work '便携 (2)'
     [IO.Compression.ZipFile]::ExtractToDirectory($archive.FullName,$folder)
@@ -177,7 +192,7 @@ function Test-PortableUpgrade {
         Assert-TestInstallation $current $version
         Assert-TestSettings
     }
-    Write-Output "PASS original $old portable rollback and upgrade to $version with matching payload, settings, personal file and installed watcher"
+    Write-Output "PASS original $old portable rollback and upgrade to $version with matching payload, settings, personal file and follow state"
 }
 
 try {
@@ -238,7 +253,7 @@ try {
     Assert-TestInstallation $current $old
     Assert-TestSettings
     if ($followExpected) {
-        # Release candidates can upgrade in-app. Also test same-version repair.
+        # Release candidates and 0.3.0 can upgrade in-app. Also test same-version repair.
         $current.Type.GetMethod('Update',$members).Invoke($current.Instance,@($accept,$accept))
         Assert-TestInstallation $current $version
         Assert-TestSettings

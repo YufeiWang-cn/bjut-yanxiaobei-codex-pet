@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -19,10 +21,13 @@ internal sealed class Wizard : Window
     private readonly Action<bool, bool, bool, Action<string, int>> execute;
     private readonly Func<string> followResult;
     private readonly Grid view;
-    private readonly Button primary, secondary;
+    private readonly Button primary, secondary, browse;
+    private readonly TextBox directory;
     private readonly CheckBox follow, shortcut, clear;
     private Page page;
     internal bool Launch { get; private set; }
+    // The setup worker reads this snapshot, never the WPF text box.
+    internal string InstallDirectory { get; private set; }
 
     internal Wizard(bool uninstall, bool existing, string version, string installDir, string summary,
         bool followDefault, bool desktopDefault, Action<bool, bool, bool, Action<string, int>> execute,
@@ -42,7 +47,7 @@ internal sealed class Wizard : Window
         MinWidth = Math.Min(340, SystemParameters.WorkArea.Width);
         MinHeight = Math.Min(275, SystemParameters.WorkArea.Height);
         Width = Math.Min(520, SystemParameters.WorkArea.Width);
-        Height = Math.Min(466, SystemParameters.WorkArea.Height);
+        Height = Math.Min(uninstall ? 466 : 498, SystemParameters.WorkArea.Height);
 
         Content = view = (Grid)XamlReader.Parse(Layout);
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("pet.png"))
@@ -57,11 +62,19 @@ internal sealed class Wizard : Window
             Find<Image>("Pet").Source = pet;
         }
         Find<TextBlock>("VersionLabel").Text = "Windows x64   ·   v" + version.Trim().TrimStart('v');
-        Find<TextBlock>("Directory").Text = installDir;
+        directory = Find<TextBox>("Directory");
+        directory.Text = InstallDirectory = installDir;
+        directory.TextChanged += (_, _) =>
+        {
+            if (!uninstall && page is Page.Options or Page.Failed) InstallDirectory = directory.Text;
+        };
+        browse = Find<Button>("Browse");
+        browse.Visibility = Visible(!uninstall);
+        browse.Click += (_, _) => BrowseDirectory();
         Find<TextBlock>("Summary").Text = summary;
         Find<TextBlock>("Details").Text = uninstall
             ? "移除安装版和快捷方式。默认保留个人设置，重新安装时可继续使用。"
-            : existing ? "修复或更新程序文件，沿用当前用户的个人设置。"
+            : existing ? "沿用原位置可修复或更新，改选目录可迁移。保留个人设置。"
             : "仅为当前用户安装，沿用已有设置。可从开始菜单打开燕小北。";
 
         follow = Find<CheckBox>("Follow");
@@ -83,10 +96,30 @@ internal sealed class Wizard : Window
     private T Find<T>(string name) where T : FrameworkElement => (T)view.FindName(name);
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
 
+    private void BrowseDirectory()
+    {
+        if (uninstall || page is Page.Working or Page.Done) return;
+        try
+        {
+            string selected = FolderPicker.Choose(new WindowInteropHelper(this).Handle, InstallDirectory);
+            if (string.IsNullOrEmpty(selected)) return;
+            directory.Text = selected;
+            directory.CaretIndex = selected.Length;
+            directory.Focus();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException or IOException)
+        {
+            MessageBox.Show(this, "无法打开文件夹选择窗口。请直接输入完整安装路径。", "燕小北 · 安装位置",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void ShowPage(Page next, string error = "")
     {
         page = next;
         bool busy = next == Page.Working, done = next == Page.Done, failed = next == Page.Failed;
+        directory.IsReadOnly = uninstall || busy || done;
+        browse.IsEnabled = !directory.IsReadOnly;
         Find<FrameworkElement>("Options").Visibility = Visible(!busy && !done);
         Find<FrameworkElement>("Progress").Visibility = Visible(busy);
         Find<FrameworkElement>("Success").Visibility = Visible(done);
@@ -126,6 +159,7 @@ internal sealed class Wizard : Window
             return;
 
         bool enable = !uninstall && follow.IsChecked == true, desktop = !uninstall && shortcut.IsChecked == true;
+        if (!uninstall) InstallDirectory = directory.Text;
         ShowPage(Page.Working);
         SetProgress("正在准备…", 0);
         // Shell shortcuts require STA. Only immutable options cross the thread boundary.
@@ -159,9 +193,14 @@ internal sealed class Wizard : Window
     internal void TestLayout()
     {
         if (follow.Visibility != Visible(!uninstall) || shortcut.Visibility != Visible(!uninstall) ||
-            clear.Visibility != Visible(uninstall) || clear.IsChecked != false)
+            clear.Visibility != Visible(uninstall) || clear.IsChecked != false ||
+            browse.Visibility != Visible(!uninstall) || directory.IsReadOnly != uninstall ||
+            directory.Text != InstallDirectory)
             throw new InvalidOperationException("Unexpected setup options.");
-        foreach (var size in new[] { new Size(502, 425), new Size(306, 226) })
+        string original = InstallDirectory;
+        string edited = @"D:\我的应用 (1)\" + new string('长', 100) + @"\燕小北";
+        if (!uninstall) directory.Text = edited;
+        foreach (var size in new[] { new Size(502, 457), new Size(502, 425), new Size(306, 226) })
         foreach (var state in new[] { Page.Options, Page.Working, Page.Failed, Page.Done })
         {
             ShowPage(state, "请先右键燕小北，选择“关闭桌宠”，然后重试。");
@@ -173,6 +212,14 @@ internal sealed class Wizard : Window
             if (body.ViewportHeight < 60 || body.ExtentWidth > body.ViewportWidth + 1 ||
                 primary.IsEnabled != (state != Page.Working) || secondary.IsEnabled != (state != Page.Working))
                 throw new InvalidOperationException("Setup layout or busy state mismatch.");
+            bool editable = !uninstall && state is Page.Options or Page.Failed;
+            if (directory.IsReadOnly == editable || browse.IsEnabled != editable ||
+                InstallDirectory != (uninstall ? original : edited) || directory.Text != InstallDirectory)
+                throw new InvalidOperationException("Setup directory changed or has incorrect access.");
+            if (editable && (directory.ActualWidth < 90 || browse.ActualWidth < 60 ||
+                browse.TranslatePoint(new Point(), directory).X < directory.ActualWidth ||
+                browse.TranslatePoint(new Point(), view).X + browse.ActualWidth > size.Width))
+                throw new InvalidOperationException("Setup directory controls do not fit.");
             if (state == Page.Working)
             {
                 var bar = Find<ProgressBar>("Bar");
@@ -190,6 +237,7 @@ internal sealed class Wizard : Window
             }
         }
         ShowPage(Page.Options);
+        if (!uninstall) directory.Text = original;
     }
 
     private const string Layout = """
@@ -283,7 +331,29 @@ internal sealed class Wizard : Window
         <Border CornerRadius="11" Background="#14FFFFFF" Padding="15,12">
           <StackPanel>
             <TextBlock Text="安装位置" Foreground="#ABBACD" FontSize="12"/>
-            <TextBlock Name="Directory" Foreground="#F7F9FC" Margin="0,3,0,10" FontSize="13"/>
+            <Grid Margin="0,5,0,9">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox Name="Directory" AutomationProperties.Name="安装位置" TextWrapping="Wrap"
+                       Background="#122334" Foreground="#F7F9FC" CaretBrush="#7AE0BD" BorderBrush="#637F99"
+                       MaxHeight="76" Padding="7,5" FontSize="13" VerticalContentAlignment="Center"
+                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <TextBox.Template>
+                  <ControlTemplate TargetType="TextBox">
+                    <Border Name="Surface" Background="{TemplateBinding Background}" CornerRadius="6"
+                            BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
+                      <ScrollViewer Name="PART_ContentHost"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="Surface" Property="BorderBrush" Value="{StaticResource Accent}"/>
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </TextBox.Template>
+              </TextBox>
+              <Button Grid.Column="1" Name="Browse" Content="浏览" AutomationProperties.Name="浏览安装位置"
+                      Margin="8,0,0,0" MinWidth="64" Padding="10,5" VerticalAlignment="Center"/>
+            </Grid>
             <TextBlock Name="Summary" Foreground="#A8EDF5" FontSize="13"/>
           </StackPanel>
         </Border>
@@ -323,4 +393,96 @@ internal sealed class Wizard : Window
   </Border>
 </Grid>
 """;
+}
+
+// Setup targets .NET Framework 4.8, which does not include WPF's OpenFolderDialog.
+// Use the system picker in folder mode. No files are created by this dialog.
+internal static class FolderPicker
+{
+    private const uint PickFolders = 0x20, ForceFileSystem = 0x40, NoChangeDir = 0x8, NoRecent = 0x02000000;
+    private const uint FileSystemPath = 0x80058000;
+    private const int Cancelled = unchecked((int)0x800704C7);
+
+    internal static string Choose(IntPtr owner, string initial)
+    {
+        var dialog = (IFileDialog)new FileOpenDialog();
+        try
+        {
+            dialog.GetOptions(out uint options);
+            dialog.SetOptions(options | PickFolders | ForceFileSystem | NoChangeDir | NoRecent);
+            dialog.SetTitle("选择燕小北安装目录");
+            dialog.SetOkButtonLabel("选择文件夹");
+            SetInitialFolder(dialog, initial);
+            int hr = dialog.Show(owner);
+            if (hr == Cancelled) return null;
+            Marshal.ThrowExceptionForHR(hr);
+            dialog.GetResult(out var item);
+            try { return GetPath(item); }
+            finally { Marshal.FinalReleaseComObject(item); }
+        }
+        finally { Marshal.FinalReleaseComObject(dialog); }
+    }
+
+    private static void SetInitialFolder(IFileDialog dialog, string path)
+    {
+        // A new installation's target may not exist yet. Invalid edits must not
+        // prevent the user from browsing for a different directory.
+        if (string.IsNullOrWhiteSpace(path) || path.Length < 3 || path[1] != ':' || path[2] != '\\') return;
+        try
+        {
+            if (new DriveInfo(path.Substring(0, 3)).DriveType != DriveType.Fixed) return;
+            if (!Directory.Exists(path)) path = Path.GetDirectoryName(path);
+            if (!Directory.Exists(path)) return;
+            Guid iid = typeof(IShellItem).GUID;
+            if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var item) != 0) return;
+            try { dialog.SetFolder(item); }
+            finally { Marshal.FinalReleaseComObject(item); }
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or COMException
+            or UnauthorizedAccessException) { }
+    }
+
+    private static string GetPath(IShellItem item)
+    {
+        item.GetDisplayName(FileSystemPath, out var value);
+        try { return Marshal.PtrToStringUni(value); }
+        finally { Marshal.FreeCoTaskMem(value); }
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHCreateItemFromParsingName(string path, IntPtr context, ref Guid iid, out IShellItem item);
+
+    [ComImport, Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
+    private class FileOpenDialog { }
+
+    [ComImport, Guid("42F85136-DB7E-439C-85F1-E4075D135FC8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFileDialog
+    {
+        [PreserveSig] int Show(IntPtr owner);
+        void SetFileTypes(uint count, IntPtr types);
+        void SetFileTypeIndex(uint index);
+        void GetFileTypeIndex(out uint index);
+        void Advise(IntPtr handler, out uint cookie);
+        void Unadvise(uint cookie);
+        void SetOptions(uint options);
+        void GetOptions(out uint options);
+        void SetDefaultFolder(IShellItem item);
+        void SetFolder(IShellItem item);
+        void GetFolder(out IShellItem item);
+        void GetCurrentSelection(out IShellItem item);
+        void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetFileName(out IntPtr name);
+        void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title);
+        void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string label);
+        void GetResult(out IShellItem item);
+    }
+
+    [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItem
+    {
+        void BindToHandler(IntPtr context, ref Guid handler, ref Guid iid, out IntPtr value);
+        void GetParent(out IShellItem item);
+        void GetDisplayName(uint kind, out IntPtr name);
+    }
 }

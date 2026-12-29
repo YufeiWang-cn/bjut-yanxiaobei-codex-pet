@@ -99,9 +99,26 @@ internal static class DownloadTests
         Check(reports.SequenceEqual([0, 100]) && File.ReadAllBytes(target).SequenceEqual(body), "unknown length");
         File.Delete(target);
 
-        foreach (var tag in new[] { Program.Version, "0.2.12", "../9.1.0", "0.3.0-beta.3", "9.0.0-beta.2", "0.3.0-rc.00" })
+        var rejected = new List<string> { Program.Version, "0.3.0", "0.2.12", "../9.1.0", "0.3.0-beta.3", "0.3.0-rc.00" };
+        const string futureBeta = "9.0.0-beta.2";
+        if (Program.Version.Contains("-beta.", StringComparison.Ordinal))
+        {
+            string betaSetup = UpdateDownload.SetupName(futureBeta);
+            string betaTarget = Path.Combine(folder, betaSetup);
+            string betaPrefix = Updates.Releases + "/download/v" + futureBeta + "/";
+            Fetch(url => url == betaPrefix + "SHA256SUMS.txt" ? Text(digest + "  " + betaSetup) : FileBody(body),
+                tag: futureBeta, file: betaTarget);
+            Check(paths.SequenceEqual([betaPrefix + "SHA256SUMS.txt", betaPrefix + betaSetup]) &&
+                File.ReadAllBytes(betaTarget).SequenceEqual(body), "beta upgrade");
+            File.Delete(betaTarget);
+        }
+        else rejected.Add(futureBeta);
+        foreach (var tag in rejected)
+        {
             Reject<InvalidDataException>(() => Fetch(_ => Text(sums), tag: tag,
                 file: Path.Combine(folder, $"YanXiaoBei-{tag}-win-x64-Setup.exe")));
+            Check(paths.Count == 0, "invalid version triggered a network request");
+        }
         Reject<InvalidDataException>(() => Fetch(_ => Text(sums), file: Path.Combine(folder, "Other.exe")));
         foreach (string value in new[] { "invalid", entry + ".zip", entry + "\n" + entry, entry[1..],
                      entry.Replace("  ", "  dir/"), new string('a', 65_537) })

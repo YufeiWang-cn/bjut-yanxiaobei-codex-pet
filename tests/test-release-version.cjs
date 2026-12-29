@@ -20,22 +20,59 @@ test('stable rehearsal updates every channel together, preserves layout and hist
     fs.copyFileSync(path.join(root, file), path.join(copy, file));
   }
   const read = file => fs.readFileSync(path.join(copy, file), 'utf8');
-  assert.throws(() => prepare(copy, '0.3.1'), /Expected/);
-  assert.throws(() => prepare(copy, '0.3.0-rc.3'), /Expected/);
-  assert.equal(read('VERSION.txt').trim(), source.version);
-  prepare(copy, '0.3.0');
-  const staged = inspect(copy);
-  assert.deepEqual(staged.errors, []);
-  assert.deepEqual([staged.version, staged.windowsVersion, staged.macVersion], Array(3).fill('0.3.0'));
-  assert.match(read('windows-companion/Updater.ps1'), /\$expectedVersion -ge \[version\]'0\.2\.12'/);
-  assert.match(read('scripts/Repair-Legacy.ps1'), /releases\/download\/v0\.3\.0\/bjut-yanxiaobei-windows\.zip/);
-  assert.match(read('CHANGELOG.md'), /^## Windows EXE 与 macOS 0\.3\.0-rc\.3/m);
-  for (const file of ['README.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/MACOS.md']) {
-    assert.doesNotMatch(read(file), /\/releases\/download\/v(?:0\.2\.12|0\.3\.0-rc\.\d+)\//);
+  const change = (file, before, after) => {
+    const source = read(file);
+    const changed = source.replaceAll(before, after);
+    assert.notEqual(changed, source, file);
+    fs.writeFileSync(path.join(copy, file), changed);
+  };
+  const stable = source.version;
+  const next = stable.replace(/\d+$/, value => String(Number(value) + 1));
+  assert.throws(() => prepare(copy, next), /Expected/);
+  assert.throws(() => prepare(copy, stable + '-rc.1'), /Expected/);
+  prepare(copy, stable);
+  assert.deepEqual(inspect(copy).files, source.files);
+  const oldLog = read('CHANGELOG.md');
+  if (oldLog.includes('## ' + stable + '（开发中）')) {
+    assert.throws(() => prepare(copy, next, '--next-patch'), /--release/);
+    const old = oldLog.match(/^## (\d+\.\d+\.\d+)\s*$/m)[1];
+    const prefix = '/releases/download/v' + old + '/';
+    change('README.md', prefix, '/releases/latest/download/');
+    assert.deepEqual(inspect(copy).errors, []);
+    change('README.md', '-win-x64-Setup.exe', '-win-x64-Wrong.exe');
+    assert(inspect(copy).errors.some(e => e.file === 'README.md' && e.issue.includes('assets')));
+    change('README.md', '-win-x64-Wrong.exe', '-win-x64-Setup.exe');
+    change('README.md', '/releases/latest/download/', '/releases/download/v' + stable + '/');
+    assert(inspect(copy).errors.some(e => e.file === 'README.md'));
+    change('README.md', '/releases/download/v' + stable + '/', prefix);
+    fs.writeFileSync(path.join(copy, '.git'), 'worktree');
+    assert.throws(() => prepare(copy, stable, '--release'), /disposable/);
+    fs.unlinkSync(path.join(copy, '.git'));
   }
-  prepare(copy, '0.3.0');
-  assert.deepEqual(inspect(copy).files, staged.files);
-  const title = path.join(copy, 'README.md');
-  fs.writeFileSync(title, read('README.md').replaceAll('正式版 0.3.0**', '候选版 0.3.0**'));
+  prepare(copy, stable, '--release');
+  assert.equal(read('CHANGELOG.md'), oldLog.replace('## ' + stable + '（开发中）', '## ' + stable));
+  const history = read('CHANGELOG.md');
+  for (const version of [stable, next]) {
+    if (version === next) prepare(copy, next, '--next-patch');
+    const staged = inspect(copy);
+    assert.deepEqual(staged.errors, []);
+    assert.deepEqual([staged.version, staged.windowsVersion, staged.macVersion], Array(3).fill(version));
+    assert.match(read('windows-companion/Updater.ps1'), /\$expectedVersion -ge \[version\]'0\.2\.12'/);
+    assert(read('scripts/Repair-Legacy.ps1').includes('/releases/download/v' + version + '/bjut-yanxiaobei-windows.zip'));
+    assert(read('CHANGELOG.md').endsWith(history.slice(history.indexOf('## '))));
+    assert.match(read('README.md'), /\/releases\/tag\/v0\.3\.0-rc\.2\)/);
+    assert.match(read('windows-exe/README.md'), /dist\/0\.3\.0-rc\.1\//);
+    assert(read('windows-exe/START-HERE.html').includes('YanXiaoBei-' + version + '-win-x64-Setup.exe'));
+    for (const file of ['README.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/MACOS.md']) {
+      const current = read(file);
+      assert.doesNotMatch(current, /尚未发布|（开发中）|下载链接指向/);
+      assert(current.includes('/releases/download/v' + version + '/'), file);
+      assert(current.includes('bjut-yanxiaobei-macos-' + version + '-arm64.dmg') ||
+        current.includes('YanXiaoBei-' + version + '-win-x64-Setup.exe'), file);
+    }
+    prepare(copy, version, '--release');
+    assert.deepEqual(inspect(copy).files, staged.files);
+  }
+  change('README.md', '正式版 ' + next + '**', '候选版 ' + next + '**');
   assert.equal(inspect(copy).errors.filter(e => e.file === 'README.md').length, 2);
 });

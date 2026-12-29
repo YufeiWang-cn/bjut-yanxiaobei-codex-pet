@@ -26,6 +26,8 @@ const entry=(v,chip='arm64')=>{
 const feed=v=>'<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:github.com,2008:'+RELEASES+'</id>'+
   '<entry><link rel="alternate" href="'+RELEASES+'/tag/v'+v+'"/><content type="html">&lt;li&gt;修复周额度&lt;/li&gt;</content></entry></feed>';
 const denied=()=>new Response(null,{status:403});
+const latest='https://api.github.com/repos/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest';
+const listAPI=latest.replace('/latest','?per_page=30');
 
 async function fixture(t) {
   const folder=await fs.mkdtemp(path.join(os.tmpdir(),'燕小北 更新 (1)-'));
@@ -115,6 +117,97 @@ test('published candidates and stable installations select the correct build for
     const withPreview=[...published,universal('0.4.0-rc.1')];
     assert.equal((await query('0.3.0',[...withPreview,{...universal('0.3.1'),prerelease:true}])).status,'current');
     assert.equal((await query('0.3.0',[...withPreview,universal('0.3.1')])).latest,'0.3.1');
+    const now=[...published,universal('0.3.1')];
+    for (const installed of [...previous,'0.3.0-rc.3','0.3.0']) {
+      const release=await query(installed,now);
+      assert.equal(release.status,'update');
+      assert.equal(release.latest,'0.3.1');
+    }
+    assert.equal((await query('0.3.1',now)).status,'current');
+    const future=[...now,universal('0.4.0-rc.1')];
+    assert.equal((await query('0.3.1',future)).status,'current');
+    assert.equal((await query('0.3.0-rc.3',future)).latest,'0.4.0-rc.1');
+  }
+});
+
+test('one verified release suffices for stable Macs, previews always use the list',async()=>{
+  for (const chip of ['arm64','x64']) {
+    for (const [installed,expected,address] of [
+      ['0.3.0','current',latest],['0.2.12','update',latest],['0.3.0-rc.3','update',listAPI]
+    ]) {
+      const calls=[];
+      const result=await checkRelease(installed,(url,options)=>{
+        calls.push([url,options.credentials,options.redirect]);
+        const row=entry('0.3.0',chip);
+        return Response.json(url===latest?row:[row]);
+      },chip);
+      assert.equal(result.status,expected);
+      assert.equal(result.latest,'0.3.0');
+      assert.deepEqual(calls,[[address,'omit','manual']]);
+    }
+  }
+});
+
+test('an unsuitable /latest or failed request falls back to the full list without following redirects',async()=>{
+  const good=entry('0.3.2'), other=entry('0.3.2','x64');
+  for (const bad of [entry('0.2.12'),entry('1.0.0-rc.1'),other,{...good,draft:true},{...good,prerelease:true},
+    {...good,html_url:'https://example.invalid'},{...good,assets:good.assets.slice(0,1)},
+    {...good,assets:[...good.assets,good.assets[0]]},
+    {...good,assets:good.assets.map(a=>({...a,state:'new'}))},
+    {...good,assets:good.assets.map(a=>({...a,browser_download_url:'https://example.invalid'}))},
+    {...good,assets:good.assets.map(({name})=>({name}))},[good],redirect(cdn),new Response('bad JSON'),new Response(null,{status:503})]) {
+    const calls=[];
+    const found=await checkRelease('0.3.0',address=>{
+      calls.push(address);
+      if (address===latest) return bad instanceof Response?bad:Response.json(bad);
+      return Response.json([entry('0.3.1')]);
+    },arch);
+    assert.deepEqual(calls,[latest,listAPI]);
+    assert.equal(found.latest,'0.3.1');
+  }
+});
+
+test('a stalled request starts the list after 2.5s, then cancels the slower API and speculative feed',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const turn=()=>new Promise(resolve=>setImmediate(resolve));
+  for (const winner of [latest,listAPI]) {
+    const pending=new Map();
+    const result=checkRelease('0.3.0',(address,{signal})=>new Promise(resolve=>{
+      pending.set(address,{resolve,signal});
+    }),arch);
+    t.mock.timers.tick(2499);
+    await turn();
+    assert.deepEqual([...pending.keys()],[latest]);
+    t.mock.timers.tick(1);
+    await turn();
+    assert.deepEqual([...pending.keys()],[latest,listAPI]);
+    t.mock.timers.tick(1500);
+    await turn();
+    assert.deepEqual([...pending.keys()],[latest,listAPI,RELEASES+'.atom']);
+    const row=entry('0.3.1');
+    pending.get(winner).resolve(Response.json(winner===latest?row:[row]));
+    assert.equal((await result).latest,'0.3.1');
+    for (const request of pending.values()) assert.equal(request.signal.aborted,true);
+  }
+});
+
+test('a prefetched Atom result cannot override a verified API result or confirm a stable update',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for (const status of ['partial','current']) {
+    const calls=[], handles={};
+    const result=checkRelease('0.3.0',address=>{
+      calls.push(address);
+      if (address===RELEASES+'.atom') return new Response(feed('0.3.9'));
+      return new Promise(resolve=>{handles[address]=resolve;});
+    },arch);
+    t.mock.timers.tick(2500);
+    await new Promise(resolve=>setImmediate(resolve));
+    t.mock.timers.tick(1500);
+    await new Promise(resolve=>setImmediate(resolve));
+    handles[latest](denied());
+    handles[listAPI](status==='current'?Response.json([entry('0.3.0')]):denied());
+    assert.equal((await result).status,status);
+    assert.deepEqual(calls,[latest,listAPI,RELEASES+'.atom']);
   }
 });
 
@@ -126,7 +219,8 @@ test('release selection filters architecture, incomplete assets, drafts, unrelat
   const list=[entry('0.3.0-beta.5'),entry(version),entry('1.0.0','x64'),entry('0.2.12'),{...entry('1.0.1'),draft:true},
     {...entry('2.0.0'),html_url:RELEASES.replace('github.com','other.invalid')+'/tag/v2.0.0'},missing,unfinished,duplicate,wrong];
   const query=(local,arch,rows=list)=>checkRelease(local,async address=>{
-    assert.match(address,/^https:\/\/api\.github\.com\/repos\/YufeiWang-cn\/bjut-yanxiaobei-codex-pet\/releases\?/);
+    if (address===latest) return new Response(null,{status:404});
+    assert.equal(address,listAPI);
     return Response.json(rows);
   },arch);
   assert.deepEqual(await query(local,'arm64'),{latest:version,summary:'新增 功能\n修复错误',link:RELEASES+'/tag/v'+version,status:'update'});
@@ -162,6 +256,7 @@ test('rate-limited API uses Atom only after confirming the matching checksum and
   assert.equal(stable.status,'partial');
   assert.equal(stable.latest,'0.3.1');
   assert.equal(calls.length,2,'a stable app cannot confirm the release channel through Atom');
+  assert.deepEqual(calls,[[latest,'GET'],[RELEASES+'.atom','GET']]);
   await assert.rejects(checkRelease(local,denied,arch),/限制/);
   await assert.rejects(checkRelease(local,()=>{ throw new Error('PRIVATE_USER'); },arch),error=>error instanceof UserError && !error.message.includes('PRIVATE_USER'));
 });

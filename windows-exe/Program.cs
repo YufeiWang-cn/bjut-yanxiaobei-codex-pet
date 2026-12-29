@@ -54,6 +54,14 @@ internal static class Program
                 Environment.SetEnvironmentVariable("YANXIAOBEI_START_READY", null);
                 if (restarting && (ready == null || !Regex.IsMatch(ready, @"^Local\\YanXiaoBei-Started-[0-9a-f]{32}\z"))) return 2;
                 Bridge.ValidateRuntime();
+                if (!followed && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YANXIAOBEI_DATA_DIR")))
+                {
+                    try { Setup.InstallIdentity.OnLaunch(Root); }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show("安装位置未能同步，桌宠可以继续运行。\n" + ex.Message, "燕小北 · 安装位置");
+                    }
+                }
                 using var pet = new PetWindow(root, desktop);
                 Directory.CreateDirectory(root);
                 if (!restarting)

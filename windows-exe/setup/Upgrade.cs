@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Windows;
+using static YanXiaoBei.Setup.InstallIdentity;
 
 namespace YanXiaoBei.Setup;
 
@@ -34,9 +35,18 @@ internal sealed partial class Installation
     // The target comes from a live process, never from a path in a release or manifest.
     internal static Installation FromImage(string image, string testRoot = null)
     {
-        var app = new Installation(testRoot);
-        if (!string.Equals(image, app.Exe, StringComparison.OrdinalIgnoreCase))
-            app = new Installation(testRoot, Path.GetDirectoryName(image));
+        string folder = Path.GetDirectoryName(image);
+        var app = new Installation(testRoot, folder);
+        SafeFolder(folder);
+        if (Info(Path.Combine(folder, Marker)) != null)
+            app = FromDirectory(folder, testRoot);
+        else
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(app.RegistryPath);
+            if (InstallIdentity.Same(folder, app.defaultHome) ||
+                InstallIdentity.Same(folder, key?.GetValue("InstallLocation") as string))
+                throw new IOException("安装标记缺失，请下载完整安装程序修复。");
+        }
         if (!string.Equals(image, app.Exe, StringComparison.OrdinalIgnoreCase))
             throw new IOException("请从完整解压的燕小北目录内启动原版 YanXiaoBei.exe。");
         app.ValidateTarget();
