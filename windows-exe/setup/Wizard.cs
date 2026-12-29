@@ -16,7 +16,7 @@ internal sealed class Wizard : Window
 {
     private enum Page { Options, Working, Failed, Done }
 
-    private readonly bool uninstall;
+    private readonly bool uninstall, needsRecovery;
     private readonly string operation;
     private readonly Action<bool, bool, bool, Action<string, int>> execute;
     private readonly Func<string> followResult;
@@ -28,12 +28,14 @@ internal sealed class Wizard : Window
     internal bool Launch { get; private set; }
     // The setup worker reads this snapshot, never the WPF text box.
     internal string InstallDirectory { get; private set; }
+    internal bool ConfirmRecovery { get; private set; }
 
     internal Wizard(bool uninstall, bool existing, string version, string installDir, string summary,
         bool followDefault, bool desktopDefault, Action<bool, bool, bool, Action<string, int>> execute,
-        Func<string> followResult = null)
+        Func<string> followResult = null, bool needsRecovery = false)
     {
         this.uninstall = uninstall;
+        this.needsRecovery = !uninstall && needsRecovery;
         this.execute = execute;
         this.followResult = followResult;
         operation = uninstall ? "卸载" : existing ? "重新安装" : "安装";
@@ -118,6 +120,7 @@ internal sealed class Wizard : Window
     {
         page = next;
         bool busy = next == Page.Working, done = next == Page.Done, failed = next == Page.Failed;
+        if (failed) ConfirmRecovery = false;
         directory.IsReadOnly = uninstall || busy || done;
         browse.IsEnabled = !directory.IsReadOnly;
         Find<FrameworkElement>("Options").Visibility = Visible(!busy && !done);
@@ -160,6 +163,14 @@ internal sealed class Wizard : Window
 
         bool enable = !uninstall && follow.IsChecked == true, desktop = !uninstall && shortcut.IsChecked == true;
         if (!uninstall) InstallDirectory = directory.Text;
+        if (needsRecovery)
+        {
+            ConfirmRecovery = MessageBox.Show(this,
+                "如果只是移动了安装目录，请选“否”，退出安装程序后先从新位置启动 YanXiaoBei.exe。\n\n" +
+                "确认在以下位置重新安装并更新系统安装记录吗？原文件和个人设置会保留。\n\n" + InstallDirectory,
+                "燕小北 · 确认重新安装", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+            if (!ConfirmRecovery) return;
+        }
         ShowPage(Page.Working);
         SetProgress("正在准备…", 0);
         // Shell shortcuts require STA. Only immutable options cross the thread boundary.

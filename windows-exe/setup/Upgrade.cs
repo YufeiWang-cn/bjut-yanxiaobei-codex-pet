@@ -45,7 +45,7 @@ internal sealed partial class Installation
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(app.RegistryPath);
             if (InstallIdentity.Same(folder, app.defaultHome) ||
                 InstallIdentity.Same(folder, key?.GetValue("InstallLocation") as string))
-                throw new IOException("安装标记缺失，请下载完整安装程序修复。");
+                throw new IOException("安装标记缺失。请用新版安装程序选择独立空目录，确认重装并保留设置。");
         }
         if (!string.Equals(image, app.Exe, StringComparison.OrdinalIgnoreCase))
             throw new IOException("请从完整解压的燕小北目录内启动原版 YanXiaoBei.exe。");

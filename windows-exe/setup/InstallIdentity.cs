@@ -55,7 +55,9 @@ internal static class InstallIdentity
             if (name.Length == 0 || name.TrimEnd(' ', '.') != name || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³]) *(\.|$)", RegexOptions.IgnoreCase))
                 throw new IOException("安装路径中有无效的文件夹名称。请重新选择目录。");
-        if (!Same(path, Path.GetFullPath(path)) || new DriveInfo(path.Substring(0, 3)).DriveType != DriveType.Fixed)
+        var disk = new DriveInfo(path.Substring(0, 3));
+        if (!disk.IsReady) throw new IOException("安装磁盘不可用。请先重新连接磁盘并确认盘符。\n" + disk.Name);
+        if (!Same(path, Path.GetFullPath(path)) || disk.DriveType != DriveType.Fixed)
             throw new IOException("请选择本机固定磁盘上的完整路径。");
         SafeFolder(path);
         return path;
@@ -99,7 +101,7 @@ internal static class InstallIdentity
         string id = ReadId(home);
         object expected = key?.GetValue("InstallationId");
         if (registered == null || id == null ||
-            (id == "" ? expected != null || !Same(registered, defaultHome) : id != expected as string))
+            (id == "" ? expected != null || !Same(registered, defaultHome) || !Same(home, registered) : id != expected as string))
             throw new IOException("安装标记与当前用户的安装记录不符。请核对安装目录，未改动文件。");
         if (Same(home, registered)) return;
         if (Info(registered) != null)
@@ -121,6 +123,18 @@ internal static class InstallIdentity
         key.SetValue("DisplayIcon", "\"" + Path.Combine(home, "YanXiaoBei.exe") + "\",0");
         key.SetValue("UninstallString", "\"" + Path.Combine(home, "Uninstall.exe") + "\"");
         key.SetValue("InstallLocation", home);
+    }
+
+    // Unknown or redirected desktop items are not part of this installation.
+    // Opting in to creating a shortcut still requires a fully validated path.
+    internal static bool UsableShortcut(string file)
+    {
+        try
+        {
+            SafeFolder(Path.GetDirectoryName(file));
+            return Info(file) == null || Regular(file);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     // Run only when the user has physically moved an installed tree. Leave
@@ -161,7 +175,7 @@ internal static class InstallIdentity
         try
         {
             Redirect(menu, Description, "");
-            Redirect(desktop, Description, "");
+            if (UsableShortcut(desktop)) Redirect(desktop, Description, "");
             Redirect(startup, "Start BJUT YanXiaoBei when Codex Desktop opens", "--watch");
             undo.Push(() => WritePaths(key, old));
             WritePaths(key, home);

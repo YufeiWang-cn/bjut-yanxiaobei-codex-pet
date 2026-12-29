@@ -207,7 +207,9 @@ internal sealed partial class Migration
         Directory.CreateDirectory(data);
         PauseWatcher();
         if (link == Link.OtherPet || (link == Link.Installed && !follow) || redirect) StageLink(link);
-        KeepPrevious = follow && link == Link.Installed && backups.ContainsKey(enabled);
+        // A disabled watcher is a preference, not a reason to discard the
+        // install's prior owner. Only a new takeover supersedes that backup.
+        KeepPrevious = !(follow && link == Link.OtherPet && backups.ContainsKey(enabled));
         if (follow && link == Link.OtherPet && backups.ContainsKey(enabled))
         {
             Inspect(backups[shortcut], out var entry);

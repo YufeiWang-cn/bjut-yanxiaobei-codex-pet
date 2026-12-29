@@ -8,10 +8,11 @@ body{max-width:48rem;margin:auto;padding:3rem 1.5rem 5rem;background:#112030;col
 <h1>燕小北 · 桌宠使用说明</h1>
 <p>安装版和便携版均包含 .NET 10 和 Node.js。打开 Codex 桌面客户端并登录。已有桌宠运行时，右键选择“关闭桌宠”，无需退出 Codex。</p>
 <h2>选择一种使用方式</h2>
-<p><b>安装版</b>　双击 <code>YanXiaoBei-0.3.1-win-x64-Setup.exe</code>。默认安装到 <code>%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei</code>，重装默认沿用上次安装位置。也可点“浏览”选择本机固定盘上的独立空目录，或输入完整的新目录。核对跟随和快捷方式后点“安装”。</p>
+<p><b>安装版</b>　双击 <code>YanXiaoBei-0.3.1-win-x64-Setup.exe</code>。默认安装到 <code>%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei</code>，重装默认沿用上次安装位置。也可点“浏览”选择本机固定盘上的独立空目录，或输入新目录的绝对路径（最长 172 个字符）。核对跟随和快捷方式后点“安装”。</p>
 <p><b>便携版</b>　将 ZIP 完整解压到独立目录，保留 <code>runtime</code> 文件夹，双击 <code>YanXiaoBei.exe</code>。请勿解压到安装版目录。</p>
-<p><b>更换位置</b>　先关闭桌宠，运行新版 Setup 选择新目录。只迁移已知程序，其他文件留在原处。保留设置和旧版跟随备份。早于 0.3.1 的安装版请用此方法迁移。</p>
-<p><b>手动移动安装版</b>　请先退出桌宠，再移动整个目录，包括 <code>.yanxiaobei-install</code> 和 <code>Uninstall.exe</code>。双击新位置的 <code>YanXiaoBei.exe</code>，程序会核对原位置和安装标记，再修复系统登记和原快捷方式。两份并存时不会自动接管。请勿只复制部分文件。</p>
+<p><b>更换位置</b>　建议关闭桌宠后运行新版 Setup 选择新目录。只迁移已知程序，其他文件留在原处。保留设置和旧版跟随备份。0.3.0 安装版只能从原位置用新版 Setup 迁移。</p>
+<p><b>手动移动 0.3.1 及以上安装版</b>　先取消“跟随 Codex 启动”，等待至少 3 秒再退出桌宠。移动整个目录，包括 <code>.yanxiaobei-install</code> 和 <code>Uninstall.exe</code>。从新位置双击 <code>YanXiaoBei.exe</code> 即可恢复登记，无需重装。请按需恢复跟随。两份并存时不会自动接管。</p>
+<p><b>原安装目录或标记丢失</b>　确认原安装确实丢失后，在新版 Setup 中选空目录并确认重新安装。剩余文件保留在原处，程序不会自动清理。重建登记后，找回的旧副本也无法接管新安装。</p>
 <h2>旧设置与跟随启动</h2>
 <p>脚本版、便携版与安装版共用 <code>%LOCALAPPDATA%\BJUT-YanXiaoBei</code> 中的设置，位置、面板开关和忽略的更新版本会自动沿用。安装程序会按原跟随选择预填，新用户默认开启。勾选时将跟随入口切换到安装版，取消勾选会关闭跟随。旧程序目录、Codex 账号和会话不受影响。</p>
 <p>拖动角色或标题移动窗口，双击角色回到 Codex。展开任务队列并点击任务即可切换会话。右键角色可以恢复隐藏的额度面板，或打开“运行诊断”。</p>

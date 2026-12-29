@@ -20,7 +20,9 @@ jobs:
         arch: [arm64, x64]
         version: ['0.3.1']
         include:
-          - runner: ${{ inputs.arm_runner || 'macos-15' }}
+          # Keep the release baseline on macOS 15. Use the other native ARM
+          # pool for development while hosted macOS 15 jobs have no capacity.
+          - runner: ${{ inputs.arm_runner || (github.ref == 'refs/heads/develop/v0.3.1' && 'macos-26') || 'macos-15' }}
             arch: arm64
             rc1_sha256: c84f80b9372faee9084e87d13fd5e45c36a5e7a84cbd0339f5fbfa8770856432
             rc2_sha256: 2da1dcf97b773c99b302bcf761320004fb8342f39cfc0f8759218ae94b2aeed0

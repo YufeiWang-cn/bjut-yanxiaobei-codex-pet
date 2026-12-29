@@ -53,8 +53,11 @@ internal static class SetupProgram
         bool existing = app.Existing;
         if (remove && !existing) throw new IOException("未找到本用户的燕小北安装记录。没有修改任何文件。");
         bool installed = false, autoFollow = false;
+        bool needsRecovery = !remove && app.NeedsRecovery;
         string summary = preferences.Summary;
-        if (!remove && preferences.FollowDefault)
+        if (needsRecovery)
+            summary = "安装文件缺失。可选新空目录重装，原文件会保留。";
+        else if (!remove && preferences.FollowDefault)
             summary += " 保持勾选会将跟随入口切换到安装版。";
         if (remove && preferences.FollowDefault)
             summary += " 若有有效的旧版跟随备份，保留设置卸载时将自动恢复。";
@@ -63,12 +66,12 @@ internal static class SetupProgram
             preferences.FollowDefault, !remove && app.DesktopDefault,
             (follow, desktop, clear, progress) =>
             {
-                var target = remove ? app : app.SelectDirectory(wizard.InstallDirectory);
+                var target = remove ? app : app.SelectDirectory(wizard.InstallDirectory, wizard.ConfirmRecovery);
                 target.Execute(remove, follow, desktop, clear, progress);
                 app = target;
                 installed = !remove;
                 autoFollow = follow;
-            }, () => app.FollowResult);
+            }, () => app.FollowResult, needsRecovery);
         wizard.ShowDialog();
         if (installed && (wizard.Launch || autoFollow))
         {

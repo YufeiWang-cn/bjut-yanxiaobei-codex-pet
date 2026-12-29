@@ -15,8 +15,17 @@ internal sealed partial class Installation
         return path;
     }
 
-    // The setup wizard may suggest the registered path. When it no longer
-    // exists only an explicitly selected, matching moved copy can claim it.
+    // The wizard cannot silently recreate a missing installation. A physical
+    // move must still match its ID, an explicit reinstall gets a fresh ID.
+    internal bool NeedsRecovery
+    {
+        get
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
+            return Same(Home, Location(key)) && !Existing;
+        }
+    }
+
     internal static Installation Discover(string testRoot = null)
     {
         var app = new Installation(testRoot);
@@ -26,18 +35,24 @@ internal sealed partial class Installation
         return new Installation(testRoot, null, app.ValidateDirectory(home), home, null);
     }
 
-    internal Installation SelectDirectory(string input)
+    internal Installation SelectDirectory(string input, bool confirmRecovery = false)
     {
         string path = ValidateDirectory(input);
-        if (Same(Home, path)) return this;
         using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
         string registered = Location(key);
         if (registered == null) return new Installation(testRoot, null, path, null, null);
-        if (!Same(Home, registered) || Contains(path, Home) || Contains(Home, path))
+        if (!Same(Home, registered)) throw new IOException("安装记录已变化，请重新打开安装程序。");
+        if (!Same(Home, path) && (Contains(path, Home) || Contains(Home, path)))
             throw new IOException("请选择原安装目录以外的独立文件夹。");
-        if (Info(Home) == null)
-            return FromDirectory(path, testRoot);
-        if (!Existing) throw new IOException("原安装目录的标记缺失，请先核对安装位置。");
+        if (!Existing)
+        {
+            if (Info(Home) == null && ReadId(path) != null) return FromDirectory(path, testRoot);
+            if (!confirmRecovery)
+                throw new IOException("原安装目录或标记缺失。请重新打开安装程序，核对位置并确认重装。");
+            return new Installation(testRoot, null, path, registered, null, recovery: true);
+        }
+        if (confirmRecovery) throw new IOException("原安装已恢复，请重新打开安装程序。");
+        if (Same(Home, path)) return this;
         return new Installation(testRoot, null, path, registered, this);
     }
 

@@ -20,7 +20,7 @@ internal sealed partial class Installation
     internal static readonly string TestKey = @"Software\BJUT.YanXiaoBei.Tests\" + Guid.NewGuid().ToString("N");
     internal readonly string Home, Data, Startup, DesktopLink, MenuLink, Exe, RegistryPath;
     private readonly string parent;
-    private readonly bool isolated;
+    private readonly bool isolated, recovery;
     private readonly string testRoot, defaultHome, priorHome;
     private readonly Installation source;
     private static readonly string[] Payload =
@@ -36,10 +36,12 @@ internal sealed partial class Installation
     internal Installation(string isolatedRoot = null, string portableHome = null)
         : this(isolatedRoot, portableHome, null, null, null) { }
 
-    private Installation(string isolatedRoot, string portableHome, string destination, string registered, Installation original)
+    private Installation(string isolatedRoot, string portableHome, string destination, string registered, Installation original,
+        bool recovery = false)
     {
         isolated = isolatedRoot != null;
         testRoot = isolatedRoot;
+        this.recovery = recovery;
         source = original;
         string Folder(Environment.SpecialFolder kind)
         {
@@ -89,7 +91,7 @@ internal sealed partial class Installation
         catch (Exception) { return false; }
     }
 
-    internal bool DesktopDefault => OwnLink(DesktopLink) || (!Existing && !File.Exists(DesktopLink));
+    internal bool DesktopDefault => UsableShortcut(DesktopLink) && (OwnLink(DesktopLink) || (!Existing && !File.Exists(DesktopLink)));
 
     // Both ends of a move are checked again after staging the new payload.
     private void Preflight(bool uninstall, bool desktop, bool updating = false, string staging = null)
@@ -98,7 +100,14 @@ internal sealed partial class Installation
         bool installed = Existing;
         using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
         string registered = Location(key);
-        if (source != null)
+        if (recovery)
+        {
+            if (installed || uninstall || updating || !Same(registered, priorHome ?? Home) || ReadId(registered) != null ||
+                ReleaseVersion.Parse(key.GetValue("DisplayVersion") as string) is not { } prior ||
+                ReleaseVersion.Parse(Build.Version) is not { } target || prior.CompareTo(target) > 0)
+                throw new IOException("不能重建安装记录。请核对原安装位置和版本。");
+        }
+        else if (source != null)
         {
             if (installed || uninstall || updating || !Same(registered, source.Home) || !source.Existing)
                 throw new IOException("原安装目录或目标已变化。请重新打开安装程序。");
@@ -119,6 +128,7 @@ internal sealed partial class Installation
         {
             foreach (var link in new[] { MenuLink, DesktopLink })
             {
+                if (link == DesktopLink && (!desktop || uninstall) && !UsableShortcut(link)) continue;
                 SafeFolder(Path.GetDirectoryName(link));
                 if (Regular(link) && !OwnLink(link) && !uninstall && (link == MenuLink || desktop))
                     throw new IOException("已有同名快捷方式，未覆盖。请先将它改名，或取消创建桌面快捷方式。\n" + link);
@@ -342,12 +352,14 @@ internal sealed partial class Installation
             if (!updating)
             {
                 SetLink(MenuLink, !uninstall, undo, temporary);
-                SetLink(DesktopLink, !uninstall && desktop, undo, temporary);
+                if ((!uninstall && desktop) || UsableShortcut(DesktopLink))
+                    SetLink(DesktopLink, !uninstall && desktop, undo, temporary);
             }
             else if (priorHome != null)
             {
                 foreach (string path in new[] { MenuLink, DesktopLink })
                 {
+                    if (path == DesktopLink && !UsableShortcut(path)) continue;
                     SafeFolder(Path.GetDirectoryName(path));
                     if (OwnLink(path)) SetLink(path, true, undo, temporary);
                 }

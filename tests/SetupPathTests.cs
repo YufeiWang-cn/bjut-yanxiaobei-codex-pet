@@ -127,5 +127,48 @@ internal static class SetupPathTests
             !File.Exists(first.MenuLink) && !File.Exists(first.DesktopLink) && File.ReadAllText(pref) == "kept" &&
             ShellLinks.Read(link).Arguments == "\"" + legacy + "\" watch", "remove from moved location");
         Console.WriteLine("PASS moved install launch, live update, rollback, removal, copy rejection and previous follow restore");
+
+        // A disabled watcher must not erase the script backup, even when the
+        // user picks a different install directory before enabling it again.
+        Install(first);
+        saved = (string[])Read(Migration.PreviousValue);
+        Check(saved[0] == legacy, "second script backup");
+        File.Delete(link);
+        File.Delete(Path.Combine(first.Data, "autostart-enabled.flag"));
+        var off = Installation.Discover(root).SelectDirectory(second);
+        off.Execute(false, false, false, false, Ignore);
+        Check(!File.Exists(link) && !File.Exists(first.DesktopLink) &&
+            saved.SequenceEqual((string[])Read(Migration.PreviousValue)), "disabled move lost previous owner");
+        Directory.CreateDirectory(first.DesktopLink);
+        Check(!Installation.Discover(root).DesktopDefault, "foreign desktop item");
+        Directory.Move(second, moved);
+        Check(Launch(), "unrelated desktop item blocked relocation");
+        var originalId = Read("InstallationId");
+        File.Delete(marker);
+        var damaged = Installation.Discover(root);
+        Check(damaged.NeedsRecovery, "missing marker detection");
+        Refuse(() => damaged.SelectDirectory(second));
+        Refuse(() => Install(damaged.SelectDirectory(moved, true)));
+        Refuse(() => Installation.FromDirectory(moved, root));
+        Refuse(() => Installation.FromImage(image, root));
+        var restoredApp = damaged.SelectDirectory(second, true);
+        restoredApp.Execute(false, true, false, false, Ignore);
+        Check(File.Exists(image) && File.Exists(restoredApp.Exe) && Directory.Exists(first.DesktopLink) &&
+            !originalId.Equals(Read("InstallationId")) && saved.SequenceEqual((string[])Read(Migration.PreviousValue)),
+            "recovery changed original files, ID or previous backup");
+        string orphan = Path.Combine(root, "遗留副本");
+        Directory.Move(second, orphan);
+        var missing = Installation.Discover(root);
+        Check(missing.NeedsRecovery, "missing directory detection");
+        Refuse(() => missing.SelectDirectory(second));
+        var recreated = missing.SelectDirectory(second, true);
+        recreated.Execute(false, true, false, false, Ignore);
+        Check(saved.SequenceEqual((string[])Read(Migration.PreviousValue)), "recovery lost previous owner");
+        Refuse(() => Installation.FromDirectory(orphan, root));
+        recreated.Execute(true, false, false, false, Ignore);
+        Check(ShellLinks.Read(link).Arguments == "\"" + legacy + "\" watch" && Directory.Exists(first.DesktopLink) &&
+            File.Exists(image) && File.ReadAllText(pref) == "kept" && !Directory.Exists(second), "unrelated files after recovery");
+        Refuse(() => Installation.FromDirectory(orphan, root));
+        Console.WriteLine("PASS disabled follow migration, explicit missing-directory and marker recovery, safe desktop conflict");
     }
 }
