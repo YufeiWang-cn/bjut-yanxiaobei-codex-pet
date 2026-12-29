@@ -165,7 +165,11 @@ internal static class SetupPathTests
         recreated.Execute(false, true, false, false, Ignore);
         Check(saved.SequenceEqual((string[])Read(Migration.PreviousValue)), "recovery lost previous owner");
         Refuse(() => Installation.FromDirectory(orphan, root));
-        recreated.Execute(true, false, false, false, Ignore);
+        // The uninstaller starts a new process. It must rediscover the tree
+        // from the running uninstaller, without the wizard's recovery flag.
+        var uninstall = Installation.FromDirectory(second, root);
+        Check(!uninstall.NeedsRecovery && uninstall.Existing, "recreated install was not recognized");
+        uninstall.Execute(true, false, false, false, Ignore);
         Check(ShellLinks.Read(link).Arguments == "\"" + legacy + "\" watch" && Directory.Exists(first.DesktopLink) &&
             File.Exists(image) && File.ReadAllText(pref) == "kept" && !Directory.Exists(second), "unrelated files after recovery");
         Refuse(() => Installation.FromDirectory(orphan, root));
