@@ -429,5 +429,5 @@ async function helper() {
   }
 }
 module.exports={current,personal,defaultData,filename,binary,installed,locate,bound,verify,withDmg,prepare,install,findUpgrade,prepareUpgrade,
-  clearData,uninstall,swap,cleanup,acknowledge,startAndWait,handoff,identity};
+  clearData,uninstall,swap,cleanup,acknowledge,startAndWait,handoff,identity,validRoot};
 if(require.main===module)helper().catch(()=>{process.exitCode=1;});

@@ -59,8 +59,8 @@ internal static class SetupProgram
             summary = "安装文件缺失。可选新空目录重装，原文件会保留。";
         else if (!remove && preferences.FollowDefault)
             summary += " 保持勾选会将跟随入口切换到安装版。";
-        if (remove && preferences.FollowDefault)
-            summary += " 若有有效的旧版跟随备份，保留设置卸载时将自动恢复。";
+        if (remove)
+            summary = "仅移除本安装版及其跟随入口，不启动旧版。其他副本的跟随入口保持不变。";
         Wizard wizard = null;
         wizard = new Wizard(remove, existing, Build.Version, app.Home, summary,
             preferences.FollowDefault, !remove && app.DesktopDefault,
@@ -71,7 +71,7 @@ internal static class SetupProgram
                 app = target;
                 installed = !remove;
                 autoFollow = follow;
-            }, () => app.FollowResult, needsRecovery);
+            }, needsRecovery);
         wizard.ShowDialog();
         if (installed && (wizard.Launch || autoFollow))
         {

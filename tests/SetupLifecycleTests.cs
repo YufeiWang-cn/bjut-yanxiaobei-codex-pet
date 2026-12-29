@@ -111,11 +111,18 @@ internal static class SetupLifecycleTests
             for (int i = 0; i < prefs.Length; i++)
                 Check(File.ReadAllBytes(prefs[i]).SequenceEqual(original[i]), "preference rewritten " + i);
         }
-        string entry = SetupMigrationTests.ScriptFixture(Path.Combine(root, "原版"));
-        string[] Previous()
+        string entry = SetupMigrationTests.ScriptFixture(Path.Combine(root, "原版"), "0.3.0");
+        var historical = SetupMigrationTests.LegacyRecord(entry);
+        object Previous()
         {
             using var key = Registry.CurrentUser.OpenSubKey(app.RegistryPath);
-            return key?.GetValue(Migration.PreviousValue) as string[];
+            return key?.GetValue(Migration.PreviousValue);
+        }
+        void SeedHistoricalRecord()
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(app.RegistryPath, true);
+            key.SetValue("PreviousFollowV1", historical, RegistryValueKind.MultiString);
+            Check(historical.Length == 17 && historical.SequenceEqual((string[])Previous()), "incomplete 0.3.0 follow record");
         }
         ShellLinks.Write(link, Path.Combine(Environment.SystemDirectory, "wscript.exe"),
             "\"" + entry + "\" watch",
@@ -125,8 +132,7 @@ internal static class SetupLifecycleTests
         Check(!app.Existing, "fresh installation");
         VerifyRegistration(false);
         app.Execute(false, true, true, false, Ignore);
-        var saved = Previous();
-        Check(saved != null && saved[0] == entry, "missing original script registration");
+        Check(Previous() == null, "saved a previous script on fresh install");
         VerifyInstalled(true, true);
         VerifyPreferences();
         Check(Open().Existing, "installed version detection");
@@ -152,15 +158,18 @@ internal static class SetupLifecycleTests
         var menuBytes = File.ReadAllBytes(app.MenuLink);
         var desktopBytes = File.ReadAllBytes(app.DesktopLink);
         var watcherBytes = File.ReadAllBytes(link);
+        SeedHistoricalRecord();
         bool injected = false;
         ExpectFailure(() => Open().Execute(false, false, false, false, (_, progress) =>
         {
             if (progress != 90) return;
             VerifyInstalled(false, false);
+            Check(Previous() == null, "repair kept legacy registration");
             injected = true;
             throw new InvalidOperationException("intentional failure after registration");
         }), "late failure");
         Check(injected && !File.Exists(script), "repair did not roll back to original state");
+        Check(historical.SequenceEqual((string[])Previous()), "repair rollback lost original registration");
         Check(File.Exists(enabled) && File.ReadAllBytes(link).SequenceEqual(watcherBytes) &&
             File.ReadAllBytes(app.MenuLink).SequenceEqual(menuBytes) &&
             File.ReadAllBytes(app.DesktopLink).SequenceEqual(desktopBytes), "original shortcuts not restored");
@@ -169,7 +178,7 @@ internal static class SetupLifecycleTests
         VerifyNotes();
 
         Open().Execute(false, true, true, false, Ignore);
-        Check(Previous().SequenceEqual(saved), "lost original entry on repair or rollback");
+        Check(Previous() == null, "successful repair kept obsolete follow record");
         VerifyInstalled(true, true);
         Check(File.ReadAllBytes(script).SequenceEqual(baseline), "repair restored wrong file");
         VerifyPreferences();
@@ -180,6 +189,7 @@ internal static class SetupLifecycleTests
         VerifyPreferences();
         VerifyNotes();
 
+        SeedHistoricalRecord();
         bool removing = false;
         ExpectFailure(() => Open().Execute(true, false, false, true, (_, progress) =>
         {
@@ -191,21 +201,24 @@ internal static class SetupLifecycleTests
             throw new InvalidOperationException("intentional failure after unregistration");
         }), "late uninstall failure");
         Check(removing, "uninstall did not reach rollback point");
-        Check(Previous().SequenceEqual(saved), "uninstall rollback lost original registration");
+        Check(historical.SequenceEqual((string[])Previous()), "uninstall rollback lost original registration");
         VerifyInstalled(true, true);
         VerifyPreferences();
         VerifyNotes();
 
-        bool scriptRestored = false;
+        bool followRemoved = false;
         ExpectFailure(() => Open().Execute(true, false, false, false, (_, progress) =>
         {
             if (progress != 90) return;
-            scriptRestored = ShellLinks.Read(link).Arguments == "\"" + entry + "\" watch";
-            throw new IOException("rollback restored script");
-        }), "rollback after script restoration");
-        Check(scriptRestored, "script not restored during uninstall");
+            VerifyRegistration(false);
+            VerifyPreferences();
+            followRemoved = !File.Exists(link) && !File.Exists(enabled) && File.Exists(configured);
+            throw new IOException("rollback after keeping settings");
+        }), "rollback after removing installed watcher");
+        Check(followRemoved, "staged removal reactivated a script");
         VerifyInstalled(true, true);
-        Check(Previous().SequenceEqual(saved), "backup lost on failed restoration");
+        Check(historical.SequenceEqual((string[])Previous()) && File.ReadAllBytes(link).SequenceEqual(watcherBytes),
+            "uninstall rollback lost historical record or installed shortcut");
         File.Delete(app.DesktopLink);
         ShellLinks.Write(app.DesktopLink, Path.Combine(root, "Other.exe"), "", "Other application");
         var foreign = File.ReadAllBytes(app.DesktopLink);
@@ -214,16 +227,16 @@ internal static class SetupLifecycleTests
         removal.Execute(true, false, false, false, (_, step) =>
         {
             if (step == 100)
-                Check(lastStep == 95 && removal.FollowResult != null, "completed before watcher restoration");
+                Check(lastStep == 90 && !File.Exists(link) && !File.Exists(enabled), "unexpected watcher during uninstall");
             lastStep = step;
         });
         Check(lastStep == 100, "missing uninstall completion");
-        Check(ShellLinks.Read(link).Arguments == "\"" + entry + "\" watch", "repaired script not restored");
-        File.Delete(link); // Remove the fixture's old script entry before testing clean reinstallation.
+        Check(historical.SequenceEqual(SetupMigrationTests.LegacyRecord(entry)), "uninstall altered the previous script");
         VerifyRemoved();
         VerifyPreferences();
         VerifyNotes();
-        Check(File.Exists(enabled) && File.Exists(configured), "forgot follow choice on uninstall");
+        Check(!File.Exists(enabled) && File.Exists(configured) && !Open().Preferences().FollowDefault,
+            "keeping settings reactivated follow");
         Check(File.ReadAllBytes(app.DesktopLink).SequenceEqual(foreign), "removed unrelated desktop shortcut");
 
         // Remove only the test's own sentinels. An unmanaged nonempty Home is

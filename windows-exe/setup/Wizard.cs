@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -19,7 +20,6 @@ internal sealed class Wizard : Window
     private readonly bool uninstall, needsRecovery;
     private readonly string operation;
     private readonly Action<bool, bool, bool, Action<string, int>> execute;
-    private readonly Func<string> followResult;
     private readonly Grid view;
     private readonly Button primary, secondary, browse;
     private readonly TextBox directory;
@@ -32,12 +32,11 @@ internal sealed class Wizard : Window
 
     internal Wizard(bool uninstall, bool existing, string version, string installDir, string summary,
         bool followDefault, bool desktopDefault, Action<bool, bool, bool, Action<string, int>> execute,
-        Func<string> followResult = null, bool needsRecovery = false)
+        bool needsRecovery = false)
     {
         this.uninstall = uninstall;
         this.needsRecovery = !uninstall && needsRecovery;
         this.execute = execute;
-        this.followResult = followResult;
         operation = uninstall ? "卸载" : existing ? "重新安装" : "安装";
         Title = "燕小北 · " + operation;
         FontFamily = new FontFamily("Microsoft YaHei UI");
@@ -70,6 +69,8 @@ internal sealed class Wizard : Window
         {
             if (!uninstall && page is Page.Options or Page.Failed) InstallDirectory = directory.Text;
         };
+        // Wait until editing is complete so typing D:\Apps is never interrupted at D:\.
+        directory.LostKeyboardFocus += (_, _) => ApplyDirectory(directory.Text);
         browse = Find<Button>("Browse");
         browse.Visibility = Visible(!uninstall);
         browse.Click += (_, _) => BrowseDirectory();
@@ -98,6 +99,15 @@ internal sealed class Wizard : Window
     private T Find<T>(string name) where T : FrameworkElement => (T)view.FindName(name);
     private static Visibility Visible(bool show) => show ? Visibility.Visible : Visibility.Collapsed;
 
+    private void ApplyDirectory(string path)
+    {
+        if (directory.IsReadOnly) return;
+        // Only expand an explicit drive root. Leave invalid and relative paths to the validator.
+        if (Regex.IsMatch(path, @"\A[A-Za-z]:[\\/]+\z"))
+            path = Path.Combine(path.Substring(0, 2) + "\\", Installation.FolderName);
+        if (directory.Text != path) directory.Text = path;
+    }
+
     private void BrowseDirectory()
     {
         if (uninstall || page is Page.Working or Page.Done) return;
@@ -105,8 +115,8 @@ internal sealed class Wizard : Window
         {
             string selected = FolderPicker.Choose(new WindowInteropHelper(this).Handle, InstallDirectory);
             if (string.IsNullOrEmpty(selected)) return;
-            directory.Text = selected;
-            directory.CaretIndex = selected.Length;
+            ApplyDirectory(selected);
+            directory.CaretIndex = directory.Text.Length;
             directory.Focus();
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException or IOException)
@@ -131,9 +141,9 @@ internal sealed class Wizard : Window
         Find<TextBlock>("ErrorText").Text = error;
         Find<TextBlock>("Heading").Text = done ? operation + "完成" : busy ? "正在" + operation + "…" : operation + "燕小北";
         Find<TextBlock>("Outcome").Text = !uninstall
-            ? "请先打开 Codex 并登录。以后也可以从开始菜单启动燕小北。" + (done ? followResult?.Invoke() : null)
-            : clear.IsChecked == true ? "已移除安装版并清除个人设置。已切回旧版的跟随入口将保留。"
-            : "已移除安装版。个人设置已保留。" + (done ? followResult?.Invoke() : null);
+            ? "请先打开 Codex 并登录。以后也可以从开始菜单启动燕小北。"
+            : clear.IsChecked == true ? "已移除安装版并清除个人设置。"
+            : "已移除安装版。个人设置已保留。";
         primary.Content = done ? "立即启动" : failed ? "重试" : operation;
         primary.Visibility = Visible(!busy && !(done && uninstall));
         primary.Background = (Brush)view.Resources[uninstall ? "Remove" : "Accent"];
@@ -162,7 +172,7 @@ internal sealed class Wizard : Window
             return;
 
         bool enable = !uninstall && follow.IsChecked == true, desktop = !uninstall && shortcut.IsChecked == true;
-        if (!uninstall) InstallDirectory = directory.Text;
+        ApplyDirectory(directory.Text);
         if (needsRecovery)
         {
             ConfirmRecovery = MessageBox.Show(this,
@@ -210,7 +220,19 @@ internal sealed class Wizard : Window
             throw new InvalidOperationException("Unexpected setup options.");
         string original = InstallDirectory;
         string edited = @"D:\我的应用 (1)\" + new string('长', 100) + @"\燕小北";
-        if (!uninstall) directory.Text = edited;
+        if (!uninstall)
+        {
+            ApplyDirectory(@"C:\");
+            if (directory.Text != @"C:\BJUT-YanXiaoBei" || InstallDirectory != directory.Text)
+                throw new InvalidOperationException("Picking a drive root must show a dedicated folder.");
+            foreach (string value in new[] { directory.Text, edited, "C:", @"C:relative", @"\\host\share\", @"D:\apps\.." })
+            {
+                ApplyDirectory(value);
+                if (directory.Text != value || InstallDirectory != value)
+                    throw new InvalidOperationException("Only a drive root may be expanded.");
+            }
+            directory.Text = edited;
+        }
         foreach (var size in new[] { new Size(502, 457), new Size(502, 425), new Size(306, 226) })
         foreach (var state in new[] { Page.Options, Page.Working, Page.Failed, Page.Done })
         {

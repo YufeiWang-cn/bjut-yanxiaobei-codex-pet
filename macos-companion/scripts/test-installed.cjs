@@ -197,6 +197,8 @@ async function exerciseMoved(source,work,arch,nextDir){
   const selected=path.join(work,'自选位置 (1)'), moved=path.join(work,'移动测试 (2)');
   await fs.mkdir(selected); await fs.mkdir(moved);
   const original=await mac.install(source,version,selected,{data});
+  assert.equal(original,path.join(selected,'BJUT YanXiaoBei.app'));
+  assert.deepEqual(await fs.readdir(selected),['BJUT YanXiaoBei.app']);
   const prior=await mac.bound(original,version,data);
   const target=path.join(moved,mac.filename);
   await fs.rename(original,target);

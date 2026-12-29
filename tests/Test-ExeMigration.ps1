@@ -32,12 +32,12 @@ $baselines = @{
         Portable = '1BD289549110C9CA109CFBB48E00CB49523E59C7483F9585E7CD7F3ED1B73131'
     }
 }
-$restoreExpected = $old -cin '0.3.0-rc.2','0.3.0-rc.3','0.3.0'
+$legacyBackup = $old -cin '0.3.0-rc.2','0.3.0-rc.3','0.3.0'
 if ($old -cnotin $baselines.Keys -and $old -cnotin '0.3.0-beta.3','0.3.0-rc.1') {
     throw 'Expected a beta.2, beta.3, rc.1, rc.2, rc.3 or stable 0.3.0 Windows installer.'
 }
 $followExpected = $old -cnotin '0.3.0-beta.2','0.3.0-beta.3'
-if ($restoreExpected -and (!$LegacyWindowsZip -or (Get-FileHash -LiteralPath $LegacyWindowsZip -Algorithm SHA256).Hash -cne
+if ($legacyBackup -and (!$LegacyWindowsZip -or (Get-FileHash -LiteralPath $LegacyWindowsZip -Algorithm SHA256).Hash -cne
     '1BE0E7FEC8457AB448FA69CFD477DCDDEFB49359A18AB1178290ABEE4F629CC8')) {
     throw "The $old migration test needs -LegacyWindowsZip pointing at the published 0.2.12 Windows script ZIP."
 }
@@ -92,10 +92,9 @@ function Invoke-TestInstall($App, [bool]$Remove = $false) {
     $action = [Action[string,int]]{ param($text,$progress) }
     $App.Type.GetMethod('Execute',$members).Invoke($App.Instance,@($Remove,$follow,$true,$false,$action))
 }
-function Test-LegacyLink([switch]$Create) {
+function New-LegacyLink {
     # Read or write only the disposable Startup folder checked by Open-TestInstaller.
     # The installed app is isolated, so the script is never executed.
-    if (!$Create) { Assert-Migration ([IO.File]::Exists($watcher)) 'Script follow shortcut was not restored' }
     $hostPath = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
     $arguments = '"' + $legacyEntry + '" watch'
     $description = 'Start BJUT YanXiaoBei when Codex Desktop opens'
@@ -103,13 +102,11 @@ function Test-LegacyLink([switch]$Create) {
     try {
         $link = $shell.CreateShortcut($watcher)
         try {
-            if ($Create) {
-                $link.TargetPath = $hostPath
-                $link.Arguments = $arguments
-                $link.WorkingDirectory = Split-Path -Parent $legacyEntry
-                $link.Description = $description
-                $link.Save()
-            }
+            $link.TargetPath = $hostPath
+            $link.Arguments = $arguments
+            $link.WorkingDirectory = Split-Path -Parent $legacyEntry
+            $link.Description = $description
+            $link.Save()
             Assert-Migration ($link.TargetPath -ieq $hostPath -and $link.Arguments -ceq $arguments -and
                 $link.WorkingDirectory -ieq (Split-Path -Parent $legacyEntry) -and $link.Description -ceq $description) 'Wrong script follow entry'
         } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) }
@@ -124,14 +121,16 @@ function Assert-TestInstallation($App, [string]$Expected) {
         Assert-Migration ($key.GetValue('DisplayVersion') -ceq $Expected -and
             $key.GetValue('InstallLocation') -ceq $App.Home) 'Registration mismatch'
         $record = $key.GetValue('PreviousFollowV1')
-        if ($restoreExpected) {
+        # Older Setup builds stored the script owner. A failed upgrade must put
+        # that exact record back, a successful upgrade must retire it.
+        if ($legacyBackup -and $Expected -ceq $old) {
             Assert-Migration ($record -is [string[]] -and $record.Count -eq 17 -and $record[0] -ceq $legacyEntry -and
                 $record[1] -ceq '0.2.12') 'Wrong previous script follow registration'
             if ($savedRecord) {
                 Assert-Migration ([Linq.Enumerable]::SequenceEqual([string[]]$record,[string[]]$savedRecord)) 'Previous follow registration changed'
             }
         } else {
-            Assert-Migration ($null -eq $record) 'Invented a previous script follow registration'
+            Assert-Migration ($key.GetValueNames() -notcontains 'PreviousFollowV1') 'Stale script follow registration'
         }
     } finally { $key.Dispose() }
     Assert-Migration ([IO.File]::ReadAllText((Join-Path $App.Home 'VERSION.txt')).Trim() -ceq $Expected) 'Stamp mismatch'
@@ -141,8 +140,12 @@ function Assert-TestInstallation($App, [string]$Expected) {
         Assert-Migration ((Get-FileHash -LiteralPath $watcher).Hash -ceq $watcherHash) 'Watcher changed during upgrade'
     }
 }
-function Assert-TestSettings {
+function Assert-TestSettings([switch]$Uninstalled) {
+    if ($Uninstalled) {
+        Assert-Migration (!(Test-Path -LiteralPath (Join-Path $current.Data 'autostart-enabled.flag'))) 'Uninstall left follow enabled'
+    }
     foreach ($name in $settings.Keys) {
+        if ($Uninstalled -and $name -eq 'autostart-enabled.flag') { continue }
         $file = Join-Path $current.Data $name
         Assert-Migration ((Get-FileHash -LiteralPath $file).Hash -ceq $hashes[$name]) "Modified setting $name"
     }
@@ -219,25 +222,27 @@ try {
         [IO.File]::WriteAllText($file,$settings[$name],[Text.UTF8Encoding]::new($name -eq 'badge-position.json'))
         $hashes[$name] = (Get-FileHash -LiteralPath $file).Hash
     }
-    if ($restoreExpected) {
+    if ($legacyBackup) {
         $legacy = Join-Path $work '旧版 (1)'
         [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $LegacyWindowsZip).Path,$legacy)
         $legacyEntry = Join-Path $legacy 'bjut-yanxiaobei-windows\windows-companion\Start.vbs'
         $null = [IO.Directory]::CreateDirectory($current.Startup)
-        Test-LegacyLink -Create
+        $legacyFiles = @(Get-ChildItem -LiteralPath $legacy -File -Recurse -Force |
+            ForEach-Object { Get-FileHash -LiteralPath $_.FullName })
+        New-LegacyLink
         $scriptHash = (Get-FileHash -LiteralPath $watcher).Hash
     }
     Invoke-TestInstall $previous
     Assert-TestInstallation $previous $old
     if ($followExpected) { $watcherHash = (Get-FileHash -LiteralPath $watcher).Hash }
-    if ($restoreExpected) { Assert-Migration ($watcherHash -cne $scriptHash) "$old did not take over script follow" }
+    if ($legacyBackup) { Assert-Migration ($watcherHash -cne $scriptHash) "$old did not take over script follow" }
     Assert-TestSettings
     # Each assembly generates its own unique HKCU test key. Carry only the
     # isolated install record across, as happens automatically in production.
     $source = $registry.OpenSubKey($previous.RegistryPath)
     $target = $registry.CreateSubKey($current.RegistryPath)
     try {
-        if ($restoreExpected) { $savedRecord = $source.GetValue('PreviousFollowV1') }
+        if ($legacyBackup) { $savedRecord = $source.GetValue('PreviousFollowV1') }
         foreach ($name in $source.GetValueNames()) { $target.SetValue($name,$source.GetValue($name),$source.GetValueKind($name)) }
     } finally { $target.Dispose(); $source.Dispose() }
     $oldExeHash = (Get-FileHash -LiteralPath $current.Exe).Hash
@@ -263,12 +268,14 @@ try {
     Assert-TestSettings
     if ($PreviousPortable) { Test-PortableUpgrade }
     Invoke-TestInstall $current $true
-    Assert-TestSettings
-    if ($restoreExpected) {
-        Test-LegacyLink
-        Write-Output "PASS original 0.2.12 script follow entry restored after $old takeover, rollback, update, repair and uninstall"
-    } else {
-        Assert-Migration (![IO.File]::Exists($watcher)) 'Uninstall left a watcher without a legacy backup'
+    Assert-TestSettings -Uninstalled
+    Assert-Migration (!(Test-Path -LiteralPath $watcher)) 'Uninstall left a watcher or restored an old startup entry'
+    if ($legacyBackup) {
+        Assert-Migration (@(Get-ChildItem -LiteralPath $legacy -File -Recurse -Force).Count -eq $legacyFiles.Count) 'Legacy file count changed'
+        foreach ($file in $legacyFiles) {
+            Assert-Migration ((Get-FileHash -LiteralPath $file.Path).Hash -ceq $file.Hash) "Legacy file changed: $($file.Path)"
+        }
+        Write-Output "PASS $old follow record preserved on rollback and retired on upgrade, no old startup restored, 0.2.12 files intact"
     }
     Assert-Migration (![IO.File]::Exists($current.Exe) -and ![IO.File]::Exists($current.MenuLink) -and
         ![IO.File]::Exists($current.DesktopLink) -and !$registry.OpenSubKey($current.RegistryPath)) 'Removal incomplete'

@@ -10,8 +10,10 @@ namespace YanXiaoBei.Setup;
 
 // All Windows versions share this per-user directory. Never parse/reserialize
 // preferences during migration. Preserve unknown fields, encoding and timestamps.
-internal sealed partial class Migration
+internal sealed class Migration
 {
+    // Older installers recorded a previous owner. Retire this value on successful upgrade.
+    internal const string PreviousValue = "PreviousFollowV1";
     private const string Description = "Start BJUT YanXiaoBei when Codex Desktop opens";
     private const string Watcher = @"Local\YanXiaoBeiCodexWatcher-4E8F21B3";
     private static readonly string[] Settings =
@@ -142,16 +144,15 @@ internal sealed partial class Migration
         created.Add(path, Array.Empty<byte>());
     }
 
-    private void AddShortcut(string previous = null)
+    private void AddShortcut()
     {
         Directory.CreateDirectory(startup);
         string pending = TempFor(shortcut);
         try
         {
-            var start = WatchCommand(previous ?? exe);
-            ShellLinks.Write(pending, start.FileName, start.Arguments, Description, true, start.WorkingDirectory);
-            if (Inspect(pending, out var target) != (previous == null ? Link.Installed : Link.OtherPet) ||
-                !string.Equals(target, previous ?? exe, StringComparison.OrdinalIgnoreCase))
+            ShellLinks.Write(pending, exe, "--watch", Description, true);
+            if (Inspect(pending, out var target) != Link.Installed ||
+                !string.Equals(target, exe, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("无法验证新的跟随启动入口。");
             var bytes = File.ReadAllBytes(pending);
             File.Move(pending, shortcut);
@@ -207,16 +208,6 @@ internal sealed partial class Migration
         Directory.CreateDirectory(data);
         PauseWatcher();
         if (link == Link.OtherPet || (link == Link.Installed && !follow) || redirect) StageLink(link);
-        // A disabled watcher is a preference, not a reason to discard the
-        // install's prior owner. Only a new takeover supersedes that backup.
-        KeepPrevious = !(follow && link == Link.OtherPet && backups.ContainsKey(enabled));
-        if (follow && link == Link.OtherPet && backups.ContainsKey(enabled))
-        {
-            Inspect(backups[shortcut], out var entry);
-            Previous = Capture(entry);
-            if (Previous == null)
-                FollowResult = "未能核实旧版跟随入口，无法备份。卸载后如需切回，请在旧版中关闭跟随，等待 3 秒再开启。";
-        }
         if (follow && (link != Link.Installed || redirect)) AddShortcut();
         if (!chosen) AddMarker(configured);
         if (follow)
@@ -226,7 +217,7 @@ internal sealed partial class Migration
         }
     }
 
-    internal void Uninstall(bool clear, string[] previous = null)
+    internal void Uninstall(bool clear)
     {
         CheckDirectory(data);
         CheckDirectory(startup);
@@ -236,23 +227,10 @@ internal sealed partial class Migration
         if (link != Link.OtherPet)
         {
             PauseWatcher();
-            if (link == Link.Installed)
-            {
-                StageLink(link);
-                if (!clear && backups.ContainsKey(enabled))
-                {
-                    if (previous == null)
-                        FollowResult = "无旧版跟随记录。如需切回旧版，请在旧版关闭跟随，等待 3 秒再开启。";
-                    else if (Matches(previous))
-                    {
-                        AddShortcut(previous[0]);
-                        Previous = previous;
-                    }
-                    else FollowResult = "旧版文件已变化或无法核实。请在旧版中关闭跟随，等待 3 秒再开启。";
-                }
-            }
+            if (link == Link.Installed) StageLink(link);
+            // Keep the configured marker with retained settings. Restoring the
+            // enabled flag would let a different copy start without user action.
             if (clear) Stage(configured);
-            else Restore(enabled);
         }
         if (!clear) return;
         foreach (var name in Settings) Stage(Path.Combine(data, name));

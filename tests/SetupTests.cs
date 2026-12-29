@@ -56,25 +56,33 @@ internal static class SetupTests
                 if (++calls == 1) throw new IOException("test retry");
             }) { Opacity = 0, ShowActivated = false, ShowInTaskbar = false, IsHitTestVisible = false };
         var view = (Grid)dialog.Content;
+        var directory = (TextBox)view.FindName("Directory");
         var primary = (Button)view.FindName("Primary");
         var secondary = (Button)view.FindName("Secondary");
         static void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var watch = Stopwatch.StartNew();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        bool started = false, retried = false;
+        bool started = false, retried = false, expanded = false;
         timer.Tick += (_, _) =>
         {
             if (watch.Elapsed.TotalSeconds > 12) { dialog.Close(); return; }
             if (!started)
             {
                 started = true;
+                if (!remove) directory.Text = @"D:\";
+                bool untouched = remove || directory.Text == @"D:\";
                 Click(primary);
+                expanded = untouched && dialog.InstallDirectory == (remove ? @"C:\示例目录" : @"D:\BJUT-YanXiaoBei")
+                    && directory.Text == dialog.InstallDirectory;
                 dialog.Close(); // Closing must be cancelled while the operation runs.
             }
             else if (!retried && (string)primary.Content == "重试")
             {
                 retried = true;
+                if (!remove) directory.Text = "e:/";
                 Click(primary);
+                expanded &= dialog.InstallDirectory == (remove ? @"C:\示例目录" : @"e:\BJUT-YanXiaoBei")
+                    && directory.Text == dialog.InstallDirectory;
             }
             else if ((string)secondary.Content == "完成")
             {
@@ -85,6 +93,7 @@ internal static class SetupTests
         timer.Start();
         try { dialog.ShowDialog(); }
         finally { timer.Stop(); }
+        if (!expanded) throw new InvalidOperationException("Unexpected path on submit or retry.");
         if (calls != 2 || !completed || !retried || dialog.Launch == remove)
             throw new InvalidOperationException("setup button lifecycle");
         Console.WriteLine("PASS wizard " + (remove ? "remove" : "install") + " busy guard, retry and finish");

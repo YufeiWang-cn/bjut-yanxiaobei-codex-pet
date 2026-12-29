@@ -14,6 +14,7 @@ namespace YanXiaoBei.Setup;
 internal sealed partial class Installation
 {
     internal const string Pet = @"Local\YanXiaoBeiCodexPet-4E8F21B3";
+    internal const string FolderName = "BJUT-YanXiaoBei";
     private const string LinkDescription = InstallIdentity.Description;
     private const string RemoveName = "Uninstall.exe";
     private const string LinkName = "燕小北.lnk";
@@ -50,7 +51,7 @@ internal sealed partial class Installation
             return Path.GetFullPath(path);
         }
         var local = Folder(Environment.SpecialFolder.LocalApplicationData);
-        defaultHome = Path.Combine(local, "Programs", "BJUT-YanXiaoBei");
+        defaultHome = Path.Combine(local, "Programs", FolderName);
         Home = destination ?? defaultHome;
         parent = Path.GetDirectoryName(Home);
         priorHome = Same(Home, registered) ? null : registered;
@@ -199,7 +200,7 @@ internal sealed partial class Installation
         File.WriteAllText(Path.Combine(stage, Marker), Product + "\n" + id);
     }
 
-    private void Register(bool uninstall, Stack<Action> undo, Migration migration, bool updating)
+    private void Register(bool uninstall, Stack<Action> undo)
     {
         using var prior = Registry.CurrentUser.OpenSubKey(RegistryPath);
         var saved = prior?.GetValueNames().Select(name => (name,
@@ -215,12 +216,7 @@ internal sealed partial class Installation
         });
         if (uninstall) { Registry.CurrentUser.DeleteSubKey(RegistryPath, false); return; }
         using var key = Registry.CurrentUser.CreateSubKey(RegistryPath);
-        if (!updating && !migration.KeepPrevious)
-        {
-            if (migration.Previous != null)
-                key.SetValue(Migration.PreviousValue, migration.Previous, RegistryValueKind.MultiString);
-            else key.DeleteValue(Migration.PreviousValue, false);
-        }
+        key.DeleteValue(Migration.PreviousValue, false);
         key.SetValue("ProductId", Product);
         key.SetValue("InstallationId", ReadId(Home) ?? throw new IOException("安装标记不完整。"));
         key.SetValue("DisplayName", "燕小北 · Codex 桌宠");
@@ -268,24 +264,42 @@ internal sealed partial class Installation
         catch (Exception) { /* Keep locked or personal contents. */ }
     }
 
-    internal string FollowResult { get; private set; }
+    private static void RemoveTemporary(IEnumerable<string> files)
+    {
+        // A watcher can release its mutex before Windows unmaps its image.
+        // Retry only this transaction's busy files, with one shared time budget.
+        var pending = files.ToList();
+        for (int attempt = 0; ; attempt++)
+        {
+            pending.RemoveAll(path =>
+            {
+                try
+                {
+                    SafeFolder(Path.GetDirectoryName(path));
+                    if (Regular(path)) File.Delete(path);
+                }
+                catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) &&
+                                          (e.HResult & 0xffff) is 5 or 32 or 33) { return false; }
+                catch (Exception) { /* Leave unexpected or changed entries untouched. */ }
+                return true;
+            });
+            if (pending.Count == 0 || attempt >= 8) return;
+            Thread.Sleep(100 + attempt * 50);
+        }
+    }
 
     internal void Execute(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress)
     {
-        Migration migration;
         using (var guard = new Mutex(true, isolated ? null : Pet, out var owner))
         {
             if (!owner) throw new IOException("请右键正在运行的燕小北，选择“关闭桌宠”后重试。无需关闭 Codex。");
-            try { migration = Change(uninstall, follow, desktop, clear, progress); }
+            try { Change(uninstall, follow, desktop, clear, progress); }
             finally { guard.ReleaseMutex(); }
         }
-        // The named mutex must be closed, not just released, before launching the old pet.
-        if (uninstall && migration.Previous != null) progress("正在恢复旧版跟随启动…", 95);
-        FollowResult = uninstall ? migration.ResumePrevious() : migration.FollowResult;
         progress("已完成", 100);
     }
 
-    private Migration Change(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress,
+    private void Change(bool uninstall, bool follow, bool desktop, bool clear, Action<string,int> progress,
         Action prepared = null, Action startNew = null)
     {
         bool updating = prepared != null;
@@ -316,12 +330,7 @@ internal sealed partial class Installation
             }
             else if (!uninstall) Preflight(false, desktop, staging: stage);
             progress("正在核对个人设置和跟随入口…", 52);
-            if (uninstall)
-            {
-                using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
-                var previous = key?.GetValue(Migration.PreviousValue, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                migration.Uninstall(clear, previous == null ? null : previous as string[] ?? Array.Empty<string>());
-            }
+            if (uninstall) migration.Uninstall(clear);
             else if (!updating) migration.Install(follow);
             SafeFolder(Home);
             if (!uninstall) Directory.CreateDirectory(Path.Combine(Home, "runtime"));
@@ -364,7 +373,7 @@ internal sealed partial class Installation
                     if (OwnLink(path)) SetLink(path, true, undo, temporary);
                 }
             }
-            if (!portable) Register(uninstall, undo, migration, updating);
+            if (!portable) Register(uninstall, undo);
             progress("正在确认更改…", 90);
             startNew?.Invoke();
             migration.Commit();
@@ -391,11 +400,7 @@ internal sealed partial class Installation
         {
             if (!keepBackup)
             {
-                foreach (string path in temporary.Concat(Files.Select(n => Path.Combine(stage, n))))
-                {
-                    try { SafeFolder(Path.GetDirectoryName(path)); if (Regular(path)) File.Delete(path); }
-                    catch (Exception) { /* A locked backup stays outside the application. */ }
-                }
+                RemoveTemporary(temporary.Concat(Files.Select(n => Path.Combine(stage, n))));
                 RemoveEmpty(Path.Combine(stage, "runtime"));
                 RemoveEmpty(stage);
                 if (oldBackup != null) RemoveEmpty(oldBackup);
@@ -403,6 +408,5 @@ internal sealed partial class Installation
         }
         if (uninstall) { RemoveEmpty(Path.Combine(Home, "runtime")); RemoveEmpty(Home); }
         if (source != null) { RemoveEmpty(Path.Combine(source.Home, "runtime")); RemoveEmpty(source.Home); }
-        return migration;
     }
 }

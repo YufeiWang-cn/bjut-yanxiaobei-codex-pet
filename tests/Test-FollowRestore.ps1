@@ -1,5 +1,6 @@
 #requires -Version 7.4
-# Exercise the real .NET Framework migration, shell link and VBS launch path.
+# Keep the historical test name. Uninstall must no longer restore a previous
+# watcher. A watcher explicitly selected by the user must remain running.
 # Only the disposable watcher's mutex and folders are in use. No real pet,
 # user Startup folder, install registration or live Codex session is needed.
 param([string]$Dotnet = 'dotnet.exe')
@@ -9,7 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $root 'windows-exe\setup'
 $parent = Join-Path $root '.test-output'
 $id = [guid]::NewGuid().ToString('N')
-$work = Join-Path $parent "跟随恢复 (1) $id"
+$work = Join-Path $parent "跟随归属 (1) $id"
 $folder = Join-Path $work '旧版\windows-companion'
 $mutex = "Local\YanXiaoBeiCodexWatcher-Test-$id"
 $original = 'Local\YanXiaoBeiCodexWatcher-4E8F21B3'
@@ -28,7 +29,7 @@ try {
     $options = @($csc,'/noconfig','/nostdlib+','/target:exe','/langversion:12','/platform:x64',
         '/nologo','/warnaserror+','/codepage:65001',"/out:$exe")
     foreach ($ref in 'mscorlib','System','System.Core') { $options += "/reference:$fx\$ref.dll" }
-    foreach ($name in 'Migration.cs','PreviousFollow.cs','ShellLinks.cs','ReleaseVersion.cs') {
+    foreach ($name in 'Migration.cs','ShellLinks.cs') {
         $file = Join-Path $source $name
         $code = [IO.File]::ReadAllText($file)
         if ($name -eq 'Migration.cs') {
@@ -80,8 +81,11 @@ using System.Linq;
 using System.Threading;
 using System.Diagnostics;
 namespace YanXiaoBei.Setup;
-internal sealed partial class Migration
+internal static class FollowFixture
 {
+    private const string Watcher = @"__MUTEX__";
+    private const string Description = "Start BJUT YanXiaoBei when Codex Desktop opens";
+
     private static void Verify(bool pass, string message)
     {
         if (!pass) throw new InvalidOperationException(message);
@@ -96,57 +100,88 @@ internal sealed partial class Migration
         var entry = Path.Combine(dir, "Start.vbs");
         var program = PathIn(@"Installed\YanXiaoBei.exe");
         var host = Path.Combine(Environment.SystemDirectory, "wscript.exe");
-        var install = new Migration(PathIn("Data"), PathIn("Startup"), program, false);
-        var restored = new Migration(install.data, install.startup, program, false);
+        var data = PathIn("Data");
+        var startup = PathIn("Startup");
+        var shortcut = Path.Combine(startup, "BJUT-YanXiaoBei-Codex.lnk");
+        var enabled = Path.Combine(data, "autostart-enabled.flag");
+        var preferences = Path.Combine(data, "ui-settings.json");
+        Migration Begin() => new Migration(data, startup, program, false);
         try
         {
-            Verify(Watcher == @"__MUTEX__" && !Mutex.TryOpenExisting(Watcher, out _), "Watcher not isolated");
-            Directory.CreateDirectory(install.data);
-            Directory.CreateDirectory(install.startup);
+            Verify(!Mutex.TryOpenExisting(Watcher, out _), "Watcher not isolated");
+            Directory.CreateDirectory(data);
+            Directory.CreateDirectory(startup);
             File.WriteAllText(PathIn(@"旧版\VERSION.txt"), "0.2.12");
-            foreach (var name in ScriptFiles)
-                if (name != "Start.vbs" && name != "Launch.ps1")
-                    File.WriteAllText(Path.Combine(dir, name), "fixture");
-            File.WriteAllText(install.enabled, "");
+            // Supply all legacy fingerprint inputs, so a missing file cannot
+            // be the reason an obsolete restoration path did not run.
+            foreach (string name in new[] { "CodexPetWatcher.ps1", "CodexDesktop.ps1", "Runtime.ps1",
+                "CodexQuotaPet.ps1", "BridgeSupervisor.ps1", "Configure-Autostart.ps1", "MainWindow.xaml",
+                "animation-timing.json", "quota-bridge.js", "platform-paths.js", "activity-state.js",
+                "update-check.js", "Get-ReleaseJson.ps1" })
+                File.WriteAllText(Path.Combine(dir, name), "fixture");
+            File.WriteAllText(preferences, "{}");
+            File.WriteAllText(enabled, "");
             string args = "\"" + entry + "\" watch";
-            ShellLinks.Write(install.shortcut, host, args, Description, true, dir);
+            ShellLinks.Write(shortcut, host, args, Description, true, dir);
+            var before = File.ReadAllBytes(shortcut);
+            var failed = Begin();
+            failed.Install(true);
+            failed.Rollback();
+            Verify(File.Exists(enabled) && before.SequenceEqual(File.ReadAllBytes(shortcut)), "Rollback lost script follow");
+            var install = Begin();
             install.Install(true);
             install.Commit();
-            Verify(install.Previous?[0] == entry && install.Inspect(install.shortcut) == Link.Installed, "Takeover");
-            restored.Uninstall(false, install.Previous);
-            restored.Commit();
-            var link = ShellLinks.Read(restored.shortcut);
+            var link = ShellLinks.Read(shortcut);
+            Verify(link.Target.Equals(program, StringComparison.OrdinalIgnoreCase) && link.Arguments == "--watch" &&
+                   link.Description == Description && File.Exists(enabled), "Takeover");
+            var removal = Begin();
+            removal.Uninstall(false);
+            removal.Commit();
+            Verify(!File.Exists(shortcut) && !File.Exists(enabled) && File.ReadAllText(preferences) == "{}" &&
+                   File.Exists(entry) && !File.Exists(PathIn("started")) && !File.Exists(PathIn("failure")) &&
+                   !Mutex.TryOpenExisting(Watcher, out _), "Uninstall restored or launched the old watcher");
+
+            // Reinstall, then explicitly switch follow to the script. Only the
+            // fixture starts the script, never the installer or uninstaller.
+            var reinstall = Begin();
+            reinstall.Install(true);
+            reinstall.Commit();
+            File.Delete(shortcut);
+            ShellLinks.Write(shortcut, host, args, Description, true, dir);
+            before = File.ReadAllBytes(shortcut);
+            link = ShellLinks.Read(shortcut);
             Verify(link.Target.Equals(host, StringComparison.OrdinalIgnoreCase) && link.Arguments == args &&
-                   link.Description == Description && File.Exists(restored.enabled), "Restored shortcut");
-            var command = WatchCommand(entry);
-            Verify(command.FileName == host && command.Arguments == args && command.WorkingDirectory == dir,
-                   "Restored watcher invocation");
-            Verify(!File.Exists(PathIn("started")) && !Mutex.TryOpenExisting(Watcher, out _), "Premature launch");
-            Environment.SetEnvironmentVariable("YANXIAOBEI_DATA_DIR", PathIn("unused"));
+                   link.Description == Description, "Switched script link");
+            var command = new ProcessStartInfo(host, args) {
+                WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true
+            };
+            command.EnvironmentVariables.Remove("YANXIAOBEI_DATA_DIR");
             var elapsed = Stopwatch.StartNew();
-            var result = restored.ResumePrevious();
-            // A cold PowerShell launch may outlive the UI's short confirmation
-            // timeout. Still require the real child process AND its session mutex.
+            using var launcher = Process.Start(command);
             while (!File.Exists(PathIn("started")) && !File.Exists(PathIn("failure")) &&
                    elapsed.ElapsedMilliseconds < 25000) Thread.Sleep(100);
             if (File.Exists(PathIn("failure"))) throw new InvalidOperationException(File.ReadAllText(PathIn("failure")));
-            Console.WriteLine("Watcher check {0} ms, wizard result {1}", elapsed.ElapsedMilliseconds, result);
-            Verify(Mutex.TryOpenExisting(Watcher, out var gate), "Missing restored watcher: " + result);
+            Verify(Mutex.TryOpenExisting(Watcher, out var gate), "Missing explicitly selected watcher");
             gate.Dispose();
             using var observer = Process.GetProcessById(int.Parse(File.ReadAllText(PathIn("started"))));
             Verify(!observer.HasExited && observer.ProcessName.Equals("powershell", StringComparison.OrdinalIgnoreCase),
                    "No live watcher process");
-            File.Delete(restored.enabled);
+            var switched = Begin();
+            switched.Uninstall(false);
+            switched.Commit();
+            Verify(!observer.HasExited && File.Exists(enabled) && before.SequenceEqual(File.ReadAllBytes(shortcut)) &&
+                   File.ReadAllText(preferences) == "{}", "Uninstall interrupted selected script follow");
+            File.Delete(enabled);
             // WScript starts PowerShell, so Process.GetProcessById has no
             // child exit code. The marker must be from the same watcher.
             Verify(observer.WaitForExit(6000) && File.ReadAllText(PathIn("stopped")) == observer.Id.ToString() &&
                    !Mutex.TryOpenExisting(Watcher, out _), "Watcher did not stop after disabling follow");
             Verify(!Directory.EnumerateFiles(root, ".yanxiaobei-*", SearchOption.AllDirectories).Any(), "Staging file left");
-            Console.WriteLine("PASS script takeover, uninstall, watch arguments, working directory, process, mutex and stop");
+            Console.WriteLine("PASS rollback, takeover, uninstall without restore and explicit script follow kept alive");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
-        finally { File.Delete(install.enabled); }
+        finally { File.Delete(enabled); }
     }
 }
 '@
@@ -155,9 +190,9 @@ internal sealed partial class Migration
     & $Dotnet @options $fixture
     if ($LASTEXITCODE) { throw 'Could not compile follow integration test' }
     & $exe
-    if ($LASTEXITCODE) { throw 'Follow restoration process test failed' }
+    if ($LASTEXITCODE) { throw 'Follow ownership process test failed' }
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $work 'Startup\BJUT-YanXiaoBei-Codex.lnk'))
-    if ($link.WorkingDirectory -ine $folder) { throw 'Restored shortcut has wrong working directory' }
+    if ($link.WorkingDirectory -ine $folder) { throw 'Selected shortcut has wrong working directory' }
 } finally {
     $actual = Get-Item -LiteralPath $work -Force
     if ($actual.FullName -cne $work -or $actual.Parent.FullName -cne $parent -or $actual.LinkType -or

@@ -11,6 +11,7 @@ public static class MaintenanceDirectoryLock {
 '@
 $repoRoot=Split-Path -Parent $PSScriptRoot
 $testRoot=Join-Path $repoRoot ('.test-output\maintenance-'+[Guid]::NewGuid().ToString('N'))
+$entryPending=$false
 function Assert($condition,$message){if(-not $condition){throw $message}}
 function New-FakeInstall([string]$root,[string]$version){
     $null=New-Item -ItemType Directory -Path (Join-Path $root 'windows-companion') -Force
@@ -159,21 +160,36 @@ try{
     # temporary updater even when its original core script gets replaced.
     $entryInstall=Join-Path $testRoot 'entry (1)\bjut-yanxiaobei-windows';New-FakeInstall $entryInstall '0.2.5'
     $entryUpdater=[IO.File]::ReadAllText((Join-Path $repoRoot 'windows-companion\Updater.ps1'))
-    # Capture hidden-host diagnostics only in the fixture; production behavior
-    # and the VBS startup chain otherwise remain unchanged.
-    $entryUpdater=$entryUpdater.Replace('if ($NonInteractive) { throw }', 'if ($NonInteractive) { [IO.File]::WriteAllText((Join-Path $InstallRoot ''entry-error.txt''), ($_ | Out-String)); throw }')
+    # The VBS host detaches. Publish a result only after the fixture updater's
+    # own finally has run, so teardown cannot race file replacement or cleanup.
+    $start=$entryUpdater.IndexOf('$ErrorActionPreference = ''Stop''',[StringComparison]::Ordinal)
+    Assert ($start -ge 0) 'Missing updater entry point'
+    $entryUpdater=$entryUpdater.Insert($start,"try {`r`n")+@'
+
+} catch {
+    [IO.File]::WriteAllText((Join-Path $InstallRoot 'entry-error.txt'), ($_ | Out-String))
+    throw
+} finally {
+    [IO.File]::WriteAllText((Join-Path $InstallRoot 'entry-done.txt'), '')
+}
+'@
     [IO.File]::WriteAllText((Join-Path $entryInstall 'windows-companion\Updater.ps1'),$entryUpdater,[Text.UTF8Encoding]::new($true))
     Copy-Item -LiteralPath (Join-Path $repoRoot 'windows-companion\Update.vbs') -Destination (Join-Path $entryInstall 'Update.vbs')
     $entryArguments='//nologo "'+(Join-Path $entryInstall 'Update.vbs')+'" "0.2.6" "'+$url+'" "0" "-NonInteractive" "-NoRestart" "-PackagePath" "'+$zip+'" "-ChecksumPath" "'+$sum+'"'
     $entry=Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cscript.exe') -ArgumentList $entryArguments -WorkingDirectory (Join-Path $entryInstall 'windows-companion') -WindowStyle Hidden -PassThru
+    $entryPending=$true
     try{
         Assert ($entry.WaitForExit(5000)) 'VBS update entry did not exit'
         Assert ($entry.ExitCode -eq 0) 'VBS update entry failed'
-        $deadline=[DateTime]::UtcNow.AddSeconds(10)
-        while((Get-Content -Raw -LiteralPath (Join-Path $entryInstall 'VERSION.txt')).Trim() -ne '0.2.6' -and [DateTime]::UtcNow -lt $deadline){Start-Sleep -Milliseconds 100}
+        $done=Join-Path $entryInstall 'entry-done.txt'
+        $deadline=[DateTime]::UtcNow.AddSeconds(60)
+        while(!(Test-Path -LiteralPath $done) -and [DateTime]::UtcNow -lt $deadline){Start-Sleep -Milliseconds 100}
+        Assert (Test-Path -LiteralPath $done) "Timed out waiting for VBS updater. Fixture retained at $testRoot"
+        $entryPending=$false
         $entryError=Join-Path $entryInstall 'entry-error.txt'
         if(Test-Path -LiteralPath $entryError){throw ('VBS temporary updater error: '+(Get-Content -Raw -LiteralPath $entryError))}
         Assert ((Get-Content -Raw -LiteralPath (Join-Path $entryInstall 'VERSION.txt')).Trim() -eq '0.2.6') 'VBS temporary updater failed to install'
+        Assert ([IO.File]::ReadAllText((Join-Path $entryInstall 'windows-companion\new-core.txt')) -ceq 'new') 'VBS updater did not install the new core'
     }finally{if(-not $entry.HasExited){$entry.Kill();$entry.WaitForExit()};$entry.Dispose()}
 
     $keep=Join-Path $testRoot 'keep\bjut-yanxiaobei-windows';New-FakeInstall $keep '0.2.5'
@@ -189,4 +205,4 @@ try{
     Assert (-not(Test-Path -LiteralPath $clearData)) 'Clear-data uninstall left preferences'
     Assert (-not(Test-Path -LiteralPath (Join-Path $clear 'windows-companion'))) 'Clear-data uninstall left core files'
     'PASS: locked directories, cwd restore, atomic replacement/prune rollback, retry, helper/child process isolation, checksum/path safety and keep/clear uninstall'
-}finally{if(Test-Path -LiteralPath $testRoot){Remove-Item -LiteralPath $testRoot -Recurse -Force}}
+}finally{if(!$entryPending -and (Test-Path -LiteralPath $testRoot)){Remove-Item -LiteralPath $testRoot -Recurse -Force}}

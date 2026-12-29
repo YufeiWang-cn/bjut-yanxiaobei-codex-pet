@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 
@@ -24,7 +25,7 @@ internal static class SetupMigrationTests
 
     internal static void Run(string tempRoot)
     {
-        PreviousFollow(tempRoot);
+        UninstallFollow(tempRoot);
         const string description = "Start BJUT YanXiaoBei when Codex Desktop opens";
         var root = Directory.CreateDirectory(Path.Combine(tempRoot, "迁移 (1) " + Guid.NewGuid().ToString("N"))).FullName;
         var app = Path.Combine(root, @"程序\YanXiaoBei.exe");
@@ -81,7 +82,7 @@ internal static class SetupMigrationTests
         Check(legacy.FollowDefault, "legacy follow preference");
         legacy.Install(true);
         VerifyLink(app);
-        Check(legacy.Previous == null && legacy.FollowResult?.Contains("无法备份") == true, "missing script backup notice");
+        Check(File.Exists(enabled) && !File.Exists(old), "takeover of stale script shortcut");
         legacy.Rollback();
         Check(previous.SequenceEqual(File.ReadAllBytes(link)) && New().FollowDefault, "restore exact script shortcut");
         legacy = New();
@@ -101,20 +102,23 @@ internal static class SetupMigrationTests
         var keep = New();
         keep.Uninstall(false);
         keep.Commit();
-        Check(!File.Exists(link) && New().FollowDefault, "keep preferences without active shortcut");
+        Check(!File.Exists(link) && !File.Exists(enabled) && File.Exists(configured) && !New().FollowDefault,
+            "keeping preferences must not enable an old watcher");
         Unchanged();
 
         string portable = Path.Combine(root, @"便携版\YanXiaoBei.exe");
         ShellLinks.Write(link, portable, "--watch", description, true);
+        File.WriteAllBytes(enabled, Array.Empty<byte>());
         var other = New();
         other.Uninstall(false);
         other.Commit();
         VerifyLink(portable);
+        Check(File.Exists(enabled) && New().FollowDefault, "removed the active portable follow setting");
         var migrate = New();
         migrate.Install(true);
         migrate.Commit();
         VerifyLink(app);
-        Check(migrate.Previous == null && migrate.FollowResult?.Contains("无法备份") == true, "missing portable backup notice");
+        Check(File.Exists(enabled) && !File.Exists(portable), "takeover of stale portable shortcut");
         Unchanged();
 
         var cancel = New();
@@ -160,25 +164,42 @@ internal static class SetupMigrationTests
         Console.WriteLine("PASS migration: fresh/disabled, script and portable links, rollback, reinstall, keep/clear, conflicts, busy settings, watcher timeout/exit");
     }
 
+    // The order and Base64 SHA-256 values match the historical 0.3.0 registry format.
+    private static readonly string[] ScriptFiles =
+    {
+        "Start.vbs", "Launch.ps1", "CodexPetWatcher.ps1", "CodexDesktop.ps1",
+        "Runtime.ps1", "CodexQuotaPet.ps1", "BridgeSupervisor.ps1", "Configure-Autostart.ps1",
+        "MainWindow.xaml", "animation-timing.json", "quota-bridge.js", "platform-paths.js", "activity-state.js",
+        "update-check.js", "Get-ReleaseJson.ps1"
+    };
+
     internal static string ScriptFixture(string folder, string version = "0.2.12")
     {
         var scripts = Directory.CreateDirectory(Path.Combine(folder, "windows-companion")).FullName;
         File.WriteAllText(Path.Combine(folder, "VERSION.txt"), version);
-        foreach (var name in new[] { "Start.vbs", "Launch.ps1", "CodexPetWatcher.ps1", "CodexDesktop.ps1",
-            "Runtime.ps1", "CodexQuotaPet.ps1", "Configure-Autostart.ps1", "MainWindow.xaml",
-            "quota-bridge.js", "platform-paths.js", "activity-state.js", "update-check.js",
-            "animation-timing.json", "Get-ReleaseJson.ps1" })
+        foreach (var name in ScriptFiles)
+        {
+            if (version == "0.2.6" && name == "BridgeSupervisor.ps1") continue;
             File.WriteAllText(Path.Combine(scripts, name), "inert " + name);
-        if (version == "0.2.12") File.WriteAllText(Path.Combine(scripts, "BridgeSupervisor.ps1"), "inert");
+        }
         return Path.Combine(scripts, "Start.vbs");
     }
 
-    private static void PreviousFollow(string root)
+    internal static string[] LegacyRecord(string entry)
+    {
+        var folder = Path.GetDirectoryName(entry);
+        string version = File.ReadAllText(Path.Combine(Path.GetDirectoryName(folder), "VERSION.txt"));
+        using var sha = SHA256.Create();
+        return new[] { entry, version }.Concat(ScriptFiles.Select(name =>
+            Convert.ToBase64String(sha.ComputeHash(File.ReadAllBytes(Path.Combine(folder, name)))))).ToArray();
+    }
+
+    private static void UninstallFollow(string root)
     {
         const string description = "Start BJUT YanXiaoBei when Codex Desktop opens";
         string host = Path.Combine(Environment.SystemDirectory, "wscript.exe");
-        foreach (var mode in new[] { "normal", "old", "clear", "disabled", "removed", "corrupt", "missing",
-            "changed", "version", "timing", "other", "foreign", "no-backup", "no-flag", "rollback", "recheck", "manual" })
+        foreach (var mode in new[] { "normal", "old", "clear", "disabled", "removed", "missing", "changed",
+            "version", "timing", "other", "foreign", "no-flag", "rollback", "manual", "script", "script-clear", "other-disabled" })
         {
             string dir = Path.Combine(root, "旧版 跟随 (2)", mode);
             var app = new Installation(dir);
@@ -187,61 +208,48 @@ internal static class SetupMigrationTests
             string entry = ScriptFixture(Path.Combine(dir, "旧桌宠"), mode == "old" ? "0.2.6" : "0.2.12");
             string link = Path.Combine(app.Startup, "BJUT-YanXiaoBei-Codex.lnk");
             string enabled = Path.Combine(app.Data, "autostart-enabled.flag");
+            string configured = Path.Combine(app.Data, "autostart-configured.flag");
             string args = "\"" + entry + "\" watch";
             ShellLinks.Write(link, host, args, description, true);
             if (mode != "no-flag") File.WriteAllText(enabled, "");
             var takeover = app.Preferences();
             takeover.Install(true);
             takeover.Commit();
-            string[] record = takeover.Previous;
-            Check((record != null) == (mode != "no-flag"), "capture " + mode);
-            Check(takeover.FollowResult == null, "unexpected failed backup notice " + mode);
+            Check(ShellLinks.Read(link).Target == app.Exe && File.Exists(enabled), "takeover " + mode);
             var installed = File.ReadAllBytes(link);
-            if (mode == "corrupt") record[0] += "\" --follow";
             if (mode == "missing") File.Delete(entry);
             if (mode == "timing") File.Delete(Path.Combine(Path.GetDirectoryName(entry), "animation-timing.json"));
             if (mode == "changed") File.AppendAllText(Path.Combine(Path.GetDirectoryName(entry), "Launch.ps1"), "changed");
             if (mode == "version") File.WriteAllText(Path.Combine(dir, "旧桌宠", "VERSION.txt"), "0.2.11");
-            if (mode == "disabled") File.Delete(enabled);
-            if (mode == "no-backup") record = null;
-            string replacement = Path.Combine(dir, mode == "foreign" ? "Unrelated.exe" : @"其他\YanXiaoBei.exe");
-            if (mode is "other" or "foreign" or "removed" or "manual") File.Delete(link);
-            if (mode is "other" or "foreign" or "manual")
-                ShellLinks.Write(link, replacement, "--watch", description, true);
+            if (mode is "disabled" or "other-disabled") File.Delete(enabled);
+            bool script = mode is "script" or "script-clear";
+            bool other = script || mode is "other" or "manual" or "other-disabled";
+            bool clear = mode is "clear" or "manual" or "script-clear";
+            if (other || mode is "foreign" or "removed") File.Delete(link);
+            if (script) ShellLinks.Write(link, host, args, description, true);
+            else if (other || mode == "foreign")
+                ShellLinks.Write(link, Path.Combine(dir, mode == "foreign" ? "Unrelated.exe" : @"其他\YanXiaoBei.exe"),
+                    "--watch", description, true);
+            byte[] switched = other || mode == "foreign" ? File.ReadAllBytes(link) : null;
             var remove = app.Preferences();
-            remove.Uninstall(mode is "clear" or "manual", record);
+            remove.Uninstall(clear);
             if (mode == "rollback")
             {
-                Check(ShellLinks.Read(link).Arguments == args, "restored before rollback");
+                Check(!File.Exists(link) && !File.Exists(enabled), "staged removal restarted an old watcher");
                 remove.Rollback();
-                Check(File.ReadAllBytes(link).SequenceEqual(installed) && File.Exists(enabled), "undo restored link");
-                continue;
+                Check(File.ReadAllBytes(link).SequenceEqual(installed) && File.Exists(enabled), "undo installed link");
             }
-            remove.Commit();
-            if (mode is "normal" or "old" or "recheck")
-            {
-                var previous = ShellLinks.Read(link);
-                Check(string.Equals(previous.Target, host, StringComparison.OrdinalIgnoreCase), "script host " + mode);
-                Check(previous.Arguments == args && previous.Description == description &&
-                      File.Exists(enabled), "restore script " + mode);
-                if (mode == "recheck")
-                {
-                    File.Delete(link);
-                    Check(remove.ResumePrevious().Contains("变更"), "stale watcher start");
-                }
-            }
-            else if (mode is "other" or "foreign" or "manual")
-                Check(ShellLinks.Read(link).Target == replacement && File.Exists(enabled), "respect switch " + mode);
             else
             {
-                Check(!File.Exists(link) && remove.Previous == null, "must not restore " + mode);
-                if (mode is "disabled" or "clear") Check(!File.Exists(enabled), "follow re-enabled " + mode);
-                if (mode == "no-backup") Check(remove.FollowResult?.Contains("无旧版") == true, "missing manual fallback");
-                if (mode is "missing" or "changed" or "corrupt" or "version" or "timing")
-                    Check(remove.FollowResult?.Contains("核实") == true, "missing explanation " + mode);
+                remove.Commit();
+                if (switched != null) Check(switched.SequenceEqual(File.ReadAllBytes(link)), "changed another shortcut " + mode);
+                else Check(!File.Exists(link), "revived a previous watcher " + mode);
+                Check(File.Exists(enabled) == (other && mode != "other-disabled"), "wrong follow state " + mode);
+                Check(File.Exists(configured) == (!clear || other), "wrong configured flag " + mode);
             }
+            Check(File.Exists(entry) == (mode != "missing"), "changed an old script " + mode);
             Check(!Directory.EnumerateFiles(dir, "*.tmp", SearchOption.AllDirectories).Any(), "leftover " + mode);
         }
-        Console.WriteLine("PASS previous follow: 17 script takeover, validation, opt-out, manual switch and rollback cases");
+        Console.WriteLine("PASS uninstall follow: 17 script takeover, opt-out, manual switch and rollback cases");
     }
 }

@@ -5,7 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const {
-  filename, installed, identity, prepare, install, swap, cleanup, acknowledge,
+  filename, installed, identity, prepare, install, swap, cleanup, acknowledge, validRoot,
   uninstall, clearData, withDmg, findUpgrade, prepareUpgrade, handoff,locate,bound
 } = require('../lib/maintenance.cjs');
 
@@ -53,6 +53,29 @@ async function selectedFixture(t){
   const active=await bound(registered,version,data);
   return {...base,...custom,custom,selected,moved,registered,active};
 }
+
+test('system root and existing app bundles are never installation parents',()=>{
+  // Only run the pure path check on the real root, even if a guard regresses.
+  const root=path.parse(path.resolve('.')).root;
+  assert.equal(validRoot(root),false);
+  assert.equal(validRoot(path.join(root,'Applications')),true);
+  assert.equal(validRoot(path.join(root,'Applications',filename)),false);
+});
+
+test('a writable volume or a chosen subfolder gets just one app bundle directly inside it',async t=>{
+  const {temp,source,options}=await fixture(t);
+  // Simulate a mount point under the fixture. Never install on a real volume root.
+  const volume=path.join(temp,'Volumes','资料盘');
+  for(const selected of [volume,path.join(volume,'BJUT YanXiaoBei')]){
+    const data=await fs.mkdtemp(path.join(temp,'data-'));
+    await fs.mkdir(selected,{recursive:true});
+    const target=await install(source,version,selected,{data,check:options.check,copy:options.copy});
+    assert.equal(target,path.join(selected,'BJUT YanXiaoBei.app'));
+    assert.deepEqual(await fs.readdir(selected),['BJUT YanXiaoBei.app']);
+    assert.equal(await read(target),version);
+    assert.equal((await bound(target,version,data)).target,target);
+  }
+});
 
 test('a registered bundle follows a Finder move, protects copies and retains its location across rollback and upgrade',async t=>{
   const {registered,active,custom,data,moved,source,selected}=await selectedFixture(t);

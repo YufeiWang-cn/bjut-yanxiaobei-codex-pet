@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using Microsoft.Win32;
 
 namespace YanXiaoBei.Setup;
@@ -49,13 +50,17 @@ internal static class SetupUpdateTests
         File.Delete(link);
         ShellLinks.Write(link, portable.Exe, "--watch", "Start BJUT YanXiaoBei when Codex Desktop opens", true);
         installed.Execute(false, true, true, false, (_, _) => { });
-        string[] Previous()
+        using (var key = Registry.CurrentUser.OpenSubKey(installed.RegistryPath, true))
         {
-            using var key = Registry.CurrentUser.OpenSubKey(installed.RegistryPath);
-            return key?.GetValue(Migration.PreviousValue) as string[];
+            Check(key.GetValue(Migration.PreviousValue) == null && ShellLinks.Read(link).Target == installed.Exe,
+                "portable takeover kept a startup backup");
         }
-        var saved = Previous();
-        Check(saved != null && saved[0] == portable.Exe, "portable takeover");
+        using var sha = SHA256.Create();
+        var historical = new[] { portable.Exe, Build.Version }.Concat(new[] { "YanXiaoBei.exe", @"runtime\node.exe",
+            @"runtime\quota-bridge.js", @"runtime\platform-paths.js", @"runtime\activity-state.js" }
+            .Select(name => Convert.ToBase64String(sha.ComputeHash(File.ReadAllBytes(Path.Combine(portable.Home, name)))))).ToArray();
+        using (var key = Registry.CurrentUser.OpenSubKey(installed.RegistryPath, true))
+            key.SetValue(Migration.PreviousValue, historical, RegistryValueKind.MultiString);
         var preferences = Path.Combine(installed.Data, "ui-settings.json");
         var enabled = Path.Combine(installed.Data, "autostart-enabled.flag");
         File.WriteAllText(preferences, "{\"tasksVisible\":true,\"unknown\":6}");
@@ -84,7 +89,9 @@ internal static class SetupUpdateTests
                 Check(app.Existing != isPortable && File.Exists(Path.Combine(app.Home, "Uninstall.exe")) != isPortable, "mode changed");
                 using var key = Registry.CurrentUser.OpenSubKey(app.RegistryPath);
                 Check((string)key.GetValue("InstallLocation") == installed.Home, "portable registration");
-                Check(Previous().SequenceEqual(saved), "lost portable startup backup");
+                if (!isPortable && expected == "old")
+                    Check(historical.SequenceEqual((string[])key.GetValue(Migration.PreviousValue)), "update rollback lost prior registration");
+                else Check(key.GetValue(Migration.PreviousValue) == null, "update retained a portable startup backup");
                 Retained();
             }
 
@@ -119,10 +126,13 @@ internal static class SetupUpdateTests
             Console.WriteLine("PASS " + (isPortable ? "portable" : "installed") +
                 " replacement, cancel, restart failure rollback, preference and shortcut preservation, staging cleanup");
         }
+        using (var key = Registry.CurrentUser.OpenSubKey(installed.RegistryPath, true))
+            key.SetValue(Migration.PreviousValue, historical, RegistryValueKind.MultiString);
         installed.Execute(true, false, false, false, (_, _) => { });
-        var restored = ShellLinks.Read(link);
-        Check(restored.Target == portable.Exe && restored.Arguments == "--watch" &&
-            File.Exists(enabled) && Previous() == null, "portable restore after updates");
-        Console.WriteLine("PASS portable watcher restored after installed and portable updates");
+        using var removed = Registry.CurrentUser.OpenSubKey(installed.RegistryPath);
+        Check(removed == null && !File.Exists(link) && !File.Exists(enabled) && File.Exists(portable.Exe) &&
+            File.ReadAllText(Path.Combine(portable.Home, "个人文件.txt")) == "keep" &&
+            File.ReadAllBytes(preferences).SequenceEqual(original[3]), "portable restored or modified after updates");
+        Console.WriteLine("PASS removal retired the installed watcher and left the portable copy untouched");
     }
 }

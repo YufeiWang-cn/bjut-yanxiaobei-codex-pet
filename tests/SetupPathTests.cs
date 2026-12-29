@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace YanXiaoBei.Setup;
@@ -52,7 +53,8 @@ internal static class SetupPathTests
         Directory.CreateDirectory(first.Startup);
         Directory.CreateDirectory(first.Data);
         File.WriteAllText(pref, "kept");
-        File.WriteAllText(Path.Combine(first.Data, "autostart-enabled.flag"), "");
+        string enabled = Path.Combine(first.Data, "autostart-enabled.flag");
+        File.WriteAllText(enabled, "");
         string legacy = SetupMigrationTests.ScriptFixture(Path.Combine(root, "旧版"));
         ShellLinks.Write(link, Path.Combine(Environment.SystemDirectory, "wscript.exe"), "\"" + legacy + "\" watch",
             "Start BJUT YanXiaoBei when Codex Desktop opens", true);
@@ -62,8 +64,10 @@ internal static class SetupPathTests
         Verify(folder);
         Check(!Directory.Exists(first.Home), "created default install");
         string id = (string)Read("InstallationId");
-        var saved = (string[])Read(Migration.PreviousValue);
-        Check(saved[0] == legacy && id.Length == 32, "original follow or installation ID");
+        Check(Read(Migration.PreviousValue) == null && id.Length == 32, "unexpected follow backup or missing installation ID");
+        var historical = SetupMigrationTests.LegacyRecord(legacy);
+        using (var key = Registry.CurrentUser.OpenSubKey(first.RegistryPath, true))
+            key.SetValue(Migration.PreviousValue, historical, RegistryValueKind.MultiString);
         string note = Path.Combine(folder, "个人文件.txt");
         File.WriteAllText(note, "keep");
         Refuse(() => app.SelectDirectory(Path.Combine(folder, "sub")));
@@ -80,17 +84,33 @@ internal static class SetupPathTests
         {
             if (p != 90) return;
             Verify(second);
+            Check(Read(Migration.PreviousValue) == null, "migration preserved the legacy registration");
             injected = true;
             throw new IOException("injected migration failure");
         }));
         Check(injected && Directory.Exists(second) && !Directory.EnumerateFileSystemEntries(second).Any(), "late failure rollback");
+        Check(historical.SequenceEqual((string[])Read(Migration.PreviousValue)), "migration rollback lost old registration");
         Verify(folder);
         Check(!Directory.EnumerateDirectories(folder, ".yanxiaobei-*").Any(), "stale staging folder");
-        Install(migration);
+        // Hold the old image past commit, as a watcher finishing shutdown can do.
+        Thread release = null;
+        migration.Execute(false, true, true, false, (_, p) =>
+        {
+            if (p != 90) return;
+            string backup = Directory.EnumerateDirectories(folder, ".yanxiaobei-*").Single();
+            long length = new FileInfo(migration.Exe).Length;
+            string imagePath = Directory.EnumerateFiles(backup).Single(f => new FileInfo(f).Length == length);
+            var handle = File.Open(imagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            release = new Thread(() => { Thread.Sleep(400); handle.Dispose(); }) { IsBackground = true };
+            release.Start();
+        });
+        Check(release != null && release.Join(5000) && !Directory.EnumerateDirectories(folder, ".yanxiaobei-*").Any(),
+            "temporary lock left source program backup behind");
+        Console.WriteLine("PASS migration removed a briefly locked backup without touching personal files");
         Verify(second);
         Check(File.ReadAllText(note) == "keep" && !File.Exists(app.Exe), "original files");
-        Check((string)Read("InstallationId") == id && saved.SequenceEqual((string[])Read(Migration.PreviousValue)), "move continuity");
-        Console.WriteLine("PASS custom install, path guards, migration rollback, shortcuts and old follow backup");
+        Check((string)Read("InstallationId") == id && Read(Migration.PreviousValue) == null, "move continuity");
+        Console.WriteLine("PASS custom install, path guards, migration rollback, shortcuts and retired follow record cleanup");
 
         string marker = Path.Combine(moved, InstallIdentity.Marker);
         Directory.CreateDirectory(moved);
@@ -125,20 +145,18 @@ internal static class SetupPathTests
         Installation.FromDirectory(second, root).Execute(true, false, false, false, Ignore);
         Check(Read("InstallLocation") == null && !Directory.Exists(second) && !Directory.Exists(moved) &&
             !File.Exists(first.MenuLink) && !File.Exists(first.DesktopLink) && File.ReadAllText(pref) == "kept" &&
-            ShellLinks.Read(link).Arguments == "\"" + legacy + "\" watch", "remove from moved location");
-        Console.WriteLine("PASS moved install launch, live update, rollback, removal, copy rejection and previous follow restore");
+            !File.Exists(link) && !File.Exists(enabled) && File.Exists(legacy), "remove from moved location");
+        Console.WriteLine("PASS moved install launch, live update, rollback, removal, copy rejection and no legacy restart");
 
-        // A disabled watcher must not erase the script backup, even when the
-        // user picks a different install directory before enabling it again.
+        // Moving or repairing a disabled installation must not revive another copy.
         Install(first);
-        saved = (string[])Read(Migration.PreviousValue);
-        Check(saved[0] == legacy, "second script backup");
+        Check(Read(Migration.PreviousValue) == null && ShellLinks.Read(link).Target == first.Exe, "unexpected follow owner");
         File.Delete(link);
-        File.Delete(Path.Combine(first.Data, "autostart-enabled.flag"));
+        File.Delete(enabled);
         var off = Installation.Discover(root).SelectDirectory(second);
         off.Execute(false, false, false, false, Ignore);
-        Check(!File.Exists(link) && !File.Exists(first.DesktopLink) &&
-            saved.SequenceEqual((string[])Read(Migration.PreviousValue)), "disabled move lost previous owner");
+        Check(!File.Exists(link) && !File.Exists(enabled) && !File.Exists(first.DesktopLink) &&
+            Read(Migration.PreviousValue) == null, "disabled move reactivated follow");
         Directory.CreateDirectory(first.DesktopLink);
         Check(!Installation.Discover(root).DesktopDefault, "foreign desktop item");
         Directory.Move(second, moved);
@@ -154,8 +172,8 @@ internal static class SetupPathTests
         var restoredApp = damaged.SelectDirectory(second, true);
         restoredApp.Execute(false, true, false, false, Ignore);
         Check(File.Exists(image) && File.Exists(restoredApp.Exe) && Directory.Exists(first.DesktopLink) &&
-            !originalId.Equals(Read("InstallationId")) && saved.SequenceEqual((string[])Read(Migration.PreviousValue)),
-            "recovery changed original files, ID or previous backup");
+            !originalId.Equals(Read("InstallationId")) && Read(Migration.PreviousValue) == null &&
+            ShellLinks.Read(link).Target == restoredApp.Exe, "recovery changed original files, ID or follow owner");
         string orphan = Path.Combine(root, "遗留副本");
         Directory.Move(second, orphan);
         var missing = Installation.Discover(root);
@@ -163,15 +181,16 @@ internal static class SetupPathTests
         Refuse(() => missing.SelectDirectory(second));
         var recreated = missing.SelectDirectory(second, true);
         recreated.Execute(false, true, false, false, Ignore);
-        Check(saved.SequenceEqual((string[])Read(Migration.PreviousValue)), "recovery lost previous owner");
+        Check(Read(Migration.PreviousValue) == null && ShellLinks.Read(link).Target == recreated.Exe, "unexpected recovery owner");
         Refuse(() => Installation.FromDirectory(orphan, root));
         // The uninstaller starts a new process. It must rediscover the tree
         // from the running uninstaller, without the wizard's recovery flag.
         var uninstall = Installation.FromDirectory(second, root);
         Check(!uninstall.NeedsRecovery && uninstall.Existing, "recreated install was not recognized");
         uninstall.Execute(true, false, false, false, Ignore);
-        Check(ShellLinks.Read(link).Arguments == "\"" + legacy + "\" watch" && Directory.Exists(first.DesktopLink) &&
-            File.Exists(image) && File.ReadAllText(pref) == "kept" && !Directory.Exists(second), "unrelated files after recovery");
+        Check(!File.Exists(link) && !File.Exists(enabled) && Directory.Exists(first.DesktopLink) &&
+            File.Exists(legacy) && File.Exists(image) && File.Exists(Path.Combine(orphan, "YanXiaoBei.exe")) &&
+            File.ReadAllText(pref) == "kept" && !Directory.Exists(second), "unrelated files after recovery");
         Refuse(() => Installation.FromDirectory(orphan, root));
         Console.WriteLine("PASS disabled follow migration, explicit missing-directory and marker recovery, safe desktop conflict");
     }
