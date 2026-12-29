@@ -1,6 +1,6 @@
 # 更新记录
 
-## 0.3.1（开发中）
+## 0.3.1
 
 - 修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。请从[发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest)下载修复包，完整解压到旧目录外，保留内层 ZIP，运行 Repair.cmd 并选择旧安装目录。
 - 优化 Windows EXE、脚本版和 Mac 的更新检查。优先查询最新正式版，等待 2.5 秒仍无结果时提前尝试备用查询，保留渠道限制与下载校验。

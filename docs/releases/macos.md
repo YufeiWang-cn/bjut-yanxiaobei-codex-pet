@@ -2,11 +2,9 @@
 
 当前源码 **0.3.1**。本包供自行构建使用。Mac 版本见 `macos-companion/package.json`，根目录 `VERSION.txt` 记录共享脚本版本 0.3.1。双击根目录 **START-HERE.html** 阅读分步指南，Mac 应用版说明见 `macos-companion/START-HERE.html`。
 
-本分支的 0.3.1 尚未发布。下载链接指向 0.3.0 正式版。
+**直接使用应用**时可在 [v0.3.1 正式版发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 下载对应芯片的 DMG 或完整应用 ZIP。Apple Silicon 选 `arm64`，Intel 选 `x64`，对照 `SHA256SUMS.txt` 校验后安装。无架构后缀的 `bjut-yanxiaobei-macos.zip` 是本源码包。
 
-**直接使用应用**时可在 [v0.3.0 正式版发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0) 下载对应芯片的 DMG 或完整应用 ZIP。Apple Silicon 选 `arm64`，Intel 选 `x64`，对照 `SHA256SUMS.txt` 校验后安装。无架构后缀的 `bjut-yanxiaobei-macos.zip` 是本源码包。
-
-已安装 beta.4、rc.1、rc.2 或 rc.3 的用户可右键选择“检查更新”，核对目标为 0.3.0 后点“立即更新”。没有提供应用内更新时，退出旧桌宠，保留原应用与设置，打开新 DMG 或完整解压的应用 ZIP 中的 `BJUT YanXiaoBei.app`，核对版本和安装位置后选“升级并启动”。
+已安装 0.3.0、beta.4、rc.1、rc.2 或 rc.3 的用户可右键选择“检查更新”，核对目标为 0.3.1 后点“立即更新”。没有提供应用内更新时，退出旧桌宠，保留原应用与设置，打开新 DMG 或完整解压的应用 ZIP 中的 `BJUT YanXiaoBei.app`，核对版本和安装位置后选“升级并启动”。
 
 个人制作，非官方产品。要求 macOS 13+ 和已登录的 Codex。默认使用本地临时签名，Developer ID 签名、Apple 公证、登录项实机验收待完成。遇到系统拦截时先核验来源，不要绕过 Gatekeeper。
 
