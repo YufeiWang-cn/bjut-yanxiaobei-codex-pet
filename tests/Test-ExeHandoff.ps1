@@ -39,13 +39,20 @@ function Edit-FixtureSource([string]$relative,[string]$old,[string]$replacement)
 foreach ($unit in 'Program','Desktop','setup\Installation','setup\InstallIdentity','setup\Migration') {
     Edit-FixtureSource "windows-exe\$unit.cs" '4E8F21B3' $id
 }
-Edit-FixtureSource 'windows-exe\Program.cs' 'if (test) return SelfTest.Run' 'if (args is ["--fixture"]) return UpdateFixture.Go(); if (test) return SelfTest.Run'
+Edit-FixtureSource 'windows-exe\Program.cs' 'if (test) return SelfTest.Run' 'if (args is ["--fixture"]) return UpdateFixture.Go(); if (args is ["--fixture-follow"]) return UpdateFixture.Follow(false); if (watcher) return UpdateFixture.Follow(true); if (test) return SelfTest.Run'
+# Only the explicitly selected temporary profile can run the process handoff.
+# Keep the actual anonymous pipes and mutex code, stop before any Codex probing.
+Edit-FixtureSource 'windows-exe\UpdateFixture.cs' '__FOLLOW_ID__' $id
+Edit-FixtureSource 'windows-exe\Desktop.cs' 'isolated = startupOverride != null || !data.Equals(defaults, StringComparison.OrdinalIgnoreCase);' 'isolated = !UpdateFixture.IsFollowSandbox(data, startupOverride);'
+Edit-FixtureSource 'windows-exe\Desktop.cs' 'Console.WriteLine("READY");' 'if (UpdateFixture.RejectWatcher()) return; Console.WriteLine("READY");'
+Edit-FixtureSource 'windows-exe\Desktop.cs' 'while (IsFollowing)' 'if (UpdateFixture.ObserveWatcher()) return; while (IsFollowing)'
 Edit-FixtureSource 'windows-exe\UpdatePrompt.cs' 'StartAsync(version, meter, stop.Token)' 'StartAsync(version, meter, stop.Token, UpdateFixture.Client)'
 Edit-FixtureSource 'windows-exe\UpdatePrompt.cs' 'status("更新未完成");' 'if (prompt.failure != null) throw new Exception(prompt.failure);'
 Edit-FixtureSource 'windows-exe\UpdatePrompt.cs' '{ Owner = owner }' '{ Owner = owner, Opacity = 0, ShowInTaskbar = false, ShowActivated = false }'
 Edit-FixtureSource 'windows-exe\Updates.cs' 'var dialog = CreateDialog(result);' 'var dialog = CreateDialog(result); dialog.Opacity = 0; dialog.ShowActivated = false; dialog.ShowInTaskbar = false;'
 Edit-FixtureSource 'windows-exe\Program.cs' 'using var desktop = new Desktop(root);' 'root = Path.Combine(UpdateFixture.Root, "prefs"); using var desktop = new Desktop(root);'
 Edit-FixtureSource 'windows-exe\Program.cs' 'using var pet = new PetWindow(root, desktop);' 'using var pet = new PetWindow(root, desktop); pet.FixtureStart();'
+Edit-FixtureSource 'windows-exe\PetWindow.cs' 'bridge.Start();' 'if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YXB_FIXTURE"))) bridge.Start();'
 Edit-FixtureSource 'windows-exe\setup\Upgrade.cs' 'Installation.FromImage(parent.MainModule.FileName)' 'Installation.FromImage(parent.MainModule.FileName, Environment.GetEnvironmentVariable("YXB_FIXTURE"))'
 Edit-FixtureSource 'windows-exe\setup\Upgrade.cs' 'MessageBox.Show(message, "燕小北更新未完成", MessageBoxButton.OK, MessageBoxImage.Warning);' 'File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("YXB_FIXTURE"), "rollback"), message);'
 # Remove only the final self-test invocation from this disposable script.
@@ -89,6 +96,23 @@ $null = New-Item -ItemType Directory -Path (Join-Path $work 'prefs'),(Join-Path 
 $preferences = Join-Path $work 'prefs\ui-settings.json'
 [IO.File]::WriteAllText($preferences,'{"tasksVisible":true,"quotaVisible":false,"extra":7}')
 $prefHash = (Get-FileHash -LiteralPath $preferences).Hash
+$follow = [Diagnostics.ProcessStartInfo]::new((Join-Path $portable 'YanXiaoBei.exe'),'--fixture-follow')
+$follow.WorkingDirectory = $portable
+$follow.UseShellExecute = $false
+$follow.CreateNoWindow = $true
+$follow.Environment['YXB_FIXTURE'] = $work
+$follow.Environment['TEMP'] = $follow.Environment['TMP'] = Join-Path $work 'temp'
+$follow.Environment['DOTNET_BUNDLE_EXTRACT_BASE_DIR'] = Join-Path $work 'extract'
+$follow.Environment['YANXIAOBEI_DATA_DIR'] = Join-Path $work 'switch-data'
+$null = $follow.Environment.Remove('YANXIAOBEI_FOLLOW_HANDOFF')
+$child = [Diagnostics.Process]::Start($follow)
+try {
+    if (!$child.WaitForExit(60000)) { throw 'Fixture follow timeout' }
+    if ($child.ExitCode -ne 0) { throw [IO.File]::ReadAllText((Join-Path $work 'follow-failed')) }
+    if (!(Test-Path -LiteralPath (Join-Path $work 'follow-passed')) -or
+        $prefHash -cne (Get-FileHash -LiteralPath $preferences).Hash) { throw 'Follow switch verification failed' }
+    Write-Output 'PASS isolated watcher rejection rollback, READY/FOLLOW process handoff and shutdown'
+} finally { $child.Dispose() }
 $note = Join-Path $portable 'note.txt'
 [IO.File]::WriteAllText($note,'personal')
 foreach ($fail in $true,$false) {

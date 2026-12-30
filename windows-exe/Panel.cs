@@ -29,6 +29,9 @@ internal sealed partial class PetWindow
     private bool activityOffline;
     private QuotaView? lastQuota;
     private string? panelErrorScope;
+    private bool hideTaskTitles;
+    private long transientUntil = 0;
+    private Action<int, int>? onCompletion = null;
 
     private static JsonElement PanelField(JsonElement obj, string name) =>
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var value) ? value : default;
@@ -244,6 +247,10 @@ internal sealed partial class PetWindow
         // Ignore heartbeat timestamps; unchanged rows keep keyboard focus and layout.
         var rows = Control<StackPanel>("TaskListPanel").Children;
         int oldSize = taskRows.Count;
+        int ready = 0, failed = 0;
+        var running = !recovering && onCompletion != null && oldSize > 0
+            ? taskRows.Where(t => t.State is "active" or "waiting").Select(t => t.Id).ToHashSet(StringComparer.Ordinal)
+            : null;
         int index = 0;
         if (tasks.ValueKind == JsonValueKind.Array)
         {
@@ -252,14 +259,19 @@ internal sealed partial class PetWindow
                 if (task.ValueKind != JsonValueKind.Object) continue;
                 var row = new TaskRow(PanelString(task, "id"), PanelString(task, "title"),
                     PanelString(task, "state"), PanelString(task, "label"), PanelString(task, "kindLabel", "Codex"));
+                if (row.Id.Length > 0 && row.State is "ready" or "failed" && running?.Remove(row.Id) == true)
+                {
+                    if (row.State == "ready") ready++;
+                    else failed++;
+                }
                 if (index >= taskRows.Count)
                 {
-                    rows.Add(CreateTaskButton(row));
+                    rows.Add(CreateTaskButton(row, index));
                     taskRows.Add(row);
                 }
                 else if (taskRows[index] != row)
                 {
-                    var replacement = CreateTaskButton(row);
+                    var replacement = CreateTaskButton(row, index);
                     rows.RemoveAt(index);
                     rows.Insert(index, replacement);
                     taskRows[index] = row;
@@ -272,6 +284,7 @@ internal sealed partial class PetWindow
             rows.RemoveRange(index, oldSize - index);
             taskRows.RemoveRange(index, oldSize - index);
         }
+        if (ready + failed > 0) onCompletion?.Invoke(ready, failed);
         if (!recovering && index == oldSize) return;
         Control<TextBlock>("TaskTrayCount").Text = $"{index} 项";
         var empty = Control<TextBlock>("TaskTrayEmpty");
@@ -281,8 +294,17 @@ internal sealed partial class PetWindow
 
     private static readonly FontFamily taskFont = new("Microsoft YaHei UI");
 
-    private Button CreateTaskButton(TaskRow task)
+    private void MaskTitles(bool enabled)
     {
+        hideTaskTitles = enabled;
+        var rows = Control<StackPanel>("TaskListPanel").Children;
+        rows.Clear();
+        for (int i = 0; i < taskRows.Count; i++) rows.Add(CreateTaskButton(taskRows[i], i));
+    }
+
+    private Button CreateTaskButton(TaskRow task, int index)
+    {
+        if (hideTaskTitles) task = task with { Title = $"任务 {index + 1}" };
         (uint dot, uint text) = task.State switch
         {
             "waiting" => (0xffffd166, 0xffffda80),
@@ -419,17 +441,19 @@ internal sealed partial class PetWindow
         });
     }
 
-    private void ShowQuotaStatus(QuotaView quota)
+    private void ShowQuotaStatus(QuotaView quota, DateTimeOffset? now = null)
     {
         string when = "更新时间未知";
         if (quota.Fetched is DateTimeOffset timestamp)
         {
-            long age = (long)(DateTimeOffset.UtcNow - timestamp).TotalSeconds;
+            long age = (long)((now ?? DateTimeOffset.UtcNow) - timestamp).TotalSeconds;
             when = age switch
             {
+                < -5 => "请核对系统时间",
                 < 10 => "刚刚更新",
                 < 60 => $"{age} 秒前更新",
-                < 3600 => $"{age / 60} 分钟前更新",
+                <= 150 => $"{age / 60} 分钟前更新",
+                < 3600 => $"已过期 · {age / 60} 分钟前",
                 _ => timestamp.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)
             };
         }
@@ -451,10 +475,11 @@ internal sealed partial class PetWindow
         control.ToolTip = meter.ResetAt is DateTimeOffset time ? $"{label}于 {time.ToLocalTime():yyyy-MM-dd HH:mm} 重置" : null;
     }
 
-    private void UpdateCountdowns()
+    private void UpdateCountdowns(DateTimeOffset? now = null)
     {
         if (lastQuota is not QuotaView q) return;
         Control<TextBlock>("FiveHourReset").Text = FormatCountdown(q.FiveHours.ResetAt);
         Control<TextBlock>("WeeklyReset").Text = FormatCountdown(q.Week.ResetAt);
+        if (panelErrorScope == null && Environment.TickCount64 >= transientUntil) ShowQuotaStatus(q, now);
     }
 }

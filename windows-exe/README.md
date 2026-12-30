@@ -1,13 +1,19 @@
-# 燕小北 Windows EXE · 0.3.1
+# 燕小北 Windows EXE · 0.3.2
+
+本分支的 0.3.2 尚未发布。下载链接指向 0.3.1 正式版。
 
 [Windows x64 正式版 0.3.1](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 提供 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64-Setup.exe)、[便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64.zip) 和 [校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/SHA256SUMS.txt)。已使用 0.3.0、rc.1、rc.2 或 rc.3 时，可从右键菜单选择“检查更新”，核对版本后点“立即更新”。[查看安装、诊断和卸载图解](../docs/PREVIEW.md)。
+
+右键“显示与提醒”可隐藏任务标题、选择 80%、100% 或 120% 缩放，也可开启静默的系统完成通知。默认显示标题，缩放 100%，通知关闭。系统通知只包含新完成或出错的任务数量。显示器或工作区变化后，桌宠会重新核对位置。
+
+刷新异常时，先用“运行诊断”查看运行方式、跟随归属和最近的额度数据，再按需选择“重新连接数据服务”。桌宠只重启自己的连接，保留面板、位置及 Codex 中的任务。
 
 应用内置 .NET 10 和 Node.js。安装、更新和卸载使用 Windows 的 .NET Framework 4.8，更新和卸载时还会调用系统自带的 Windows PowerShell 5.1 清理临时文件。安装版与便携版任选其一。当前 EXE 未签名，手动下载时请核对来源，并对照同一版本的 `SHA256SUMS.txt` 校验文件。
 
 ## 安装和首次启动
 
 1. 保持 Codex 桌面端运行并登录。如果正在使用旧版燕小北，右键角色选择“关闭桌宠”。无需删除旧目录。
-2. 双击本版 `YanXiaoBei-0.3.1-win-x64-Setup.exe`。首次安装默认使用 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，重装默认使用上次登记的位置。也可输入完整路径或点“浏览”选择文件夹。选中或输入盘符根目录（如 `D:\`）时，向导会自动补全为 `D:\BJUT-YanXiaoBei`。选具体文件夹时直接使用该文件夹。程序只对当前用户生效，无需管理员权限。
+2. 双击正式版 `YanXiaoBei-0.3.1-win-x64-Setup.exe`。首次安装默认使用 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，重装默认使用上次登记的位置。也可输入完整路径或点“浏览”选择文件夹。选中或输入盘符根目录（如 `D:\`）时，向导会自动补全为 `D:\BJUT-YanXiaoBei`。选具体文件夹时直接使用该文件夹。程序只对当前用户生效，无需管理员权限。
 3. 核对跟随选项和桌面快捷方式，点击“安装”。已安装时可点“重新安装”修复缺失的程序文件。
 4. 选“立即启动”或从开始菜单打开“燕小北”。若只点“完成”且开启了跟随，下一次打开 Codex 时会自动启动。
 
@@ -30,7 +36,7 @@
 
 - 脚本版、便携版和安装版共用当前用户的 `%LOCALAPPDATA%\BJUT-YanXiaoBei`。不用选择旧目录。安装时原样保留窗口位置、额度气泡和任务面板开关、已忽略的更新版本与本地状态缓存。后续修改偏好会影响共用它的其他版本。Codex 账号文件和会话不参与迁移。
 - 新用户默认跟随 Codex 启动。已有用户默认沿用原来的选择。保持勾选会让安装版接管原来的跟随入口，取消勾选会关闭共用的跟随开关。遇到同名的其他应用快捷方式，请先改名或取消对应选项。
-- 试用其他 EXE 时会保留原来有效的跟随入口。希望改用当前副本时，先关闭跟随，等待至少 3 秒再开启。
+- 试用其他 EXE 时会保留原来有效的跟随入口。若要切换，0.3.2 起可右键目标 EXE 桌宠，选择“切换到当前副本跟随”。该项只在检测到其他有效跟随入口时显示。脚本版和旧版仍可先关闭跟随，等待至少 3 秒再开启。
 - 安装版从 0.3.1 起不再为卸载保存旧跟随入口。安装或迁移失败时，程序仍会尝试回滚程序文件、系统登记、快捷方式和设置。若提示回滚不完整，请保留提示的备份目录。
 - 同一时间只能运行一个燕小北。桌宠右键菜单中的“运行诊断”会检查本机运行环境、任务、额度和 GitHub，报告不包含会话标题、账号、路径或原始错误。
 
@@ -52,7 +58,7 @@
 
 **从 0.3.1 起**，卸载只移除登记的安装版及其快捷方式，关闭该安装版的跟随启动。即使保留设置，也不会恢复旧入口或启动旧桌宠。已经切换到其他副本的跟随入口及跟随状态保持不变。
 
-**手动切回**。请打开脚本版的 `windows-companion/Start.vbs` 或便携版的 `YanXiaoBei.exe`，右键开启“跟随 Codex 启动”。如果已经勾选但希望改用当前副本，请先关闭该选项，等待至少 3 秒再开启。
+**手动切回**。如选用新版 EXE，优先使用“切换到当前副本跟随”。请打开脚本版的 `windows-companion/Start.vbs` 或便携版的 `YanXiaoBei.exe`，右键开启“跟随 Codex 启动”。若要切换，0.3.2 起可右键目标 EXE 桌宠，选择“切换到当前副本跟随”。该项只在检测到其他有效跟随入口时显示。脚本版和旧版仍可先关闭跟随，等待至少 3 秒再开启。
 
 移走便携版前，若它正在跟随，请先取消跟随，等待至少 3 秒再关闭桌宠。更多操作见 [离线使用说明](START-HERE.html)。
 
@@ -64,7 +70,7 @@
 pwsh -NoProfile -File scripts/Build-WindowsExe.ps1
 pwsh -NoProfile -STA -File tests/test-exe-parity.ps1
 pwsh -NoProfile -File tests/Test-FollowRestore.ps1
-$folder = 'dist/0.3.1/YanXiaoBei-0.3.1-win-x64'
+$folder = 'dist/0.3.2/YanXiaoBei-0.3.1-win-x64'
 pwsh -NoProfile -File tests/Test-WindowsSetup.ps1 -Setup "$folder-Setup.exe"
 pwsh -NoProfile -File tests/Test-ExeHandoff.ps1 -Baseline $folder
 pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $folder

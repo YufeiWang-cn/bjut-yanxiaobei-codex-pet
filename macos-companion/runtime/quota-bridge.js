@@ -8,8 +8,12 @@ const { dataDirectory, codexProfileRoots, macCodexCandidates, desktopLogDirector
 let nextId = 10;
 let initialized = false;
 let shuttingDown = false;
-let buffer = '';
 let appServer = null;
+let initializeBy = 0;
+let lastManualRefreshAt = -Infinity;
+let lastReconnectAt = -Infinity;
+let lastPollAt = 0;
+let idleSince = Date.now();
 let quotaInFlight = false;
 let quotaRefreshQueued = false;
 let quotaEventRevision = 0;
@@ -33,7 +37,7 @@ let appServerRestartAttempts = 0;
 let resolvedCodexExecutable = null;
 
 const pending = new Map();
-const quotaRequestRevisions = new Map();
+const consecutiveTimeouts = { quota: 0, threads: 0 };
 const activity = new Map();
 const previousQuotaTaskStates = new Map();
 const ledger = new ActivityLedger(activity, acceptThreadEvent);
@@ -46,10 +50,11 @@ const approvalThreads = new Map();
 const reviewerByThread = new Map();
 const manualWaitingThreads = new Set();
 const runtimeStatusByThread = new Map();
+const interruptedRuntimeTasks = new WeakSet();
 const observedThreads = new Set();
 const monitorStartedAt = Date.now();
 const threadMetadata = new Map();
-const BRIDGE_VERSION = '0.3.1';
+const BRIDGE_VERSION = '0.3.2';
 const READY_TTL_MS = 10 * 60 * 1000;
 const ACTIVE_STALE_MS = 12 * 60 * 60 * 1000;
 const MAX_REMOVED_THREADS = 256;
@@ -57,6 +62,11 @@ const removedThreads = new Map();
 const LOG_SCAN_BYTES = 4 * 1024 * 1024;
 const ACTIVE_POLL_MS = 200;
 const IDLE_POLL_MS = 500;
+const LONG_IDLE_POLL_MS = 1000;
+const LONG_IDLE_AFTER_MS = 60_000;
+const WAKE_GAP_MS = 15_000;
+const INITIALIZE_TIMEOUT_MS = 12_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 const RECENT_SESSION_SCAN_MS = 3000;
 const LOG_DISCOVERY_MS = 1000;
 const LOG_DIRECTORY_CACHE_MS = 30 * 1000;
@@ -181,6 +191,8 @@ function diagnosticsSnapshot() {
     polling: {
       activeMs: ACTIVE_POLL_MS,
       idleMs: IDLE_POLL_MS,
+      longIdleMs: LONG_IDLE_POLL_MS,
+      requestTimeoutMs: REQUEST_TIMEOUT_MS,
       recentSessionScanMs: RECENT_SESSION_SCAN_MS,
       session: { ...sessionReader.lastPoll },
       sessionIndex: { ...sessionIndexReader.lastPoll },
@@ -239,7 +251,10 @@ function send(message) {
 function request(method, params, kind) {
   if (!initialized) return;
   const id = nextId++;
-  pending.set(id, kind);
+  pending.set(id, {
+    kind, sentAt: Date.now(), quotaRevision: quotaEventRevision,
+    changedStatuses: kind === 'threads' ? new Set() : null,
+  });
   send({ id, method, ...(params === undefined ? {} : { params }) });
   return id;
 }
@@ -248,8 +263,7 @@ function readRateLimits(queueIfBusy = false) {
   if (quotaInFlight) { if (queueIfBusy) quotaRefreshQueued = true; return; }
   quotaInFlight = true;
   lastQuotaRequestAt = Date.now();
-  const id = request('account/rateLimits/read', undefined, 'quota');
-  quotaRequestRevisions.set(id, quotaEventRevision);
+  request('account/rateLimits/read', undefined, 'quota');
 }
 function readThreads() {
   if (!initialized || threadsInFlight) return;
@@ -414,7 +428,7 @@ function forgetApprovals(threadId) {
 function cleanTitle(value) {
   return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
-function rememberThreads(result) {
+function rememberThreads(result, query) {
   if (!result || !Array.isArray(result.data)) return;
   for (const thread of result.data) {
     if (!thread || !thread.id || threadHidden(thread.id)) continue;
@@ -437,6 +451,10 @@ function rememberThreads(result) {
       updatedAt: Number.isFinite(thread.updatedAt) ? thread.updatedAt * 1000 : 0,
       kind: 'codex',
     });
+    // A list may have been collected before a live status change or completion.
+    // Keep useful titles, but never let that older snapshot undo the newer event.
+    if (query && (query.changedStatuses.has(thread.id) ||
+        ledger.latest.get(thread.id)?.lastEventAt > query.sentAt)) continue;
     applyRuntimeStatus(thread.id, thread.status, Date.now());
   }
 }
@@ -471,7 +489,13 @@ function applyRuntimeStatus(threadId, status, timestamp = Date.now()) {
   if (type === 'active') {
     observedThreads.add(threadId);
     if (!sessionReader.isRoot(threadId)) sessionReader.classify(threadId, {source:'appServer'});
-    if (waiting) { manualWaitingThreads.add(threadId); ledger.wait(threadId, timestamp, 'app-server-status'); }
+    if (waiting) {
+      // Another turn can reach its first question before its start log is visible.
+      // Only a live active status has this authority, not a replayed approval log.
+      if (ledger.latest.get(threadId)?.terminal) markActive(threadId, timestamp);
+      manualWaitingThreads.add(threadId);
+      ledger.wait(threadId, timestamp, 'app-server-status');
+    }
     else {
       manualWaitingThreads.delete(threadId);
       const item = ledger.latest.get(threadId);
@@ -481,7 +505,11 @@ function applyRuntimeStatus(threadId, status, timestamp = Date.now()) {
   } else {
     manualWaitingThreads.delete(threadId);
     if (type === 'systemerror') markFailed(threadId, timestamp);
-    else if (previous?.startsWith('active:')) markReady(threadId, timestamp);
+    // The first idle after reconnect completes only the exact task previously
+    // seen active by the service, never a newer local turn in the same thread.
+    else if (previous?.startsWith('active:') || (type === 'idle' && interruptedRuntimeTasks.has(live))) {
+      markReady(threadId, timestamp);
+    }
   }
 }
 
@@ -769,9 +797,11 @@ function pollDesktopActivity() {
 }
 
 function handleMessage(message) {
-  if (message.id === 1 && message.result) {
+  if (message.id === 1) {
+    if (initialized || !initializeBy) return;
+    if (!message.result) { disconnect('Codex 数据服务初始化失败，正在自动重连'); return; }
+    initializeBy = 0;
     initialized = true;
-    appServerRestartAttempts = 0;
     sourceSucceeded('appServer');
     if (combinedState.error?.scope === 'bridge') combinedState.error = null;
     if (message.result.codexHome) {
@@ -783,23 +813,27 @@ function handleMessage(message) {
     send({ method: 'initialized' });
     readRateLimits();
     readThreads();
+    emitPetState();
     return;
   }
-  if (message.id && pending.has(message.id)) {
-    const kind = pending.get(message.id);
+  if (message.id != null) {
+    const query = pending.get(message.id);
+    if (!query) return; // A superseded or timed-out response.
+    const { kind } = query;
     pending.delete(message.id);
-    const quotaRequestRevision = quotaRequestRevisions.get(message.id);
-    quotaRequestRevisions.delete(message.id);
+    consecutiveTimeouts[kind] = 0;
+    appServerRestartAttempts = 0;
     if (kind === 'quota') {
       quotaInFlight = false;
-      const stale = quotaRequestRevision !== quotaEventRevision;
+      const stale = query.quotaRevision !== quotaEventRevision;
       // One catch-up read per connection if a partial push beat the initial
       // response. Never let a superseded error hide a newer notification.
       if (stale && initialQuotaRetryAvailable) quotaRefreshQueued = true;
       initialQuotaRetryAvailable = false;
       if (quotaRefreshQueued) {
         quotaRefreshQueued = false;
-        setTimeout(readRateLimits, 0);
+        const owner = appServer;
+        setTimeout(() => { if (owner === appServer && !shuttingDown) readRateLimits(); }, 0);
       }
       if (stale) return;
     }
@@ -819,7 +853,7 @@ function handleMessage(message) {
     if (kind === 'threads' && message.result) {
       if (threadsError) { threadsError = null; lastStatePayload = ''; }
       sourceSucceeded('appServer');
-      rememberThreads(message.result);
+      rememberThreads(message.result, query);
       readSessionIndexTitles();
       if (combinedState.error?.scope === 'threads') combinedState.error = null;
       emitPetState();
@@ -843,6 +877,7 @@ function handleMessage(message) {
     const threadId = message.params?.threadId;
     if (threadHidden(threadId)) return;
     if (threadId && (threadMetadata.has(threadId) || sessionReader.isRoot(threadId))) {
+      for (const query of pending.values()) query.changedStatuses?.add(threadId);
       applyRuntimeStatus(threadId, message.params.status, Date.now());
       emitPetState();
     } else readThreads();
@@ -850,14 +885,73 @@ function handleMessage(message) {
 }
 
 function resetAppServerConnection() {
+  initializeBy = 0;
   initialized = false;
   quotaInFlight = false;
   quotaRefreshQueued = false;
   initialQuotaRetryAvailable = true;
   threadsInFlight = false;
   pending.clear();
-  quotaRequestRevisions.clear();
+  consecutiveTimeouts.quota = consecutiveTimeouts.threads = 0;
+  for (const [id, status] of runtimeStatusByThread) {
+    const item = activity.get(id);
+    if (item && !item.terminal && status.startsWith('active:')) interruptedRuntimeTasks.add(item);
+  }
   runtimeStatusByThread.clear();
+  if (quotaAfterTurnTimer) clearTimeout(quotaAfterTurnTimer);
+  quotaAfterTurnTimer = null;
+}
+// Check deadlines on the existing activity tick. No extra timers per request,
+// and a missing response cannot permanently occupy a refresh slot.
+function checkRequests(now) {
+  if (initializeBy && now >= initializeBy) {
+    disconnect('Codex 数据服务初始化超时，正在自动重连');
+    return;
+  }
+  for (const [id, query] of pending) {
+    if (now - query.sentAt < REQUEST_TIMEOUT_MS) continue;
+    pending.delete(id);
+    const { kind } = query;
+    const label = kind === 'quota' ? '额度查询' : '会话列表';
+    if (++consecutiveTimeouts[kind] > 1) {
+      disconnect('Codex ' + label + '持续超时，正在自动重连');
+      return;
+    }
+    if (kind === 'threads') {
+      threadsInFlight = false;
+      threadsError = true;
+      sourceFailed('appServer', 'thread/list timeout');
+      readThreads();
+    } else {
+      quotaRefreshQueued = quotaInFlight = false;
+      readRateLimits();
+      if (query.quotaRevision !== quotaEventRevision) continue;
+    }
+    persist({ type: 'error', scope: kind, message: 'Codex ' + label + '超时，正在重试' });
+  }
+}
+function disconnect(reason, immediate = false) {
+  if (shuttingDown) return;
+  // Only release the private child created by this bridge. Detach first:
+  // buffered output, pipe errors and exit can all arrive after a replacement.
+  const child = appServer;
+  appServer = null;
+  resetAppServerConnection();
+  if (child) {
+    try { child.stdin.end(); } catch {}
+    try { if (child.exitCode == null && child.signalCode == null) child.kill(); } catch {}
+  }
+  sourceFailed('appServer', reason);
+  lastStatePayload = '';
+  emitPetState();
+  if (immediate) {
+    if (appServerRestartTimer) clearTimeout(appServerRestartTimer);
+    appServerRestartTimer = null;
+    startAppServer();
+  } else {
+    persist({ type: 'error', scope: 'bridge', message: reason });
+    scheduleAppServerRestart();
+  }
 }
 function scheduleAppServerRestart() {
   if (shuttingDown || appServerRestartTimer) return;
@@ -869,39 +963,39 @@ function scheduleAppServerRestart() {
   }, delay);
 }
 function startAppServer() {
+  if (shuttingDown || appServer) return;
   resetAppServerConnection();
   resolvedCodexExecutable = findCodexExecutable();
-  appServer = spawn(resolvedCodexExecutable, ['app-server', '--stdio'], {
-    stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
-  });
-  appServer.stdout.setEncoding('utf8');
-  appServer.stdout.on('data', (chunk) => {
+  try {
+    appServer = spawn(resolvedCodexExecutable, ['app-server', '--stdio'], {
+      stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+    });
+  } catch (error) {
+    disconnect(error.message);
+    return;
+  }
+  const child = appServer;
+  let buffer = '';
+  initializeBy = Date.now() + INITIALIZE_TIMEOUT_MS;
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => {
+    if (shuttingDown || child !== appServer) return;
     buffer += chunk;
     let newline;
-    while ((newline = buffer.indexOf('\n')) >= 0) {
+    while (child === appServer && (newline = buffer.indexOf('\n')) >= 0) {
       const line = buffer.slice(0, newline).trim();
       buffer = buffer.slice(newline + 1);
       if (!line) continue;
       try { handleMessage(JSON.parse(line)); } catch {}
     }
   });
-  appServer.stderr.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
   // Drain diagnostics without copying account or conversation details into the UI.
-  appServer.stderr.on('data', () => {});
-  appServer.on('error', (error) => {
-    sourceFailed('appServer', error);
-    persist({ type: 'error', scope: 'bridge', message: error.message });
-    scheduleAppServerRestart();
-  });
-  appServer.on('exit', (code) => {
-    resetAppServerConnection();
-    sourceFailed('appServer', 'exit ' + (code == null ? 'unknown' : code));
-    lastStatePayload = '';
-    emitPetState();
-    if (!shuttingDown) {
-      persist({ type: 'error', scope: 'bridge', message: 'Codex 数据服务已退出，燕小北正在自动重连 (' + (code == null ? 'unknown' : code) + ')' });
-      scheduleAppServerRestart();
-    }
+  child.stderr.on('data', () => {});
+  const failed = error => { if (child === appServer) disconnect(error.message); };
+  for (const stream of [child, child.stdin, child.stdout, child.stderr]) stream.on('error', failed);
+  child.on('exit', (code) => {
+    if (child === appServer) disconnect('Codex 数据服务已退出，燕小北正在自动重连 (' + (code ?? 'unknown') + ')');
   });
   send({
     id: 1, method: 'initialize',
@@ -914,7 +1008,21 @@ function startAppServer() {
 
 function handleCommand(command) {
   if (command === 'shutdown') { shutdown(); return; }
-  if (command === 'refresh') { readRateLimits(true); readThreads(); pollDesktopActivity(); }
+  if (shuttingDown) return;
+  const now = Date.now();
+  if (command === 'reconnect') {
+    if (now >= lastReconnectAt && now - lastReconnectAt < 2000) return;
+    lastReconnectAt = now;
+    disconnect('正在重新连接 Codex 数据服务', true);
+    return;
+  }
+  if (command === 'refresh') {
+    if (now >= lastManualRefreshAt && now - lastManualRefreshAt < 1000) return;
+    lastManualRefreshAt = now;
+    readRateLimits(true);
+    readThreads();
+    pollDesktopActivity();
+  }
   if (command === 'clear-ready') {
     for (const [threadId, item] of activity) {
       if (item.state === 'ready' || item.state === 'failed') activity.delete(threadId);
@@ -922,6 +1030,31 @@ function handleCommand(command) {
     lastStatePayload = '';
     emitPetState();
   }
+}
+
+function pollDelay(now) {
+  const busy = [...activity.values()].some(item => !item.terminal);
+  if (busy) { idleSince = now; return ACTIVE_POLL_MS; }
+  const idleDelay = now - idleSince >= LONG_IDLE_AFTER_MS ? LONG_IDLE_POLL_MS : IDLE_POLL_MS;
+  return Math.min(idleDelay, Math.max(ACTIVE_POLL_MS, lastHeartbeatAt + 5000 - now));
+}
+function pollTick() {
+  const now = Date.now();
+  if (lastPollAt && (now < lastPollAt || now - lastPollAt > WAKE_GAP_MS)) {
+    // Sleep or a backwards clock jump can leave stale requests, log discovery
+    // timers and quota timestamps. Read local activity again immediately.
+    idleSince = now;
+    lastRecentSessionSweepAt = lastLogDiscoveryAt = logDirectoriesExpireAt = 0;
+    sessionReader.scannedAt = sessionReader.recentCacheAt = 0;
+    lastStatePayload = '';
+    readSessionIndexTitles();
+    // The periodic quota or thread timer may already have fired on resume.
+    const stale = [...pending.values()].some(q => now - q.sentAt >= REQUEST_TIMEOUT_MS || q.sentAt > now);
+    if (!initialized || stale) disconnect('唤醒后重新连接 Codex 数据服务', true);
+    else { readRateLimits(); readThreads(); }
+  } else checkRequests(now);
+  lastPollAt = now;
+  pollDesktopActivity();
 }
 
 // Keep this marker for the isolated bridge tests (no process startup in tests).
@@ -952,6 +1085,7 @@ process.on('exit', () => { try { if (appServer) appServer.kill(); } catch {} });
 
 restoreRemovals();
 readSessionIndexTitles();
+lastPollAt = Date.now();
 pollDesktopActivity();
 startAppServer();
 const quotaTimer = setInterval(() => {
@@ -960,12 +1094,11 @@ const quotaTimer = setInterval(() => {
 }, 5000);
 function scheduleActivityPoll() {
   if (shuttingDown) return;
-  const busy = [...activity.values()].some(item => item.state === 'active' || item.state === 'waiting');
   activityTimer = setTimeout(() => {
     activityTimer = null;
-    pollDesktopActivity();
+    pollTick();
     scheduleActivityPoll();
-  }, busy ? ACTIVE_POLL_MS : IDLE_POLL_MS);
+  }, pollDelay(Date.now()));
 }
 scheduleActivityPoll();
 const threadTimer = setInterval(() => {

@@ -4,9 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32.SafeHandles;
@@ -257,6 +257,8 @@ internal sealed class Desktop : IDisposable
     public bool IsFollowing => File.Exists(enabledPath);
     public bool IsOtherFollow { get; private set; }
     public bool LegacyWatcherActive => !isolated && MutexExists(WatcherMutex) && !MutexExists(ExeWatcherMutex);
+    private int switching;
+    internal bool SwitchingFollow => Volatile.Read(ref switching) != 0;
 
     private static bool MutexExists(string name)
     {
@@ -284,57 +286,59 @@ internal sealed class Desktop : IDisposable
         return false;
     }
 
-    private LinkKind ShortcutKind()
+    private LinkKind ShortcutKind() => ShortcutKind(shortcutPath, out _);
+
+    private static LinkKind ShortcutKind(string file, out string path)
     {
-        if (!File.Exists(shortcutPath)) return LinkKind.Absent;
-        if ((File.GetAttributes(shortcutPath) & FileAttributes.ReparsePoint) != 0) return LinkKind.Foreign;
-        var link = (IShellLink)new ShellLink();
-        try
+        path = "";
+        if (!File.Exists(file)) return LinkKind.Absent;
+        if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) return LinkKind.Foreign;
+        var (target, args, description) = Setup.ShellLinks.Read(file);
+        if (description != Description) return LinkKind.Foreign;
+        if (args == "--watch" && Path.IsPathFullyQualified(target))
         {
-            ((IPersistFile)link).Load(shortcutPath, 0);
-            var buffer = new StringBuilder(32768);
-            link.GetDescription(buffer, buffer.Capacity);
-            if (buffer.ToString() != Description) return LinkKind.Foreign;
-            link.GetPath(buffer.Clear(), buffer.Capacity, 0, 4);
-            var path = buffer.ToString();
-            link.GetArguments(buffer.Clear(), buffer.Capacity);
-            var args = buffer.ToString();
-            if (args == "--watch")
-            {
-                if (path.Equals(Executable, StringComparison.OrdinalIgnoreCase)) return LinkKind.Current;
-                if (Path.GetFileName(path).Equals("YanXiaoBei.exe", StringComparison.OrdinalIgnoreCase))
-                    return MissingLocalExe(path) ? LinkKind.MissingExe : LinkKind.PreviousExe;
-            }
-            if (Path.GetFileName(path).Equals("wscript.exe", StringComparison.OrdinalIgnoreCase) &&
-                args.StartsWith('"') && args.EndsWith("\\windows-companion\\Start.vbs\" watch", StringComparison.OrdinalIgnoreCase))
-                return LinkKind.Legacy;
-            return LinkKind.Foreign;
+            path = target;
+            if (Setup.InstallIdentity.Same(path, Executable)) return LinkKind.Current;
+            if (Setup.InstallIdentity.Same(Path.GetFileName(path), "YanXiaoBei.exe"))
+                return MissingLocalExe(path) ? LinkKind.MissingExe : LinkKind.PreviousExe;
         }
-        finally { Marshal.FinalReleaseComObject(link); }
+        if (Setup.InstallIdentity.Same(target, Path.Combine(Environment.SystemDirectory, "wscript.exe")) &&
+            args.StartsWith('"') && args.EndsWith("\\windows-companion\\Start.vbs\" watch", StringComparison.OrdinalIgnoreCase) &&
+            args.IndexOf('"', 1) == args.Length - 7 && Path.IsPathFullyQualified(args[1..^7]))
+        {
+            path = args[1..^7];
+            return LinkKind.Legacy;
+        }
+        return LinkKind.Foreign;
     }
 
-    private void SaveShortcut(LinkKind expected)
+    // Re-read the owner when the menu opens. A portable copy can move after startup.
+    internal string? OtherFollowTarget()
+    {
+        IsOtherFollow = false;
+        if (!IsFollowing) return null;
+        var kind = ShortcutKind(shortcutPath, out var path);
+        IsOtherFollow = kind is LinkKind.PreviousExe or LinkKind.Legacy;
+        return IsOtherFollow ? path : null;
+    }
+
+    private void SaveShortcut(LinkKind expected, string? backup = null, string? previous = null)
     {
         var folder = Path.GetDirectoryName(shortcutPath)!;
         Directory.CreateDirectory(folder);
         var pending = Path.Combine(folder, ".yanxiaobei-" + Guid.NewGuid().ToString("N") + ".tmp");
-        var link = (IShellLink)new ShellLink();
         try
         {
-            link.SetPath(Executable);
-            link.SetArguments("--watch");
-            link.SetWorkingDirectory(Path.GetDirectoryName(Executable)!);
-            link.SetDescription(Description);
-            link.SetShowCmd(7);
-            ((IPersistFile)link).Save(pending, true);
-            if (ShortcutKind() != expected) throw new IOException("启动项已变化，请重新操作。");
-            File.Move(pending, shortcutPath, expected != LinkKind.Absent);
+            Setup.ShellLinks.Write(pending, Executable, "--watch", Description, true);
+            if (ShortcutKind(pending, out _) != LinkKind.Current)
+                throw new IOException("无法验证新的跟随入口。");
+            if (ShortcutKind(shortcutPath, out var target) != expected ||
+                (previous != null && !Setup.InstallIdentity.Same(target, previous)))
+                throw new IOException("启动项已变化，请重新操作。");
+            if (backup != null) File.Replace(pending, shortcutPath, backup);
+            else File.Move(pending, shortcutPath, expected != LinkKind.Absent);
         }
-        finally
-        {
-            Marshal.FinalReleaseComObject(link);
-            File.Delete(pending);
-        }
+        finally { File.Delete(pending); }
     }
 
     public void InitializeFollow()
@@ -352,7 +356,112 @@ internal sealed class Desktop : IDisposable
         SetFollow(true, kind);
     }
 
-    public void SetFollow(bool enabled) => SetFollow(enabled, ShortcutKind());
+    public void SetFollow(bool enabled)
+    {
+        if (SwitchingFollow) throw new InvalidOperationException("正在切换跟随入口，请稍候。");
+        SetFollow(enabled, ShortcutKind());
+    }
+
+    // Shell links require an STA. Never wait for another copy's polling loop on the UI thread.
+    internal Task SwitchFollowAsync(string previous, CancellationToken token,
+        Action? pausedForTest = null, Action? startingForTest = null)
+    {
+        if (!isolated && (pausedForTest != null || startingForTest != null))
+            throw new InvalidOperationException("测试需要独立的设置和启动目录。");
+        if (Interlocked.CompareExchange(ref switching, 1, 0) != 0)
+            throw new InvalidOperationException("正在切换跟随入口，请稍候。");
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            var worker = new Thread(() =>
+            {
+                Exception? error = null;
+                try
+                {
+                    using var guard = new Mutex(true, isolated ? null : Setup.InstallIdentity.SetupMutex, out bool owner);
+                    if (!owner) throw new InvalidOperationException("安装程序正在运行，请完成安装后重试。");
+                    try { SwitchOwner(previous, token, pausedForTest, startingForTest); }
+                    finally { guard.ReleaseMutex(); }
+                }
+                catch (Exception ex) { error = ex; }
+                finally { Volatile.Write(ref switching, 0); }
+                if (error == null) done.SetResult();
+                else done.SetException(error);
+            }) { Name = "燕小北跟随切换", IsBackground = true };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+        }
+        catch { Volatile.Write(ref switching, 0); throw; }
+        return done.Task;
+    }
+
+    private void SwitchOwner(string previous, CancellationToken token, Action? pausedForTest, Action? startingForTest)
+    {
+        var folder = Path.GetDirectoryName(shortcutPath)!;
+        Setup.InstallIdentity.SafeFolder(folder);
+        Setup.InstallIdentity.SafeFolder(data);
+        var kind = ShortcutKind(shortcutPath, out var owner);
+        if (kind is not (LinkKind.PreviousExe or LinkKind.Legacy) || !Setup.InstallIdentity.Same(previous, owner)
+            || !Setup.InstallIdentity.Regular(enabledPath))
+            throw new InvalidOperationException("跟随入口已变化，请重新打开右键菜单。");
+
+        string temp = ".yanxiaobei-" + Guid.NewGuid().ToString("N") + ".tmp";
+        string flag = Path.Combine(data, temp), backup = Path.Combine(folder, temp);
+        token.ThrowIfCancellationRequested();
+        // Keep the original marker byte-for-byte. The old script and EXE both stop
+        // themselves after seeing it absent. Never launch a target read from a link.
+        File.Move(enabledPath, flag);
+        try
+        {
+            if (isolated) pausedForTest?.Invoke();
+            else
+            {
+                var clock = Stopwatch.StartNew();
+                while (MutexExists(WatcherMutex))
+                {
+                    if (clock.ElapsedMilliseconds >= 8000)
+                        throw new IOException("原跟随程序尚未退出，请稍后重试。");
+                    if (token.WaitHandle.WaitOne(100)) token.ThrowIfCancellationRequested();
+                }
+            }
+            token.ThrowIfCancellationRequested();
+            if (IsFollowing) throw new IOException("跟随设置已被修改，请重新核对。");
+            SaveShortcut(kind, backup, previous);
+            File.Move(flag, enabledPath);
+            token.ThrowIfCancellationRequested();
+            if (isolated) startingForTest?.Invoke();
+            else StartCheckedWatcher(token);
+            IsOtherFollow = false;
+        }
+        catch (Exception error)
+        {
+            try
+            {
+                if (Setup.InstallIdentity.Regular(backup))
+                {
+                    if (ShortcutKind() != LinkKind.Current)
+                        throw new IOException("启动目录已变化。");
+                    File.Replace(backup, shortcutPath, null);
+                }
+            }
+            catch (Exception restore)
+            {
+                throw new IOException($"未能恢复原跟随入口。请保留备份并核对启动目录。\n{backup}", restore);
+            }
+            finally
+            {
+                if (Setup.InstallIdentity.Regular(flag))
+                {
+                    if (IsFollowing) throw new IOException($"跟随设置已变化，原开关已备份至\n{flag}");
+                    File.Move(flag, enabledPath);
+                }
+            }
+            if (error is OperationCanceledException) throw;
+            throw new IOException($"{error.Message}\n未切换跟随入口。请核对原副本，必要时重新登录 Windows。", error);
+        }
+        try { File.Delete(backup); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Retain a locked backup. */ }
+    }
 
     private void SetFollow(bool enabled, LinkKind kind)
     {
@@ -376,7 +485,7 @@ internal sealed class Desktop : IDisposable
         if (!isolated && !MutexExists(WatcherMutex)) StartPet(true);
     }
 
-    private static void StartPet(bool watch)
+    private static ProcessStartInfo PetStartInfo(bool watch)
     {
         var start = new ProcessStartInfo(Executable)
         {
@@ -385,7 +494,31 @@ internal sealed class Desktop : IDisposable
             CreateNoWindow = true
         };
         start.ArgumentList.Add(watch ? "--watch" : "--follow");
-        using var launched = Process.Start(start);
+        return start;
+    }
+
+    private static void StartPet(bool watch)
+    {
+        using var launched = Process.Start(PetStartInfo(watch));
+    }
+
+    // A watcher that loses the mutex race exits before READY. A late starter sees
+    // EOF on rollback and exits without following the now-restored shortcut.
+    private const string FollowHandoff = "YANXIAOBEI_FOLLOW_HANDOFF";
+    private static void StartCheckedWatcher(CancellationToken token)
+    {
+        var start = PetStartInfo(true);
+        start.Environment[FollowHandoff] = "1";
+        start.RedirectStandardInput = start.RedirectStandardOutput = true;
+        using var child = Process.Start(start) ?? throw new IOException("无法启动新的跟随程序。");
+        using var input = child.StandardInput;
+        using var output = child.StandardOutput;
+        var ready = output.ReadLineAsync();
+        if (!ready.Wait(8000, token) || ready.Result != "READY" || child.HasExited)
+            throw new IOException("新的跟随程序没有就绪。");
+        token.ThrowIfCancellationRequested();
+        input.WriteLine("FOLLOW");
+        input.Flush();
     }
 
     public void ResumeOwnWatcher()
@@ -411,6 +544,14 @@ internal sealed class Desktop : IDisposable
         using var exe = new Mutex(false, ExeWatcherMutex);
         try
         {
+            if (Environment.GetEnvironmentVariable(FollowHandoff) == "1")
+            {
+                Environment.SetEnvironmentVariable(FollowHandoff, null);
+                if (ShortcutKind() != LinkKind.Current) return;
+                Console.WriteLine("READY");
+                Console.Out.Flush();
+                if (Console.ReadLine() != "FOLLOW" || ShortcutKind() != LinkKind.Current) return;
+            }
             while (IsFollowing)
             {
                 try
@@ -434,31 +575,6 @@ internal sealed class Desktop : IDisposable
         finally { watch.ReleaseMutex(); }
     }
 
-    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
-    private class ShellLink { }
-
-    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IShellLink
-    {
-        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, nint findData, int flags);
-        void GetIDList(out nint pidl);
-        void SetIDList(nint pidl);
-        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder description, int length);
-        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string description);
-        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length);
-        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string path);
-        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int length);
-        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
-        void GetHotkey(out short key);
-        void SetHotkey(short key);
-        void GetShowCmd(out int cmd);
-        void SetShowCmd(int cmd);
-        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int length, out int index);
-        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
-        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, int reserved);
-        void Resolve(nint hwnd, int flags);
-        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string path);
-    }
 
     private static class Native
     {

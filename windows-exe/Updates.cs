@@ -36,11 +36,16 @@ internal sealed class Updates : IDisposable
     private readonly string preferences;
     private readonly CancellationTokenSource lifetime = new();
     private bool checking, manual, started;
+    private readonly Func<bool>? switching;
+    internal bool IsChecking => checking;
+    private bool awaitingNetwork;
+    private bool retried;
 
-    internal Updates(Window window, string dataRoot, Action<string> status)
+    internal Updates(Window window, string dataRoot, Action<string> status, Func<bool>? switching = null)
     {
         owner = window;
         this.status = status;
+        this.switching = switching;
         preferences = Path.Combine(dataRoot, "update-preferences.json");
     }
 
@@ -77,6 +82,7 @@ internal sealed class Updates : IDisposable
     {
         public string Link => Prefix + Version;
         public string? Warning { get; init; }
+        internal bool TemporaryFailure { get; init; }
     }
 
     private static string Summarize(string body)
@@ -288,10 +294,19 @@ internal sealed class Updates : IDisposable
                 failedProbe is HttpRequestException or OperationCanceledException or IOException or
                 InvalidDataException or System.Text.DecoderFallbackException) { }
             token.ThrowIfCancellationRequested();
-            return feed with { Warning = ErrorMessage(primary) + " 未能核实完整的发布列表及安装包。" };
+            return feed with { Warning = ErrorMessage(primary) + " 未能核实完整的发布列表及安装包。",
+                TemporaryFailure = MayRetry(primary) };
         }
         finally { fallbackBudget.Cancel(); }
     }
+
+    internal static bool MayRetry(Exception error) => error switch
+    {
+        HttpRequestException http => http.StatusCode == null || (int)http.StatusCode >= 500 ||
+            http.StatusCode == HttpStatusCode.RequestTimeout,
+        OperationCanceledException or IOException => true,
+        _ => false
+    };
 
     internal static string ErrorMessage(Exception error) => error switch
     {
@@ -330,15 +345,60 @@ internal sealed class Updates : IDisposable
 
     private async Task ScheduleAsync(int delay, bool retry)
     {
-        try { await Task.Delay(delay, lifetime.Token); }
+        var token = lifetime.Token;
+        try
+        {
+            await Task.Delay(delay, token);
+            while (switching?.Invoke() == true) await Task.Delay(500, token);
+        }
         catch (OperationCanceledException) { return; }
-        if (!manual && !checking && !lifetime.IsCancellationRequested) await RunAsync(retry);
+        if (manual || checking || token.IsCancellationRequested) return;
+        if (retry)
+        {
+            if (!awaitingNetwork || retried) return;
+            // If still offline keep a bounded listener for a later reconnect,
+            // without repeatedly sending requests during a long disconnection.
+            if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+            {
+                try { await Task.Delay(TimeSpan.FromMinutes(30), token); }
+                catch (OperationCanceledException) { return; }
+                if (!retried) StopWaiting();
+                return;
+            }
+            retried = true;
+            StopWaiting();
+        }
+        await RunAsync(retry);
+    }
+
+    // At most one extra automatic check. A manual query always supersedes it.
+    private void RetryWhenOnline()
+    {
+        if (manual || retried || awaitingNetwork || lifetime.IsCancellationRequested) return;
+        awaitingNetwork = true;
+        try { System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChanged; }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { }
+        _ = ScheduleAsync(8000, retry: true);
+    }
+
+    private void NetworkChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)
+    {
+        if (e.IsAvailable && !owner.Dispatcher.HasShutdownStarted)
+            owner.Dispatcher.InvokeAsync(() => { if (awaitingNetwork) _ = ScheduleAsync(1200, retry: true); });
+    }
+
+    private void StopWaiting()
+    {
+        if (!awaitingNetwork) return;
+        awaitingNetwork = false;
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
     }
 
     public void Check()
     {
         if (lifetime.IsCancellationRequested) return;
         manual = true;
+        StopWaiting();
         status("正在检查 GitHub 更新…");
         if (!checking) _ = RunAsync(retry: false);
     }
@@ -354,6 +414,7 @@ internal sealed class Updates : IDisposable
             if (token.IsCancellationRequested) return;
             if (result?.Warning != null)
             {
+                if (!manual && result.TemporaryFailure) RetryWhenOnline();
                 if (manual)
                 {
                     status("仅获取到部分更新信息");
@@ -382,7 +443,7 @@ internal sealed class Updates : IDisposable
                 if (MessageBox.Show(owner, ErrorMessage(ex) + "\n\n是否打开 GitHub 发布页手动查看？", "检查更新失败",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) OpenRelease(null);
             }
-            else if (!retry) _ = ScheduleAsync(8000, retry: true);
+            else if (!retry && MayRetry(ex)) RetryWhenOnline();
         }
         catch (Exception) when (token.IsCancellationRequested) { }
         finally { checking = false; }
@@ -470,6 +531,7 @@ internal sealed class Updates : IDisposable
     public void Dispose()
     {
         if (lifetime.IsCancellationRequested) return;
+        StopWaiting();
         lifetime.Cancel();
         lifetime.Dispose();
     }

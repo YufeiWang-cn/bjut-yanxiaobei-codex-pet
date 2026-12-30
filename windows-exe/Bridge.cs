@@ -121,7 +121,7 @@ internal sealed class Bridge : IDisposable
 
     internal void Send(string command)
     {
-        if (command is not ("refresh" or "clear-ready")) return;
+        if (command is not ("refresh" or "clear-ready" or "reconnect")) return;
         try
         {
             lock (gate)

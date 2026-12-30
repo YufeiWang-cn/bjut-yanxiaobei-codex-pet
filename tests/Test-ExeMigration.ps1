@@ -31,10 +31,14 @@ $baselines = @{
         Setup = '5457FF8097BA0DE5367253B9066D2A079B516C4A912BECF70BDFFC595C3C85BC'
         Portable = '1BD289549110C9CA109CFBB48E00CB49523E59C7483F9585E7CD7F3ED1B73131'
     }
+    '0.3.1' = @{
+        Setup = 'F195AD65A050F26382CBABF821657EE4A592FE9B29E8E5BE7FB9AB74319B8101'
+        Portable = 'D06D3CCDF32CC4E055ED742FFE47409A2576892DAC83D338BF142F7B0DCC8F08'
+    }
 }
 $legacyBackup = $old -cin '0.3.0-rc.2','0.3.0-rc.3','0.3.0'
 if ($old -cnotin $baselines.Keys -and $old -cnotin '0.3.0-beta.3','0.3.0-rc.1') {
-    throw 'Expected a beta.2, beta.3, rc.1, rc.2, rc.3 or stable 0.3.0 Windows installer.'
+    throw 'Expected a supported beta, candidate or stable Windows installer through 0.3.1.'
 }
 $followExpected = $old -cnotin '0.3.0-beta.2','0.3.0-beta.3'
 if ($legacyBackup -and (!$LegacyWindowsZip -or (Get-FileHash -LiteralPath $LegacyWindowsZip -Algorithm SHA256).Hash -cne

@@ -1,5 +1,7 @@
 'use strict';
 const {contextBridge,ipcRenderer}=require('electron');
+// The main process only acts on this event if a startup check was interrupted.
+window.addEventListener('online',()=>ipcRenderer.send('pet:online'));
 contextBridge.exposeInMainWorld('pet',Object.freeze({
   getState:()=>ipcRenderer.invoke('pet:get'),
   action:name=>ipcRenderer.invoke('pet:action',name),

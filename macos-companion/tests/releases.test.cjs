@@ -191,6 +191,42 @@ test('a stalled request starts the list after 2.5s, then cancels the slower API 
   }
 });
 
+test('a concurrent current response waits up to 200ms for a newer verified build from the other API',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const turn=()=>new Promise(resolve=>setImmediate(resolve));
+  for(const first of [latest,listAPI]){
+    for(const answer of ['update','preview','timeout']){
+      const callbacks=new Map();
+      const found=checkRelease('0.3.1',(address,{signal})=>new Promise(resolve=>{
+        callbacks.set(address,{resolve:row=>resolve(Response.json(address===latest?row:[row])),signal});
+      }),arch);
+      t.mock.timers.tick(2500);await turn();
+      assert.equal(callbacks.size,2);
+      const other=callbacks.get(first===latest?listAPI:latest);
+      callbacks.get(first).resolve(entry('0.3.1'));await turn();
+      t.mock.timers.tick(199);await turn();
+      assert.equal(other.signal.aborted,false);
+      if(answer==='timeout')t.mock.timers.tick(1);
+      else other.resolve(entry(answer==='update'?'0.3.2':'0.3.2-rc.1'));
+      const result=await found;
+      assert.equal(result.latest,answer==='update'?'0.3.2':'0.3.1');
+      assert.equal(other.signal.aborted,true);
+    }
+  }
+});
+
+test('only transient API failures qualify for a background recheck, including incomplete Atom results',async()=>{
+  for(const status of [403,429,503]){
+    const fetcher=address=>address.endsWith('.atom')?new Response(feed('0.3.2')):new Response(null,{status});
+    const result=await checkRelease('0.3.1',fetcher,arch);
+    assert.equal(result.status,'partial');
+    assert.equal(result.retryable,status===503);
+    assert.equal(result.limited,status!==503);
+  }
+  await assert.rejects(checkRelease('0.3.1',url=>new Response(null,{status:url.endsWith('.atom')?429:503}),arch),
+    error=>error.limited===true&&!error.retryable);
+});
+
 test('a prefetched Atom result cannot override a verified API result or confirm a stable update',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   for (const status of ['partial','current']) {

@@ -72,10 +72,10 @@ internal static class Diagnostics
         Row usage = IsError("quota") ? new("额度数据", "读取失败。请确认 Codex 已登录，再刷新额度。", true) :
             !HasUsage("primary") && !HasUsage("secondary") ? new("额度数据", "尚未收到额度。请确认 Codex 已登录，再刷新额度。", true) :
             !Recent(quota, now, 150) ? new("额度数据", "数据已过期。请在桌宠菜单中刷新额度。", true) :
-            new("额度数据", "已收到近期额度数据。");
+            new("额度数据", $"已收到近期额度数据，距今 {Math.Max(0, now - Field(quota, "fetchedAt").GetInt64())} 秒。");
         return [
             connected ? new("数据桥", "心跳正常，已连接 Codex 服务。") :
-                new("数据桥", "心跳正常，Codex 服务未连接。请打开 Codex 等待重连。", true),
+                new("数据桥", "心跳正常，Codex 服务未连接。请打开 Codex 或选择“重新连接数据服务”。", true),
             activity, usage
         ];
     }
@@ -177,13 +177,39 @@ internal static class Diagnostics
         }
     }
 
-    private static async Task ScanAsync(string dataRoot, Action<Row> append, CancellationToken token)
+    internal static Row Installation(string folder)
+    {
+        try
+        {
+            string home = Path.TrimEndingDirectorySeparator(folder);
+            if (!Setup.InstallIdentity.Regular(Path.Combine(home, Setup.InstallIdentity.Marker)))
+                return new("运行方式", "便携版 · 更新当前解压副本");
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(Setup.InstallIdentity.Key);
+            string location = Setup.InstallIdentity.Location(key);
+            if (Setup.InstallIdentity.Same(location, home))
+            {
+                Setup.InstallIdentity.Verify(home, location, key,
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "BJUT-YanXiaoBei"));
+                return new("运行方式", "安装版 · 安装位置登记一致");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
+        return new("运行方式", "安装标记与登记不符，请从实际安装目录启动或运行 Setup 修复。", true);
+    }
+
+    internal static Row Follow(bool enabled, bool other) => new("跟随启动",
+        !enabled ? "已关闭" : other ? "已开启 · 由其他副本跟随" : "已开启 · 当前副本");
+
+    private static async Task ScanAsync(string dataRoot, Desktop desktop, Action<Row> append, CancellationToken token)
     {
         append(new("燕小北版本", "Windows · v" + Program.Version));
-        // No network access is needed for the first seven rows. Both probes
+        // No network access is needed for local rows. Both probes
         // run off the dispatcher, with independent deadlines and cancellation.
         var online = Task.Run(() => GitHubAsync(token), token);
         var node = Task.Run(() => NodeAsync(token), token);
+        append(await Task.Run(() => Installation(Program.Root), token));
+        append(desktop.SwitchingFollow ? new("跟随启动", "正在切换副本") :
+            Follow(desktop.IsFollowing, desktop.IsOtherFollow));
         append(await node);
         append(await Task.Run(() => CheckDesktop(dataRoot), token));
         foreach (var row in await Task.Run(() => ReadBridge(dataRoot), token)) append(row);
@@ -251,7 +277,7 @@ internal static class Diagnostics
 </Window>
 """);
 
-    public static void Show(Window window, string dataRoot)
+    public static void Show(Window window, string dataRoot, Desktop desktop)
     {
         foreach (Window open in window.OwnedWindows)
             if (ReferenceEquals(open.Tag, typeof(Diagnostics))) { open.Activate(); return; }
@@ -273,7 +299,7 @@ internal static class Diagnostics
             status.Text = "正在检测本机环境和 GitHub…";
             try
             {
-                await ScanAsync(dataRoot, row => { if (!token.IsCancellationRequested) rows.Add(row); }, token);
+                await ScanAsync(dataRoot, desktop, row => { if (!token.IsCancellationRequested) rows.Add(row); }, token);
                 if (token.IsCancellationRequested) return;
                 status.Text = "检测完成。报告仅包含上方结果。";
                 copy.IsEnabled = true;

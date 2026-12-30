@@ -203,3 +203,195 @@ evaluate(`
 `);
 assert.ok(scheduled.length>beforeTurn,'A completed task should schedule a prompt quota refresh');
 console.log('PASS: Codex-only activity, source labels, names, four-state priority, completion expiry, quota and reset count');
+
+// All process, timer, profile and file I/O in this fixture is in memory.
+function simulatedBridge(platform) {
+  const { EventEmitter } = require('node:events');
+  const children = [], timers = new Map(), output = [];
+  let time = Date.now(), timerId = 0;
+  class Clock extends Date { static now() { return time; } }
+  function spawn(executable, args) {
+    assert.equal(executable, 'codex');
+    assert.deepEqual([...args], ['app-server', '--stdio']);
+    const child = new EventEmitter();
+    children.push(child);
+    child.sent = [];
+    child.kill = () => { child.killed = true; };
+    child.stdin = Object.assign(new EventEmitter(), {
+      writable: true,
+      end() { this.writable = false; },
+      write(line) { child.sent.push(JSON.parse(line)); },
+    });
+    for (const key of ['stdout', 'stderr']) {
+      child[key] = new EventEmitter();
+      child[key].setEncoding = () => {};
+    }
+    child.reply = packet => child.stdout.emit('data', JSON.stringify(packet) + '\n');
+    child.init = () => child.reply({ id: 1, result: {} });
+    child.requests = method => child.sent.filter(item => item.method === method);
+    return child;
+  }
+  const fixture = vm.createContext({
+    require(name) {
+      if (name === 'fs') return { mkdirSync() {}, writeFileSync() {}, existsSync() { return false; } };
+      if (name === 'child_process') return { spawn };
+      if (name.endsWith('platform-paths.js')) return {
+        dataDirectory: () => '.', codexProfileRoots: () => [], desktopLogDirectories: () => [],
+        macCodexCandidates: () => [],
+      };
+      return require(name);
+    },
+    __dirname: appRoot, Buffer, Date: Clock,
+    setTimeout(callback, ms) { timers.set(++timerId, { callback, at: time + ms }); return timerId; },
+    clearTimeout(id) { timers.delete(id); },
+    process: { env: {}, platform, stdout: { write(line) { output.push(JSON.parse(line)); } } },
+  });
+  const run = code => vm.runInContext(code, fixture);
+  run(source.split("process.stdin.setEncoding('utf8');")[0]);
+  run("lastPollAt=Date.now();pollDesktopActivity();startAppServer()");
+  const tick = ms => {
+    time += ms;
+    for (const [id, timer] of timers) {
+      if (timer.at > time) continue;
+      timers.delete(id);
+      timer.callback();
+    }
+    run('pollTick()');
+  };
+  return { children, run, tick, output };
+}
+
+const quotaRead = 'account/rateLimits/read';
+const threadRead = 'thread/list';
+for (const platform of ['win32', 'darwin']) {
+  {
+    const { children, run, tick } = simulatedBridge(platform);
+    const old = children[0];
+    old.stdout.emit('data', '{"truncated":');
+    tick(11999);
+    assert.ok(!old.killed);
+    tick(1);
+    assert.ok(old.killed);
+    assert.match(run('combinedState.error.message'), /初始化超时/);
+    tick(1000);
+    const child = children[1];
+    old.init();
+    old.emit('exit', 1);
+    old.stdin.emit('error', new Error('old pipe'));
+    assert.equal(run('initialized'), false);
+    child.init();
+    assert.equal(run('combinedState.pet.bridgeConnected'), true);
+    assert.equal(run('combinedState.error'), null);
+    assert.equal(child.requests(quotaRead).length, 1);
+    assert.equal(child.requests(threadRead).length, 1);
+  }
+  for (const stalled of [quotaRead, threadRead]) {
+    const { children, run, tick, output } = simulatedBridge(platform);
+    const child = children[0];
+    child.init();
+    const quota = usedPercent => ({ rateLimits: { primary: { usedPercent } } });
+    const good = stalled === quotaRead ? threadRead : quotaRead;
+    child.reply({ id: child.requests(good)[0].id, result: good === threadRead ? { data: [] } : quota(29) });
+    run("handleCommand('refresh');handleCommand('refresh')");
+    child.reply({ id: child.requests(good).at(-1).id, result: good === threadRead ? { data: [] } : quota(29) });
+    tick(14999);
+    assert.equal(child.requests(stalled).length, 1);
+    tick(1);
+    assert.equal(child.requests(stalled).length, 2);
+    assert.ok(output.some(p => p.type === 'error' && p.scope === (stalled === quotaRead ? 'quota' : 'threads')));
+    child.reply({ id: child.requests(stalled)[0].id, result: stalled === quotaRead ? quota(90) : { data: [{ id: 'expired', status: { type:'active' } }] } });
+    assert.equal(run('pending.size'), 1);
+    assert.equal(run("activity.has('expired')"), false);
+    assert.equal(run('combinedState.quota?.primary.usedPercent'), stalled === quotaRead ? undefined : 29);
+    child.reply({ id: child.requests(stalled)[1].id, result: stalled === quotaRead ? quota(42) : { data: [] } });
+    assert.equal(run('pending.size'), 0);
+    assert.equal(run('combinedState.error'), null);
+    assert.equal(run('combinedState.quota.primary.usedPercent'), stalled === quotaRead ? 42 : 29);
+    tick(1000);
+    run("for(let i=0;i<20;i++) handleCommand('refresh')");
+    assert.equal(child.requests(stalled).length, 3);
+    tick(15000);
+    assert.equal(child.requests(stalled).length, 4);
+    tick(15000);
+    assert.equal(run('pending.size'), 0);
+    assert.equal(run('combinedState.pet.bridgeConnected'), false);
+    assert.ok(child.killed);
+    tick(1000);
+    const replacement = children[1];
+    replacement.init();
+    assert.equal(run('combinedState.pet.bridgeConnected'), true);
+    child.reply({ method:'account/rateLimits/updated',params:quota(99) });
+    child.emit('exit', 1);
+    assert.equal(run('combinedState.quota.primary.usedPercent'), stalled === quotaRead ? 42 : 29);
+    assert.equal(run('appServerRestartTimer'), null);
+  }
+  {
+    const { children, run, tick } = simulatedBridge(platform);
+    children[0].init();
+    run("sessionReader.classify('live',{source:'vscode'});markActive('live',Date.now());emitPetState()");
+    assert.equal(run('pollDelay(Date.now())'), 200);
+    run("for (let i=0;i<30;i++) handleCommand('reconnect')");
+    assert.equal(children.length, 2);
+    assert.ok(children[0].killed);
+    assert.equal(run('combinedState.pet.counts.running'), 1);
+    const child = children[1];
+    child.init();
+    child.reply({id:child.requests(quotaRead)[0].id,result:{rateLimits:{primary:{usedPercent:77}}}});
+    child.reply({id:child.requests(threadRead)[0].id,result:{data:[]}});
+    tick(90000);
+    assert.equal(children.length, 2, 'A healthy server only needs a fresh read on wake');
+    assert.equal(child.requests(quotaRead).length, 2);
+    assert.equal(child.requests(threadRead).length, 2);
+    tick(90000);
+    assert.ok(child.killed, 'A stale in-flight request after wake must not block a refresh');
+    assert.equal(run('combinedState.quota.primary.usedPercent'), 77);
+    assert.equal(children.length, 3);
+    children[2].stdin.emit('error',new Error('pipe closed'));
+    run("handleCommand('reconnect')");
+    tick(1000);
+    assert.equal(children.length, 4, 'Manual reconnection cancels a pending restart');
+    assert.equal(run('appServerRestartTimer'), null);
+  }
+  {
+    const { children, run, tick } = simulatedBridge(platform);
+    children[0].init();
+    run(`
+      const ids=['ended','new-turn','local'];
+      ids.forEach(id=>sessionReader.classify(id,{source:'vscode'}));
+      applyRuntimeStatus(ids[0],{type:'active'});
+      ledger.start(ids[1],Date.now()-4000,'prior-id','session');
+      applyRuntimeStatus(ids[1],{type:'active'});
+      markActive(ids[2],Date.now());
+      handleCommand('reconnect');
+    `);
+    tick(500);
+    run("ledger.start('new-turn',Date.now(),'new-id','session')");
+    const child = children[1];
+    child.init();
+    child.reply({id:child.requests(threadRead)[0].id,result:{
+      data:['ended','new-turn','local'].map(id=>({id,status:{type:'idle'}})),
+    }});
+    assert.equal(run("activity.get('ended').state"),'ready');
+    assert.equal(run("activity.get('new-turn').state"),'active');
+    assert.equal(run("activity.get('local').state"),'active');
+  }
+  {
+    const { children, run, tick, output } = simulatedBridge(platform);
+    const child = children[0];
+    child.init();
+    child.reply({id:child.requests(quotaRead)[0].id,result:{rateLimits:{primary:{usedPercent:77}}}});
+    child.reply({id:child.requests(threadRead)[0].id,result:{data:[]}});
+    output.length = 0;
+    for (let i=0;i<120;i++) {
+      assert.equal(run('pollDelay(Date.now())'), 500);
+      tick(500);
+    }
+    assert.equal(output.filter(p => p.type === 'pet-state').length, 12);
+    assert.equal(run('pollDelay(Date.now())'), 1000);
+    run("sessionReader.classify('question',{source:'vscode'});applyRuntimeStatus('question',{type:'active',activeFlags:['waitingOnApproval']})");
+    assert.equal(run('pollDelay(Date.now())'), 200);
+    run("applyRuntimeStatus('question',{type:'idle'})");
+    assert.equal(run('pollDelay(Date.now())'), 500);
+  }
+}
+console.log('PASS: isolated bridge timeouts, old replies, reconnection, merged refreshes, wake and idle polling');

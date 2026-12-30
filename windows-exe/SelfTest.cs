@@ -205,7 +205,12 @@ internal sealed partial class PetWindow
             }
         }
         SetPetState("idle");
-        SelfTest.Require(window.ContextMenu.Items.Count == 12 && window.Topmost && !window.ShowInTaskbar, "window chrome");
+        var commands = window.ContextMenu.Items.OfType<MenuItem>().ToArray();
+        SelfTest.Require(window.ContextMenu.Items.Count == 15 && window.Topmost && !window.ShowInTaskbar &&
+            commands.Single(m => Equals(m.Header, "切换到当前副本跟随")).Visibility == Visibility.Collapsed &&
+            new[] { "打开 Codex", "跟随 Codex 启动", "刷新额度与状态", "清除完成 / 错误提醒", "使用说明",
+                "重新连接数据服务", "显示与提醒", "运行诊断", "检查更新", "关闭桌宠" }
+                .All(name => commands.Count(m => Equals(m.Header, name)) == 1), "window chrome and commands");
         SelfTest.Require(DragAnimation(new(9, 0), "idle") == "running-right" &&
             DragAnimation(new(-12, 0), "idle") == "running-left" &&
             DragAnimation(new(10, 30), "waiting") == "waiting", "drag direction");
@@ -222,6 +227,19 @@ internal sealed partial class PetWindow
             SelfTest.Require(!animation.IsEnabled, "lock pause");
             locked = false; PauseIfHidden();
             TestPanel();
+            var display = commands.Single(m => Equals(m.Header, "显示与提醒"));
+            SelfTest.Require(!notifyCompletion && !hideTaskTitles && scalePercent == 100, "unchanged display defaults");
+            foreach (MenuItem choice in ((MenuItem)display.Items[2]).Items)
+            {
+                choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+                SelfTest.Require(Equals(choice.Header, $"{scalePercent}%") &&
+                    Math.Round(window.Width * dpi.DpiScaleX) == Math.Ceiling(344 * (scalePercent / 100d) * dpi.DpiScaleX) &&
+                    Math.Round(window.Height * dpi.DpiScaleY) == Math.Ceiling(180 * (scalePercent / 100d) * dpi.DpiScaleY),
+                    $"scaled window bounds {choice.Header} -> {scalePercent}% {window.Width}x{window.Height}, quota={quotaVisible} tasks={tasksVisible}");
+            }
+            ((MenuItem)((MenuItem)display.Items[2]).Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            SelfTest.Require(window.Width == 344 && window.Height == 180, "restore default scale");
             void Click(string name) => Control<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Click("TaskToggleButton");
             SelfTest.Require(tasksVisible && window.Height == 344, "expand");

@@ -79,6 +79,8 @@ internal static class Program
                 {
                     Confirm(ready);
                     if (restarting) desktop.ResumeOwnWatcher();
+                    if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YANXIAOBEI_DATA_DIR")))
+                        _ = Task.Run(RuntimeCache.PruneOldCopies);
                 }, checkForUpdates: !restarting);
             }
             finally { instance.ReleaseMutex(); }

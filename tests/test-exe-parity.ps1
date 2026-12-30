@@ -8,7 +8,7 @@ if (!$IsWindows -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') 
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 $repo = Split-Path -Parent $PSScriptRoot
 $legacy = Join-Path $repo 'windows-companion'
-$source = [IO.File]::ReadAllText((Join-Path $repo 'windows-exe/Panel.cs'))
+$source = "using System.Linq;`n" + [IO.File]::ReadAllText((Join-Path $repo 'windows-exe/Panel.cs'))
 
 # Compile the production panel in memory. Stub only the host actions that must
 # not run in this test. The pet image is held at the same frame on both sides.

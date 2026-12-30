@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace YanXiaoBei;
 
@@ -118,6 +119,74 @@ internal static class DesktopTests
         ExpectBlocked(() => desktop.SetFollow(true), "unrelated shortcut replacement");
         ExpectBlocked(() => desktop.SetFollow(false), "unrelated shortcut deletion");
         Check(foreign.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)), "unrelated shortcut remains intact");
+        TestSwitch(previous, shortcut, root, old);
+    }
+
+    private static void TestSwitch(Desktop desktop, string shortcut, string root, string data)
+    {
+        string flag = Path.Combine(data, "autostart-enabled.flag");
+        string image = Path.Combine(root, "便携版 (2)", "YanXiaoBei.exe");
+        File.WriteAllText(image, "inert");
+        File.WriteAllText(flag, "legacy contents");
+        Check(desktop.OtherFollowTarget() == null, "foreign shortcut hidden");
+        ExpectBlocked(() => desktop.SwitchFollowAsync(image, default).GetAwaiter().GetResult(), "foreign shortcut switch");
+        foreach (bool legacy in new[] { true, false })
+        {
+            SaveTestLink(shortcut, root, legacy, legacy ? null : image);
+            string target = desktop.OtherFollowTarget() ?? throw new Exception("No follow target");
+            Check(target == (legacy ? Path.Combine(root, @"windows-companion\Start.vbs") : image), "owner target");
+            var before = File.ReadAllBytes(shortcut);
+            using var cancel = new CancellationTokenSource();
+            try
+            {
+                desktop.SwitchFollowAsync(target, cancel.Token, cancel.Cancel).GetAwaiter().GetResult();
+                throw new Exception("Close did not cancel switch");
+            }
+            catch (OperationCanceledException) { }
+            Check(File.ReadAllText(flag) == "legacy contents" && before.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)),
+                "cancel while previous watcher is stopping");
+            bool started = false;
+            try
+            {
+                desktop.SwitchFollowAsync(target, default,
+                    () =>
+                    {
+                        Check(!desktop.IsFollowing && desktop.SwitchingFollow, "watcher paused");
+                        ExpectBlocked(() => desktop.SetFollow(false), "concurrent toggle");
+                        ExpectBlocked(() => desktop.SwitchFollowAsync(target, default), "concurrent switch");
+                    },
+                    () =>
+                    {
+                        started = true;
+                        Check(desktop.IsFollowing && Setup.ShellLinks.Read(shortcut).Target == Environment.ProcessPath,
+                            "new watcher was not selected");
+                        throw new IOException("test startup failed");
+                    }).GetAwaiter().GetResult();
+                throw new Exception("Failed watcher started");
+            }
+            catch (IOException e) when (e.InnerException?.Message == "test startup failed") { }
+            Check(started && !desktop.SwitchingFollow && desktop.OtherFollowTarget() == target &&
+                File.ReadAllText(flag) == "legacy contents" && before.AsSpan().SequenceEqual(File.ReadAllBytes(shortcut)),
+                "watcher failure rollback");
+            desktop.SwitchFollowAsync(target, default).GetAwaiter().GetResult();
+            var current = Setup.ShellLinks.Read(shortcut);
+            Check(current.Target == Environment.ProcessPath && current.Arguments == "--watch" &&
+                desktop.OtherFollowTarget() == null && !desktop.IsOtherFollow && desktop.IsFollowing, "one-click switch");
+            Check(Directory.GetFiles(data, ".yanxiaobei-*.tmp").Length == 0 &&
+                Directory.GetFiles(Path.GetDirectoryName(shortcut)!, ".yanxiaobei-*.tmp").Length == 0, "switch cleanup");
+            ExpectBlocked(() => desktop.SwitchFollowAsync(target, default).GetAwaiter().GetResult(), "already switched");
+        }
+        SaveTestLink(shortcut, root, false, image);
+        string competing = Path.Combine(root, @"Programs\BJUT-YanXiaoBei\YanXiaoBei.exe");
+        try
+        {
+            desktop.SwitchFollowAsync(image, default, () => SaveTestLink(shortcut, root, false, competing))
+                .GetAwaiter().GetResult();
+            throw new Exception("External change was overwritten");
+        }
+        catch (IOException e) when (e.InnerException?.Message.Contains("启动项已变化") == true) { }
+        Check(desktop.OtherFollowTarget() == competing && desktop.IsFollowing, "concurrent owner retained");
+        desktop.SetFollow(false);
     }
 
     private static void SaveTestLink(string shortcut, string root, bool legacy, string? otherExe = null)

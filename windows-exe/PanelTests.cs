@@ -69,11 +69,28 @@ internal sealed partial class PetWindow
         Expect(status.Text.StartsWith("PLUS 额度", StringComparison.Ordinal), "plan fallback");
         for (int i = 0; i < 10; i++) Feed(pet);
         Expect(ReferenceEquals(panel.Children[0], row), "heartbeat rebuilt an unchanged row");
+        UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 23));
+        Expect(status.Text.Contains("23 秒前更新"), "quota age did not advance");
+        UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 185));
+        Expect(status.Text.Contains("已过期"), "expired quota");
+        MaskTitles(true);
+        var masked = (Button)panel.Children[0];
+        Expect(((TextBlock)((Grid)masked.Content).Children[1]).Text == "Codex · 任务 1" &&
+            !AutomationProperties.GetName(masked).Contains(tasks[0].title) &&
+            !masked.ToolTip.ToString()!.Contains(tasks[0].title) && Equals(masked.Tag, tasks[0].id), "private task row");
+        MaskTitles(false);
+        row = (Button)panel.Children[0];
+        Expect(AutomationProperties.GetName(row).Contains(tasks[0].title), "restore visible task title");
+        int notifications = 0;
+        onCompletion = (done, failed) => notifications += done + failed;
         var second = panel.Children[1];
         tasks[0] = new { id = tasks[0].id, title = "示例任务", state = "ready", label = "已完成" };
         Feed(pet);
         Expect(!ReferenceEquals(panel.Children[0], row) && ReferenceEquals(panel.Children[1], second),
             "row diff replaced the wrong tasks");
+        Feed(pet);
+        Expect(notifications == 1, "one completion per transition");
+        onCompletion = null;
         Expect(IsFreshAt(100, 115) && IsFreshAt(100, 95) && !IsFreshAt(100, 116) &&
             !IsFreshAt(100, 94), "activity age boundary");
         CheckActivityFreshness(true);

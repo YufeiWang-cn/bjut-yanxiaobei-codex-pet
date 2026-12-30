@@ -1,8 +1,8 @@
 'use strict';
-const {app,BrowserWindow,Menu,Tray,nativeImage,ipcMain,protocol,screen,utilityProcess,dialog,shell,Notification,net,clipboard}=require('electron');
+const {app,BrowserWindow,Menu,Tray,nativeImage,ipcMain,protocol,screen,utilityProcess,dialog,shell,Notification,net,clipboard,powerMonitor}=require('electron');
 const fs=require('fs'),path=require('path'),os=require('os');
 const {execFile}=require('child_process');
-const {preferences,sizeFor,clampBounds,threadURI,dragState,safeSnapshot,quotaTooltip,samePetView}=require('./lib/model.cjs');
+const {preferences,sizeFor,clampBounds,threadURI,dragState,safeSnapshot,quotaTooltip,samePetView,fresh}=require('./lib/model.cjs');
 const {UserError,actionError,bridgeError,updateError,diagnosticReport}=require('./lib/diagnostics.cjs');
 const {checkRelease,downloadDmg,electronFetcher,RELEASES}=require('./lib/releases.cjs');
 // electron-builder excludes extraResources from app.asar. Both the main
@@ -21,6 +21,7 @@ const settingsFile=path.join(dataRoot,'mac-settings.json');
 const settings=require('./lib/settings.cjs').settingsStore(settingsFile,fs);
 const updatePreferencesFile=path.join(dataRoot,'update-preferences.json');
 let updateCheckPromise=null,manualUpdateRequested=false,refreshTimer=null,autoUpdateAttempts=0,bridgeRestartAttempts=0;
+let updateRetryTimer=null,retryPending=false,wakeTimer=null,refreshManual=false,lastRefreshAt=0,lastSnapshotAt=0;
 let updateStatus=null,diagnosticsOpen=false,lastPacket=null,lastTooltip='',lastSettings='',restartPromise=null;
 let downloadController=null,uninstalling=false;
 const packagedMac=!!app.isPackaged&&!demo&&process.platform==='darwin';
@@ -174,10 +175,32 @@ async function applyUpdate(result){
   }
   if(handedOff)app.quit();
 }
+function retryUpdateAfterRecovery(){
+  if(!retryPending||quitting||demo||uninstalling||updateCheckPromise||net?.isOnline?.()===false)return;
+  return checkUpdates(false);
+}
+function scheduleUpdateRetry(){
+  if(autoUpdateAttempts>=2||quitting||demo)return;
+  retryPending=true;
+  if(!updateRetryTimer)updateRetryTimer=setTimeout(()=>{
+    updateRetryTimer=null;
+    retryUpdateAfterRecovery();
+  },8000);
+}
 function checkUpdates(manual=false) {
   if(quitting||uninstalling||(updateCheckPromise&&updateStatus!=='checking'))return updateCheckPromise;
+  if(!manual&&updateCheckPromise)return updateCheckPromise;
+  retryPending=false;
+  if(updateRetryTimer){clearTimeout(updateRetryTimer);updateRetryTimer=null;}
   if(manual){manualUpdateRequested=true;notice('正在检查 GitHub 更新…');}
-  else autoUpdateAttempts++;
+  else {
+    if(net?.isOnline?.()===false){
+      updateStatus='offline';
+      retryPending=true;
+      return;
+    }
+    autoUpdateAttempts++;
+  }
   if(!updateCheckPromise)updateCheckPromise=performUpdateCheck()
     .catch(error=>notice(actionError(error,'更新操作未完成，请稍后重新检查。')))
     .finally(()=>{updateCheckPromise=null;});
@@ -188,9 +211,9 @@ async function performUpdateCheck() {
   let result;
   try {
     result=await checkRelease(local,electronFetcher(net));
-    updateStatus=result.status;
+    updateStatus=result.limited?'limited':result.status;
   } catch(error) {
-    updateStatus='failed';
+    updateStatus=error?.limited?'limited':'failed';
     const manual=manualUpdateRequested;manualUpdateRequested=false;
     if(quitting)return;
     if(manual){
@@ -200,7 +223,7 @@ async function performUpdateCheck() {
         message,detail:'可以打开 GitHub 发布页手动查看。',
         buttons:['打开发布页','关闭'],defaultId:1,cancelId:1,noLink:true});
       if(response===0)await shell.openExternal(RELEASES);
-    } else if(autoUpdateAttempts<2)setTimeout(()=>{if(updateStatus==='failed')checkUpdates(false);},8000);
+    } else if(!error?.limited&&(error?.retryable||!(error instanceof UserError)))scheduleUpdateRetry();
     return;
   }
   const manual=manualUpdateRequested;manualUpdateRequested=false;
@@ -210,7 +233,7 @@ async function performUpdateCheck() {
       const {response}=await dialog.showMessageBox(win,{type:'warning',message:result.summary,
         buttons:['打开发布页','关闭'],defaultId:1,cancelId:1});
       if(response===0)await shell.openExternal(RELEASES);
-    }
+    } else if(result.retryable&&!result.limited)scheduleUpdateRetry();
     return;
   }
   if(result.status!=='update') {
@@ -246,7 +269,13 @@ async function showDiagnostics() {
     while(!quitting){
       let writable=true;
       try{fs.accessSync(dataRoot,fs.constants.W_OK);}catch{writable=false;}
-      const report=diagnosticReport({version:require('./package.json').version,node:process.versions.node,
+      let login;
+      if(installedBundle())try{
+        const info=app.getLoginItemSettings();
+        login=info.status==='requires-approval'?'approval':info.openAtLogin;
+      }catch{}
+      const report=diagnosticReport({version:local,node:process.versions.node,
+        installed:installedBundle(),follow:prefs.followCodex,login,
         packaged:app.isPackaged,demo,appFound:!demo&&!!codexApp(),running:watchError?null:codexWasRunning,writable,
         alive:!!bridge,...state,update:updateStatus});
       const {response}=await dialog.showMessageBox({type:'info',title:'燕小北 · 运行诊断',message:'燕小北 · 运行诊断',
@@ -272,15 +301,17 @@ function save() {
 function packet() {
   const now=Date.now();
   const pet=safeSnapshot(state.pet,now,demo||!!bridge);
+  if(prefs.hideTaskTitles&&pet.tasks?.length)pet.tasks=pet.tasks.map((task,index)=>({...task,title:'任务 '+(index+1)}));
   if(toast&&(toast.until<=now||toast.taskId&&!pet.counts))toast=null;
   return {pet,quota:state.quota,error:state.error,
-    preferences:{quotaVisible:prefs.quotaVisible,tasksVisible:prefs.tasksVisible},toast,demo,dragState:drag?.animation};
+    preferences:{quotaVisible:prefs.quotaVisible,tasksVisible:prefs.tasksVisible,scale:prefs.scale},toast,demo,dragState:drag?.animation};
 }
 function broadcast() {
   const current=packet();
   if(lastPacket&&lastPacket.toast===current.toast&&lastPacket.error===current.error&&lastPacket.quota===current.quota&&
      lastPacket.dragState===current.dragState&&lastPacket.preferences.quotaVisible===prefs.quotaVisible&&
-     lastPacket.preferences.tasksVisible===prefs.tasksVisible&&samePetView(lastPacket.pet,current.pet))return;
+     lastPacket.preferences.tasksVisible===prefs.tasksVisible&&lastPacket.preferences.scale===prefs.scale&&
+     samePetView(lastPacket.pet,current.pet))return;
   lastPacket=current;
   if(win&&!win.isDestroyed())win.webContents.send('pet:state',current);
   const tooltip='燕小北 · '+current.pet.label+quotaTooltip(state.quota);
@@ -342,7 +373,18 @@ async function loginToggle() {
 function menuClick(action) { return ()=>Promise.resolve().then(action).catch(error=>notice(actionError(error))); }
 function toggleFollowCodex() {
   prefs.followCodex=!prefs.followCodex;save();
-  if(prefs.followCodex)checkCodex();else win.showInactive();
+  if(prefs.followCodex){
+    // The watcher remembers the last process state even while follow is off.
+    // Reapply visibility now without losing the running -> exited transition.
+    if(codexWasRunning===false&&!watchError)win.hide();
+    checkCodex();
+  }else win.showInactive();
+  rebuildMenus();
+}
+function toggleTaskTitles(){
+  prefs.hideTaskTitles=!prefs.hideTaskTitles;
+  if(toast?.taskId)toast=null;
+  save();broadcast();
   rebuildMenus();
 }
 function rebuildMenus() {
@@ -353,6 +395,9 @@ function rebuildMenus() {
     {type:'separator'},
     {label:'显示额度气泡',type:'checkbox',checked:prefs.quotaVisible,click:()=>{prefs.quotaVisible=!prefs.quotaVisible;layout();}},
     {label:'显示任务队列',type:'checkbox',checked:prefs.tasksVisible,click:()=>{prefs.tasksVisible=!prefs.tasksVisible;layout();}},
+    {label:'隐藏任务标题',type:'checkbox',checked:prefs.hideTaskTitles,click:()=>toggleTaskTitles()},
+    {label:'桌宠缩放',submenu:[80,100,120].map(scale=>({label:scale+'%',type:'radio',checked:prefs.scale===scale,
+      click:()=>{if(prefs.scale!==scale){prefs.scale=scale;layout();}}}))},
     {label:'跟随 Codex 显示',type:'checkbox',checked:prefs.followCodex,enabled:!demo,click:toggleFollowCodex},
     {label:'登录时启动（安装的 .app）',type:'checkbox',checked:installedBundle()&&app.getLoginItemSettings().openAtLogin,enabled:installedBundle(),click:menuClick(loginToggle)},
     {label:'系统完成通知',type:'checkbox',checked:prefs.notify,enabled:!demo,click:()=>{prefs.notify=!prefs.notify;save();}},
@@ -378,21 +423,62 @@ function rebuildMenus() {
 function finishRefresh(){
   if(!refreshTimer)return false;
   clearTimeout(refreshTimer);refreshTimer=null;
-  return true;
+  const manual=refreshManual;
+  refreshManual=false;
+  return manual;
 }
-function command(value) {
+function suspendRefresh(){
+  clearTimeout(wakeTimer);wakeTimer=null;
+  finishRefresh();
+  lastRefreshAt=0;
+  toast=null;
+}
+function resumeRefresh(){
+  if(demo||quitting||uninstalling||wakeTimer)return;
+  const resumed=Date.now();
+  wakeTimer=setTimeout(()=>{
+    wakeTimer=null;
+    if(quitting||uninstalling)return;
+    checkCodex();
+    retryUpdateAfterRecovery();
+    if(!bridge){
+      if(!restartPromise&&!bridgeRestartTimer)startBridge();
+    }else if(!refreshTimer&&lastSnapshotAt<resumed&&Date.now()-lastRefreshAt>=1000)command('refresh',false);
+  },750);
+}
+function command(value,manual=true) {
   if(demo) { if(value==='clear-ready') {state.pet={...state.pet,petState:'idle',label:'空闲中',counts:{total:0,running:0,active:0,waiting:0,ready:0,failed:0},tasks:[]};broadcast();}return; }
   if(!bridge)return notice('数据桥未连接，请从菜单重新连接');
   if(value==='refresh'){
-    if(refreshTimer)return;
+    if(refreshTimer){
+      if(manual&&!refreshManual){refreshManual=true;notice('正在刷新额度与状态…');}
+      return;
+    }
+    // The bridge ignores a second read within 1s. Don't arm a timer for a
+    // reply that won't arrive if the first response has already completed.
+    const now=Date.now();
+    if(lastRefreshAt&&now>=lastRefreshAt&&now-lastRefreshAt<1000){
+      if(manual)notice(state.error?.message||(lastSnapshotAt>=lastRefreshAt?'额度已更新':'请稍后再刷新'));
+      return;
+    }
+    lastRefreshAt=now;
+    refreshManual=manual;
     refreshTimer=setTimeout(()=>{
+      const show=refreshManual;
+      refreshManual=false;
       refreshTimer=null;
-      state.error={scope:'quota',message:bridgeError('quota','超时')};notice(state.error.message);
+      if(!manual&&!fresh(state.pet)&&!quitting&&!uninstalling){restartBridge();return;}
+      state.error={scope:'quota',message:bridgeError('quota','超时')};
+      if(show)notice(state.error.message);else broadcast();
     },12000);
-    notice('正在刷新额度与状态…');
+    if(manual)notice('正在刷新额度与状态…');
   }
   try{bridge.postMessage(value);}
-  catch{finishRefresh();notice('无法发送请求，请从菜单重新连接数据桥');}
+  catch{
+    finishRefresh();
+    if(manual)notice('无法发送请求，请从菜单重新连接数据桥');
+    else restartBridge();
+  }
 }
 function receive(payload) {
   if(!payload||typeof payload!=='object')return;
@@ -410,10 +496,12 @@ function receive(payload) {
        (state.error?.scope==='bridge'&&payload.bridgeConnected)||
        (state.error?.scope==='threads'&&payload.bridgeConnected&&!payload.threadsError))state.error=null;
     if(completed) {
-      notice('已完成 · '+completed.title,completed.id);
-      if(prefs.notify&&Notification.isSupported())new Notification({title:'燕小北 · 任务完成',body:String(completed.title).slice(0,100),silent:true}).show();
+      notice(prefs.hideTaskTitles?'任务已完成':'已完成 · '+completed.title,completed.id);
+      if(prefs.notify&&Notification.isSupported())new Notification({title:'燕小北 · 任务完成',
+        body:prefs.hideTaskTitles?'请在 Codex 查看结果':String(completed.title).slice(0,100),silent:true}).show();
     }
   } else if(payload.type==='snapshot') {
+    lastSnapshotAt=Date.now();
     state.quota=payload;if(state.error?.scope==='quota')state.error=null;
     if(finishRefresh())notice('额度已更新');
   }
@@ -447,6 +535,7 @@ function startBridge() {
 }
 async function stopBridge() {
   finishRefresh();
+  lastRefreshAt=0;
   if(bridgeRestartTimer){clearTimeout(bridgeRestartTimer);bridgeRestartTimer=null;}
   const child=bridge;bridge=null;if(!child)return;
   if(!quitting)broadcast();
@@ -466,11 +555,13 @@ async function checkCodex() {
       return;
     }
     const listing=await execute('/bin/ps',['-axo','comm=']);
+    if(quitting)return;
+    const recovered=watchError;
     watchError=false;
     const running=listing.split('\n').some(line=>line.trim().startsWith(target+'/Contents/MacOS/'));
-    if(running!==codexWasRunning) {
+    if(running!==codexWasRunning||recovered) {
       if(running&&prefs.followCodex)win.showInactive();
-      else if(codexWasRunning===true){if(!uninstalling)app.quit();return;}
+      else if(!running&&codexWasRunning===true){if(!uninstalling)app.quit();return;}
       else if(prefs.followCodex)win.hide();
       codexWasRunning=running;
     }
@@ -489,6 +580,7 @@ function demoState() {
   broadcast();
 }
 function installIPC() {
+  ipcMain.on('pet:online',event=>{trusted(event);retryUpdateAfterRecovery();});
   ipcMain.handle('pet:get',event=>{trusted(event);return packet();});
   ipcMain.handle('pet:task',async(event,id)=>{trusted(event);try{await openTask(id);return {ok:true};}catch(error){notice(actionError(error,'任务打开失败，请检查 Codex 是否支持任务跳转。'));return {ok:false};}});
   ipcMain.handle('pet:action',async(event,name)=>{
@@ -568,28 +660,36 @@ async function smokeTest() {
   const restored=await win.webContents.executeJavaScript(`document.getElementById('pro-weekly-note').hidden&&!document.getElementById('five-meter').hidden&&document.getElementById('five-value').textContent==='77% 剩余'`);
   if(!restored)throw new Error('5H meter did not return');
   report.layouts=[];
+  report.scaledLayouts=[];
   const many=Array.from({length:6},(_,i)=>({...original.tasks[0],id:'00000000-0000-4000-8000-00000000000'+i}));
   state.pet={...original,fetchedAt:Date.now()/1000,tasks:many,counts:{...original.counts,total:6,running:6}};
-  for(const [q,t] of [[true,false],[false,true],[false,false],[true,true]]){
-    prefs.quotaVisible=q;prefs.tasksVisible=t;layout();
+  for(const scale of [80,120,100])for(const [q,t] of [[true,false],[false,true],[false,false],[true,true]]){
+    state.pet.fetchedAt=Date.now()/1000;
+    prefs.scale=scale;prefs.quotaVisible=q;prefs.tasksVisible=t;layout();
     // macOS may coalesce resize events. Wait for the renderer to report the
     // requested size and visibility before measuring the actual panel edges.
     const {width,height}=sizeFor(prefs);
     const result=await win.webContents.executeJavaScript(`(async()=>{
       const quota=document.querySelector('#quota'),tasks=document.querySelector('#tasks');
       for(let i=0;i<60;i++){
-        if(Math.abs(innerWidth-${width})<=1&&Math.abs(innerHeight-${height})<=1&&quota.hidden===${!q}&&tasks.hidden===${!t})break;
+        const w=document.querySelector('#pet-body').getBoundingClientRect().width;
+        if(Math.abs(w-128*${scale}/100)<.1&&Math.abs(innerWidth-${width})<=1&&Math.abs(innerHeight-${height})<=1&&quota.hidden===${!q}&&tasks.hidden===${!t})break;
         await new Promise(r=>setTimeout(r,50));
       }
       const boxes=[quota,tasks,document.querySelector('#pet-body')].filter(el=>!el.hidden).map(el=>{
         const {top,left,right,bottom}=el.getBoundingClientRect();return {id:el.id,top,left,right,bottom};
       });
-      return {boxes,w:innerWidth,h:innerHeight,q:!quota.hidden,t:!tasks.hidden,rows:document.querySelectorAll('.task').length};
+      const target=document.querySelector(!quota.hidden?'#refresh':!tasks.hidden?'#clear':'#pet-body');
+      const {x,y,width,height}=target.getBoundingClientRect();
+      const hit=target.contains(document.elementFromPoint(x+width/2,y+height/2));
+      return {boxes,hit,w:innerWidth,h:innerHeight,q:!quota.hidden,t:!tasks.hidden,rows:document.querySelectorAll('.task').length};
     })()`);
-    if(Math.abs(result.w-width)>1||Math.abs(result.h-height)>1||result.q!==q||result.t!==t||(t&&result.rows!==6)||
+    const body=result.boxes.find(box=>box.id==='pet-body');
+    if(!result.hit||!body||Math.abs(body.right-body.left-128*scale/100)>.1||
+       Math.abs(result.w-width)>1||Math.abs(result.h-height)>1||result.q!==q||result.t!==t||(t&&result.rows!==6)||
       !result.boxes.every(b=>b.left>=0&&b.top>=0&&b.bottom<=result.h&&b.right<=result.w&&b.right>b.left))
       throw new Error('Panel clipping: '+q+','+t+' '+JSON.stringify(result));
-    report.layouts.push([q,t]);
+    if(scale===100)report.layouts.push([q,t]);else report.scaledLayouts.push([scale,q,t]);
   }
   state.pet={...original,fetchedAt:Date.now()/1000};toast=null;broadcast();
   await new Promise(resolve=>setTimeout(resolve,100));
@@ -667,6 +767,10 @@ else {
     }
     if(smoke)console.log('Smoke: renderer loaded');
     if(!smoke)win.showInactive();
+    if(!demo){
+      powerMonitor.on('suspend',suspendRefresh);
+      powerMonitor.on('resume',resumeRefresh);
+    }
     if(demo){demoState();demoTimer=setInterval(demoState,4000);}else startBridge();
     if(settingsStatus==='blocked')notice('无法读取个人设置，已保留原文件。请检查配置目录后重新启动。');
     if(settingsStatus==='recovered')notice('已从上一次有效备份读取设置，原文件已保留。');
@@ -683,6 +787,7 @@ else {
   app.on('before-quit',event=>{
     if(quitting)return;
     quitting=true;event.preventDefault();clearInterval(heartbeat);clearInterval(watcher);clearInterval(demoTimer);clearTimeout(bridgeRestartTimer);
+    clearTimeout(updateRetryTimer);clearTimeout(wakeTimer);
     try{savePosition();}catch{}
     downloadController?.abort();
     Promise.allSettled([stopBridge(),downloadController?updateCheckPromise:null]).then(()=>app.quit());

@@ -13,6 +13,7 @@ $hashes = [ordered]@{
     '0.2.7'  = 'E52B6D929CDB8177F28F52138B88E92F7DBC5AC0886DB2337BB715CC76AD2735'
     '0.2.12' = '1BE0E7FEC8457AB448FA69CFD477DCDDEFB49359A18AB1178290ABEE4F629CC8'
     '0.3.0'  = '36EB4A13B0434E3A645496BD5988EEE834E3D0F72F656E1112B35FDFB266272A'
+    '0.3.1'  = '2CE66A40D4A2E2E08B6FF601F9F888E16C0DAA5271FE757E5285F43CA0FBB78E'
 }
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
 $sums = Join-Path $release 'SHA256SUMS.txt'
@@ -50,7 +51,9 @@ const link = v => base + '/tag/v' + v;
 const next = version.replace(/\d+$/, patch => String(Number(patch) + 1)) + '-rc.1';
 const entries = [next, local, version].map(v => ({
   tag_name: 'v' + v, html_url: link(v), draft:false, prerelease:v.includes('-'),
-  assets, body: v === version ? body : 'Earlier or preview release'
+  assets: assets.map(({name}) => ({
+    name, state:'uploaded', browser_download_url:base + '/download/v' + v + '/' + name
+  })), body: v === version ? body : 'Earlier or preview release'
 }));
 const escape = s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const html = text => text.split(/\r?\n/).map(line => /^- /.test(line)
@@ -60,8 +63,18 @@ const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:github.com,2008:
     escape(html(e.body)) + '</content></entry>').join('') + '</feed>';
 (async () => {
   for (const [prefix, text] of [['', JSON.stringify(entries)], ['ATOM|', atom]]) {
-    const result = await checker.checkWindows(local, (_, args, options, done) =>
-      done(null, prefix + Buffer.from(text).toString('base64')));
+    const result = await checker.checkWindows(local, (_, args, options, done) => {
+      // 0.3.1 verifies /latest, the stable redirect and the Atom feed separately.
+      if (checker.LATEST && args.includes('-Url')) {
+        const url = args[args.indexOf('-Url') + 1];
+        if (url === checker.STABLE) return done(null, 'REDIRECT|' + link(version));
+        if (url === checker.ATOM) return done(null, 'ATOM|' + Buffer.from(atom).toString('base64'));
+        if (prefix) return done(null, 'ERROR|TIMEOUT');
+        if (url === checker.LATEST) return done(null, Buffer.from(JSON.stringify(entries.at(-1))).toString('base64'));
+        assert.equal(url, checker.API);
+      }
+      done(null, prefix + Buffer.from(text).toString('base64'));
+    });
     assert.equal(result.status, 'update');
     assert.equal(result.latest, version);
     assert.equal(result.link, link(version));
@@ -86,7 +99,7 @@ const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:github.com,2008:
         $atom = $wire[1] | ConvertFrom-Json
         if ($api.summary.Split("`n")[0] -cne $atom.summary.Split("`n")[0]) { throw "Conflicting first lines for $old" }
         Write-Output "PASS $old API and Atom both offer $version with the full Repair.cmd warning first"
-        if ($old -notin '0.2.12','0.3.0') { continue }
+        if ($old -notin '0.2.12','0.3.0','0.3.1') { continue }
         $install = $folder
         $download = $atom.downloads.windows
         $prefs = Join-Path $work "prefs-$old"

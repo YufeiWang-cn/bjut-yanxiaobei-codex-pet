@@ -19,6 +19,19 @@ test('four panel visibility combinations have bounded explicit sizes',()=>{
   assert.deepEqual(model.sizeFor({quotaVisible:false,tasksVisible:true}),{width:410,height:256});
   assert.deepEqual(model.sizeFor({quotaVisible:true,tasksVisible:true}),{width:410,height:382});
 });
+test('scale covers the transformed shell without truncating the last pixel at any panel layout',()=>{
+  for(const quotaVisible of [false,true])for(const tasksVisible of [false,true]){
+    const base=model.sizeFor({quotaVisible,tasksVisible});
+    for(const scale of [80,100,120]){
+      const size=model.sizeFor({quotaVisible,tasksVisible,scale});
+      for(const field of ['width','height']){
+        assert.equal(size[field],Math.ceil(base[field]*scale/100));
+      }
+      const position=model.clampBounds({...size,x:992,y:710},{x:0,y:0,width:1024,height:768});
+      assert.equal(position.x+size.width,1024);assert.equal(position.y+size.height,768);
+    }
+  }
+});
 test('all edges, negative-coordinate monitor and removed display clamp safely',()=>{
   for(const area of [{x:0,y:24,width:1440,height:840},{x:-1920,y:-800,width:1920,height:1080},{x:0,y:0,width:200,height:120}])
     for(const x of [-5000,-10,0,100,9999])for(const y of [-5000,0,500,9999]){
@@ -84,6 +97,11 @@ test('diagnostics only use fixed labels, verified version numbers and fresh sour
     pet:{fetchedAt:99,bridgeConnected:true,sources:{session:true,desktopLog:true,other:secret},tasks:[{id:secret,title:secret}]},
     quota:{fetchedAt:98,planLabel:secret,secondary:{usedPercent:22}},error:{message:secret},update:'update'};
   const report=diagnosticReport(input,100000);
+  const installed=diagnosticReport({...input,installed:true,login:'approval',follow:false},100000);
+  assert.match(installed,/已登记安装版/);
+  assert.match(installed,/跟随显示　关闭.*登录启动　等待授权/);
+  assert.match(installed,/最近心跳　1 秒前.*额度刷新　2 秒前/);
+  assert.doesNotMatch(diagnosticReport({...input,login:secret,follow:secret,installed:true},100000),/secret|22%/);
   assert.match(report,/1\.2\.3/);assert.match(report,/数据服务、会话记录、桌面日志/);assert.match(report,/近期已收到/);
   assert.match(report,/有新版本/);assert.match(report,/校验 DMG/);
   assert.match(diagnosticReport({...input,version:'0.3.0-beta.4',update:'partial'},100000),/0\.3\.0-beta\.4.*\n[^]*发布列表不完整/);
@@ -105,9 +123,15 @@ test('diagnostics only use fixed labels, verified version numbers and fresh sour
 });
 
 // Load the production main-process handlers with all OS and network edges stubbed.
-function fixtureMain({showMessageBox,checkRelease,argv=[]}={}){
+function fixtureMain({showMessageBox,checkRelease,argv=[],net}={}){
   const packets=[],tips=[],copies=[],commands=[],opened=[],writes=[],timers=new Set();
+  const notifications=[],visibility=[];
   const electron={
+    net,Notification:class {
+      static isSupported(){return true;}
+      constructor(options){this.options=options;}
+      show(){notifications.push(this.options);}
+    },
     app:{setPath(){},requestSingleInstanceLock:()=>false,quit(){}},protocol:{registerSchemesAsPrivileged(){}},
     dialog:{showMessageBox},clipboard:{writeText:text=>copies.push(text)},shell:{openExternal:url=>opened.push(url)},
   };
@@ -122,11 +146,11 @@ function fixtureMain({showMessageBox,checkRelease,argv=[]}={}){
       if(name==='./lib/releases.cjs')return {checkRelease,RELEASES:'release-page',electronFetcher:()=>()=>{}};
       return name.startsWith('./')?require(path.join(root,name)):require(name);
     },setTimeout:fn=>{timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),
-    mockWindow:{isDestroyed:()=>false,webContents:{send:(_channel,value)=>packets.push(value)}},
+    mockWindow:{hide:()=>visibility.push(false),showInactive:()=>visibility.push(true),isDestroyed:()=>false,webContents:{send:(_channel,value)=>packets.push(value)}},
     mockTray:{setToolTip:value=>tips.push(value)},mockBridge:{postMessage:value=>commands.push(value)}});
   vm.runInContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),context);
   vm.runInContext('win=mockWindow;tray=mockTray;bridge=mockBridge;',context);
-  return {context,packets,tips,copies,commands,opened,writes,timers};
+  return {context,packets,tips,copies,commands,opened,writes,timers,notifications,visibility};
 }
 test('unchanged bridge heartbeats skip IPC while deletion clears the completion toast and invalidates old links',async()=>{
   const {context,packets,tips,opened,writes}=fixtureMain();
@@ -171,16 +195,21 @@ test('diagnostics recheck locally, copy only on explicit request and leave the c
 });
 test('manual refresh coalesces fast clicks, times out and keeps old data until recovery',()=>{
   const {context,commands,timers}=fixtureMain();
+  vm.runInContext('let tick=11000;Date.now=()=>tick;',context);
   const snapshot={type:'snapshot',secondary:{usedPercent:11}};
   context.receive(snapshot);
   context.command('refresh');context.command('refresh');
   assert.deepEqual(commands,['refresh']);assert.equal(timers.size,1);
   [...timers][0]();assert.match(context.packet().error.message,/超时/);
+  vm.runInContext('tick+=12000',context);
   assert.equal(context.packet().quota,snapshot);
   context.command('refresh');context.receive({type:'error',scope:'quota',message:'401 private'});
   assert.match(context.packet().toast.text,/登录/);assert.doesNotMatch(context.packet().error.message,/private/);
+  vm.runInContext('tick+=1000',context);
   context.command('refresh');context.receive({...snapshot});
   assert.equal(context.packet().error,null);assert.equal(context.packet().toast.text,'额度已更新');
+  context.command('refresh');assert.equal(commands.length,3);
+  assert.equal(vm.runInContext('refreshTimer',context),null);
 });
 test('demo layout and calls do not overwrite saved preferences or contact the bridge',()=>{
   for(const flag of ['--demo','--smoke-test']){
@@ -202,10 +231,96 @@ test('a successful manual check cancels a stale scheduled retry, failures keep r
   const {context,timers}=fixtureMain({showMessageBox:async(_win,options)=>{dialogs.push(options);return {response:1};},
     checkRelease:async()=>{if(++requests<=2)throw new Error('timeout private');return {status:'current',latest:'1.2.3'};}});
   await context.checkUpdates(false);assert.equal(timers.size,1);assert.equal(dialogs.length,0);
+  const stale=[...timers][0];
   await context.checkUpdates(true);
   assert.match(dialogs[0].message,/超时/);assert.doesNotMatch(dialogs[0].message,/private/);
   await context.checkUpdates(true);
-  [...timers][0]();assert.equal(requests,3);
+  assert.equal(timers.size,0);stale();assert.equal(requests,3);
+});
+test('re-enabling follow while Codex is absent hides immediately without losing the quit transition',async()=>{
+  const {context,visibility}=fixtureMain();
+  vm.runInContext(`rebuildMenus=()=>{};codexApp=()=>'/Applications/Codex.app';execute=async()=>'';
+    globalThis.quitCount=0;app.quit=()=>quitCount++;`,context);
+  await context.checkCodex();
+  context.toggleFollowCodex();
+  context.toggleFollowCodex();
+  assert.deepEqual(visibility,[false,true,false]);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(context.quitCount,0);
+  vm.runInContext("execute=async()=>'/Applications/Codex.app/Contents/MacOS/Codex'",context);
+  await context.checkCodex();
+  assert.deepEqual(visibility,[false,true,false,true]);
+  context.toggleFollowCodex();
+  vm.runInContext("execute=async()=>''",context);
+  await context.checkCodex();
+  assert.equal(context.quitCount,1);
+});
+test('hidden titles stay out of task IPC, visible completion toast and system notifications without disabling navigation',async()=>{
+  const {context,notifications,packets,opened}=fixtureMain();
+  vm.runInContext('prefs.notify=true;rebuildMenus=()=>{};',context);
+  const task={id:'00000000-0000-4000-8000-000000000001',title:'private-title',state:'active'};
+  const current={type:'pet-state',fetchedAt:Date.now()/1000,petState:'running',tasks:[task],counts:{total:1}};
+  const ready={...current,tasks:[{...task,state:'ready'}]};
+  context.receive(current);context.receive(ready);
+  assert.equal(notifications[0].body,task.title);
+  assert.match(packets.at(-1).toast.text,/private-title/);
+  packets.length=0;context.toggleTaskTitles();
+  assert.equal(context.packet().toast,null);
+  context.receive(current);context.receive(ready);
+  assert.equal(context.packet().pet.tasks[0].title,'任务 1');
+  assert.doesNotMatch(JSON.stringify(packets),/private-title/);
+  assert.equal(notifications.length,2);
+  assert.doesNotMatch(JSON.stringify(notifications[1]),/private-title/);
+  await context.openTask(task.id);
+  assert.deepEqual(opened,[model.threadURI(task.id)]);
+  context.toggleTaskTitles();
+  assert.equal(context.packet().pet.tasks[0].title,task.title);
+});
+test('wake coalesces duplicate events with both earlier and later manual refreshes, restarting only a stalled bridge',()=>{
+  const {context,timers,commands}=fixtureMain();
+  vm.runInContext('let tick=Date.now();Date.now=()=>tick;',context);
+  vm.runInContext('checkCodex=()=>{};globalThis.restarts=0;restartBridge=()=>restarts++;',context);
+  const fire=()=>{const fn=[...timers][0];timers.delete(fn);fn();};
+  context.resumeRefresh();context.resumeRefresh();
+  assert.equal(timers.size,1);
+  context.command('refresh');context.receive({type:'snapshot'});fire();
+  assert.deepEqual(commands,['refresh']);
+  vm.runInContext('tick+=1000',context);
+  context.suspendRefresh();context.resumeRefresh();fire();
+  assert.equal(context.packet().toast,null);
+  context.command('refresh');context.receive({type:'snapshot'});
+  assert.equal(context.packet().toast.text,'额度已更新');
+  assert.deepEqual(commands,['refresh','refresh']);
+  vm.runInContext('tick+=1000',context);
+  context.suspendRefresh();context.resumeRefresh();fire();fire();
+  assert.equal(context.restarts,1);
+  context.receive({type:'pet-state',tasks:[],fetchedAt:Date.now()/1000});
+  context.suspendRefresh();context.resumeRefresh();fire();fire();
+  assert.equal(context.restarts,1);
+  assert.equal(timers.size,0);
+  context.suspendRefresh();context.resumeRefresh();context.receive({type:'snapshot'});fire();
+  assert.equal(commands.length,4);
+  assert.equal(timers.size,0);
+});
+test('network recovery coalesces missed checks, retries temporary failures once and never retries a rate limit',async()=>{
+  for(const limited of [false,true]){
+    let online=false,calls=0;
+    const {context,timers}=fixtureMain({net:{isOnline:()=>online},checkRelease:async()=>{
+      calls++;
+      return {status:'partial',retryable:!limited,limited};
+    }});
+    await context.checkUpdates(false);
+    await context.retryUpdateAfterRecovery();
+    assert.equal(calls,0);
+    online=true;
+    await Promise.all([context.retryUpdateAfterRecovery(),context.retryUpdateAfterRecovery()]);
+    assert.equal(calls,1);
+    assert.equal(timers.size,limited?0:1);
+    await context.retryUpdateAfterRecovery();
+    await context.retryUpdateAfterRecovery();
+    assert.equal(calls,limited?1:2);
+    assert.equal(timers.size,0);
+  }
 });
 test('renderer removes deleted rows even when folded and skips writes to unchanged or hidden quota controls',()=>{
   const renderer=fs.readFileSync(path.join(root,'ui','renderer.js'),'utf8');

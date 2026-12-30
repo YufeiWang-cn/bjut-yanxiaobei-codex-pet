@@ -10,6 +10,7 @@ $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $AppRo
 if($parseErrors.Count){throw ($parseErrors | Out-String)}
 $functions=@('Brush','Get-TaskVisual','Update-TaskList','Apply-PetSnapshot','Test-PetSnapshotFresh','Set-ActivityOffline','Format-TaskCount','Update-TaskSummary','Set-WindowPositionClamped','Set-TaskTrayExpanded','Update-PetLayout','Set-QuotaVisible','Save-UiSettings','Get-CodexThreadUri','Initialize-PetMenu','Initialize-PanelActions','Is-ButtonOrigin')
 $functions+=@('RemainingColor','Format-Countdown','Set-QuotaBar','Update-Countdowns','Apply-Snapshot')
+$functions+=@('Read-UiSettings','Request-BridgeUpdate')
 foreach($name in $functions){
     $definition=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     if(!$definition){throw "Missing function: $name"}
@@ -25,6 +26,14 @@ foreach($name in @('TaskListPanel','TaskTrayCount','TaskTrayEmpty','TaskTray','T
 function Set-PetState([string]$name){$script:testPetState=$name}
 function Open-Codex([string]$threadId=''){$script:openedThread=$threadId; $script:openCount++}
 $settingsPath=Join-Path $outputRoot 'test-ui-settings.json'
+function Save-Position { $script:testPositionSaved = $true }
+function Send-BridgeCommand([string]$command) { $script:sentCommand = $command }
+$script:uiOptions=@{}
+$script:scalePercent=100
+$script:hideTaskTitles=$false
+[IO.File]::WriteAllText($settingsPath,'{"quotaVisible":true,"tasksVisible":false,"notifyCompletion":true,"futurePref":17}')
+Read-UiSettings
+Assert (!$script:hideTaskTitles -and $script:scalePercent -eq 100) 'Legacy profile changed defaults'
 $script:isQuotaVisible=$true
 $script:isTaskTrayExpanded=$false
 $script:testArea=[pscustomobject]@{Left=0;Top=0;Right=1536;Bottom=832}
@@ -70,13 +79,21 @@ Assert (@($window.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.Me
 $menuLabels=@($window.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.MenuItem] } | ForEach-Object Header)
 Assert ($menuLabels -notcontains '卸载燕小北…') 'Uninstall action must not be exposed in the pet menu'
 Assert ($menuLabels -contains '跟随 Codex 启动') 'Follow Codex menu label is incorrect'
-$middle=@('刷新额度与状态','清除完成 / 错误提醒','使用说明','运行诊断','检查更新')
+$middle=@('刷新额度与状态','重新连接数据服务','清除完成 / 错误提醒','显示设置','使用说明','运行诊断','检查更新')
 Assert ($menuLabels -contains '运行诊断') 'Diagnostics action missing'
 for($i=0;$i -lt $middle.Count-1;$i++){
     Assert ([Array]::IndexOf($menuLabels,$middle[$i]) -lt [Array]::IndexOf($menuLabels,$middle[$i+1])) 'Middle menu order is incorrect'
 }
 $window.ContextMenu.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.ContextMenu]::OpenedEvent))
 Assert ($quotaMenuItem.Header -eq '显示额度气泡') 'Hidden quota menu label incorrect'
+$reconnectMenu=$window.ContextMenu.Items | Where-Object Header -EQ '重新连接数据服务'
+$displayMenu=$window.ContextMenu.Items | Where-Object Header -EQ '显示设置'
+$privacyMenu=$displayMenu.Items | Where-Object Header -EQ '隐藏任务标题'
+$zoomMenu=$displayMenu.Items | Where-Object Header -EQ '桌宠缩放'
+Assert ($privacyMenu.IsCheckable -and !$privacyMenu.IsChecked -and $zoomMenu.Items.Count -eq 3) 'Missing display preferences'
+$reconnectMenu.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+Assert ($script:sentCommand -eq 'reconnect' -and $statusText.Text -match '重新连接') 'Manual reconnect did not reach data bridge'
+$script:statusUntilUtc=[DateTimeOffset]::MinValue
 $quotaMenuItem.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
 Assert $script:isQuotaVisible 'Context menu did not restore quota'
 $taskMenuItem.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
@@ -108,6 +125,25 @@ Assert ($script:openedThread -eq $threadId) 'Task row did not navigate to its ow
 $items[0].updatedAt=2
 Update-TaskList $items
 Assert ([object]::ReferenceEquals($firstRow,$taskListPanel.Children[0])) 'Unchanged list was rebuilt'
+$privacyMenu.IsChecked=$true
+$privacyMenu.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+foreach($index in 0..3) {
+    $row=$taskListPanel.Children[$index]
+    $label='任务 '+($index+1)
+    Assert ($row.Content.Children[1].Text -eq ('Codex · '+$label)) 'Hidden task title visible or misnumbered'
+    Assert ($row.ToolTip.Contains($label) -and !$row.ToolTip.Contains($items[$index].title)) 'Hidden title leaked to tooltip'
+    $accessible=[Windows.Automation.AutomationProperties]::GetName($row)
+    Assert ($accessible.Contains($label) -and !$accessible.Contains($items[$index].title)) 'Hidden title leaked to accessibility'
+}
+$script:openedThread=$null
+$taskListPanel.Children[0].RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+Assert ($script:openedThread -eq $threadId) 'Hidden tasks lost thread navigation'
+$saved=Get-Content -Raw -Encoding UTF8 -LiteralPath $settingsPath | ConvertFrom-Json
+Assert ($saved.hideTaskTitles -and $saved.notifyCompletion -and $saved.futurePref -eq 17) 'Other settings lost when hiding titles'
+$privacyMenu.IsChecked=$false
+$privacyMenu.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+$firstRow=$taskListPanel.Children[0]
+Assert ($firstRow.Content.Children[1].Text -eq 'Codex · 等待你的确认') 'Original title not restored'
 $items[0].state='active'; $items[0].label='执行中'
 Update-TaskList $items
 Assert (![object]::ReferenceEquals($firstRow,$taskListPanel.Children[0])) 'Changed state was not refreshed'
@@ -150,6 +186,26 @@ Apply-Snapshot @{windowLayout='5h-7d';planType='plus';primary=@{usedPercent=0;re
 Assert ($fiveHourValue.Text -eq '100% 剩余' -and $weeklyValue.Text -eq '0% 剩余') 'Full / exhausted windows were treated as unknown'
 Assert ($fiveHourBar.Width -gt 0 -and $weeklyBar.Width -eq 0 -and $null -ne $fiveHourReset.ToolTip) 'Quota controls not populated'
 Assert ($statusText.Text -clike 'PLUS 额度*') 'Plus status changed'
+$moment=[DateTimeOffset]::FromUnixTimeMilliseconds([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+Apply-Snapshot @{windowLayout='5h-7d';planType='plus';fetchedAtMs=$moment.ToUnixTimeMilliseconds()}
+Update-Countdowns ($moment.AddSeconds(23))
+Assert ($statusText.Text -match '23 秒前更新') 'Quota timer did not advance'
+Update-Countdowns ($moment.AddSeconds(151))
+Assert ($statusText.Text -match '已过期') 'Stale quota not identified'
+Update-Countdowns ($moment.AddSeconds(-6))
+Assert ($statusText.Text -match '请核对系统时间') 'Future quota incorrectly marked fresh'
+$script:hadBridgeError=$true
+$statusText.Text='数据服务中断'
+Request-BridgeUpdate 'reconnect'
+Update-Countdowns ($moment.AddSeconds(200))
+Set-QuotaVisible $false
+Set-QuotaVisible $true
+Assert ($statusText.Text -eq '数据服务中断') 'Error overwritten by reconnect, timer or reopening'
+$script:hadBridgeError=$false
+Request-BridgeUpdate 'refresh'
+Update-Countdowns $moment
+Assert ($statusText.Text -eq '正在刷新…') 'Temporary status overwritten by timer'
+$script:statusUntilUtc=[DateTimeOffset]::MinValue
 Assert ($fiveHourMeter.Visibility -eq 'Visible' -and $proWeeklyNote.Visibility -eq 'Collapsed') 'Pro badge shown for Plus'
 $proSample=@{windowLayout='5h-7d';planType='prolite';planLabel='Pro 100';proWeeklyOnly=$true;primary=$null;secondary=@{windowDurationMins=10080;usedPercent=77;resetsAt=$later}}
 Apply-Snapshot $proSample
@@ -221,6 +277,33 @@ foreach($label in $noteText){
     Assert ($label.ActualWidth -ge $label.DesiredSize.Width -and $label.ActualHeight -ge $label.FontSize*1.3) 'Clipped Pro label'
 }
 Assert ($proWeeklyNote.ActualWidth -ge 180 -and $weeklyBar.Width -gt 0) 'Quota note or weekly bar did not fit'
+foreach ($percent in @(80,120,100)) {
+    $choice=$zoomMenu.Items | Where-Object Tag -EQ $percent
+    $choice.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+    $factor=$percent / 100.0
+    Assert ($window.Width -eq [math]::Ceiling(344*$factor) -and $window.Height -eq [math]::Ceiling(180*$factor)) 'Collapsed scale incorrect'
+    Assert ($choice.IsChecked -and @($zoomMenu.Items|Where-Object IsChecked).Count -eq 1) 'Zoom selection not exclusive'
+    Set-TaskTrayExpanded $true
+    Assert ($window.Height -eq [math]::Ceiling(344*$factor)) 'Expanded scale incorrect'
+    Assert ($window.Left+$window.Width -le $script:testArea.Right -and $window.Top+$window.Height -le $script:testArea.Bottom) 'Zoom escaped work area'
+    $root.Measure([Windows.Size]::new($window.Width,$window.Height))
+    $root.Arrange([Windows.Rect]::new(0,0,$window.Width,$window.Height))
+    $root.UpdateLayout()
+    Assert ($root.LayoutTransform.Value.M11 -eq $factor -and $proWeeklyNote.ActualWidth -ge 180) 'Scaled content clipped'
+    Set-TaskTrayExpanded $false
+    Set-QuotaVisible $false
+    Assert ($window.Width -eq [math]::Ceiling(128*$factor)) 'Pet-only scale incorrect'
+    Set-QuotaVisible $true
+    $saved=Get-Content -Raw -Encoding UTF8 -LiteralPath $settingsPath|ConvertFrom-Json
+    Assert ($saved.scalePercent -eq $percent -and $saved.notifyCompletion -and $script:testPositionSaved) 'Scale or position not persisted'
+}
+$root.Measure([Windows.Size]::new(344,180))
+$root.Arrange([Windows.Rect]::new(0,0,344,180))
+$root.UpdateLayout()
+[IO.File]::WriteAllText($settingsPath,'{"scalePercent":120,"hideTaskTitles":true,"tasksVisible":true,"quotaVisible":false}')
+Read-UiSettings
+Assert ($script:scalePercent -eq 120 -and $script:hideTaskTitles -and $script:isTaskTrayExpanded -and !$script:isQuotaVisible) 'EXE display options not restored'
+'PASS: title privacy, reconnect command, quota age, transient and error states, EXE preferences and zoom bounds'
 $preview=[Windows.Media.Imaging.RenderTargetBitmap]::new(688,360,192,192,[Windows.Media.PixelFormats]::Pbgra32)
 $preview.Render($root)
 $encoder=[Windows.Media.Imaging.PngBitmapEncoder]::new()

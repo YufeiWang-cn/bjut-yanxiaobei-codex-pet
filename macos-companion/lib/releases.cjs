@@ -76,8 +76,8 @@ function electronFetcher(net) {
   });
 }
 
-class Temporary extends UserError {}
-class Limited extends UserError {}
+class Temporary extends UserError { retryable = true; }
+class Limited extends UserError { limited = true; }
 function checkStatus(status) {
   if (status===403 || status===429) throw new Limited('GitHub 暂时限制了更新查询，请稍后重试。');
   if (status===404) throw new UserError('未找到当前架构的更新文件，请在发布页核对。');
@@ -196,9 +196,20 @@ async function checkAPI(local,fetcher,arch,signal) {
 
   const list = load(api).catch(error=>({error}));
   const winner = await Promise.race([single,list]);
+  // The endpoints can refresh a few milliseconds apart. Only wait for a
+  // peer that's already running, and only before reporting "up to date".
+  if (winner.status==='current') {
+    let grace;
+    try {
+      const responses=await Promise.race([Promise.all([single,list]),
+        new Promise(resolve=>{grace=setTimeout(resolve,200);})]);
+      return responses?.find(value=>value.status==='update') || winner;
+    } finally { clearTimeout(grace); }
+  }
   if (usable(winner)) return winner;
   const [one,all] = await Promise.all([single,list]);
   if (usable(one)) return one;
+  if (one.error instanceof Limited && all.error) throw one.error;
   if (all.error) throw all.error;
   return all;
 }
@@ -209,7 +220,7 @@ async function checkRelease(local,fetcher,arch=process.arch) {
   const {signal} = controller;
   let atom,xml,failure;
   // Prefetch on an unusually slow connection. An API result always takes priority.
-  const readFeed = ()=>atom ??= transfer(fetcher,feed,{signal,accept:'application/atom+xml',timeout:5000}).catch(()=>'');
+  const readFeed = ()=>atom ??= transfer(fetcher,feed,{signal,accept:'application/atom+xml',timeout:5000}).catch(error=>error);
   const timer = setTimeout(readFeed,4000);
   try {
     return await checkAPI(local,fetcher,arch,signal);
@@ -222,6 +233,8 @@ async function checkRelease(local,fetcher,arch=process.arch) {
   }
   // Atom contains no attachment or prerelease metadata. Only offer a higher
   // version to a preview installation after probing both fixed release URLs.
+  if (xml instanceof Limited) throw xml;
+  if (typeof xml!=='string') throw failure;
   try {
     if (!xml.includes('<id>tag:github.com,2008:'+RELEASES+'</id>') || !/<feed\b[^>]*xmlns="http:\/\/www\.w3\.org\/2005\/Atom"/.test(xml))
       throw failure;
@@ -240,9 +253,12 @@ async function checkRelease(local,fetcher,arch=process.arch) {
         await checksum(fetcher,best.latest,name,undefined,4500);
         await transfer(fetcher,assetURL(best.latest,name),{method:'HEAD',limit:dmgLimit,timeout:4500});
         return {...best,status:'update'};
-      } catch {}
+      } catch (error) {
+        if (error instanceof Limited) failure=error;
+      }
     }
-    return {status:'partial',link:RELEASES,latest:best?.latest,summary:failure.message+' 未能核实完整的 Mac 发布列表。'};
+    return {status:'partial',link:RELEASES,latest:best?.latest,retryable:failure instanceof Temporary,limited:failure instanceof Limited,
+      summary:failure.message+' 未能核实完整的 Mac 发布列表。'};
   } catch { throw failure; }
 }
 

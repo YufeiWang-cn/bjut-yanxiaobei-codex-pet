@@ -11,10 +11,18 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { version } = require('../package.json');
 const { assetName,checkRelease,downloadDmg,RELEASES } = require('../lib/releases.cjs');
 const { Readable } = require('node:stream');
+const { parse,upgrade } = require('../lib/version.cjs');
 const preview = '0.3.0-beta.4';
-const releasedVersions = ['0.3.0-rc.1','0.3.0-rc.2','0.3.0-rc.3','0.3.0'];
-const nextVersion = version.includes('-') ? version.split('-')[0] : version.replace(/\d+$/,patch=>String(Number(patch)+1));
+const releasedVersions = ['0.3.0-rc.1','0.3.0-rc.2','0.3.0-rc.3','0.3.0','0.3.1'];
 const mac = require('../lib/maintenance.cjs');
+
+function rehearsalVersion(current) {
+  assert(parse(current),'Invalid version');
+  const next=current.includes('-')?current.split('-')[0]:current.replace(/\d+$/,patch=>String(Number(patch)+1));
+  assert(upgrade(current,next),'Invalid rehearsal version');
+  return next;
+}
+const nextVersion=rehearsalVersion(version);
 
 async function checkHash(dmg) {
   const hash = createHash('sha256');
@@ -33,6 +41,7 @@ async function confirmSmoke(child, data) {
   const report = JSON.parse(await fs.readFile(path.join(data, 'smoke-result.json'), 'utf8'));
   assert(report.tasksRemoved && report.weeklyOnly && report.offline && report.isolated);
   assert.equal(report.layouts.length, 4);
+  assert.equal(report.scaledLayouts.length, 8);
 }
 
 async function seedSettings(work, ignoredVersion) {
@@ -164,8 +173,9 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   const folder=await fs.mkdtemp(path.join(work,'download-'));
   const dmg=await downloadDmg({local,version:result.latest,folder,arch,fetcher});
   const roots=[path.dirname(target)];
-  const registered=local===version && await mac.findUpgrade(goal,{data});
-  if(local===version)assert.equal(registered.target,target);
+  const registrationRequired=local===version||local==='0.3.1';
+  const registered=registrationRequired && await mac.findUpgrade(goal,{data});
+  if(registrationRequired)assert.equal(registered.target,target);
   const tx=await mac.withDmg(dmg,src=>registered?mac.prepareUpgrade(src,registered,goal):mac.prepare(src,target,goal,{roots}));
   await fs.unlink(dmg);
   await fs.rmdir(folder);
@@ -185,6 +195,7 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   }
   const summary=JSON.parse(await fs.readFile(report,'utf8'));
   assert(summary.weeklyOnly&&summary.isolated&&summary.tasksRemoved&&summary.layouts.length===4);
+  assert.equal(summary.scaledLayouts.length,8);
   assert.equal(await mac.identity(target),tx.nextID);
   await mac.verify(target,goal,arch);
   if(await fs.stat(tx.stage).catch(()=>null))console.error('Remaining stage entries:',await fs.readdir(tx.stage));
@@ -235,15 +246,21 @@ async function exerciseMoved(source,work,arch,nextDir){
 async function exerciseReleased(work,arch,baselineDir,dist,released) {
   const {data,settings,prefs,ignored} = await seedSettings(work,released);
   const dmg = path.resolve(baselineDir,assetName(released,arch));
-  const target = await mac.withDmg(dmg,source=>mac.install(source,released,path.join(work,'Applications')));
+  const applications=path.join(work,'Applications');
+  await fs.mkdir(applications);
+  // 0.3.1's detached updater requires a real registration for this exact
+  // bundle. Older baselines predate it and must still run without one.
+  const registered=released==='0.3.1';
+  const target = await mac.withDmg(dmg,source=>mac.install(source,released,applications,registered?{data}:{}));
   const oldID = await mac.identity(target);
   // Both the baseline renderer and the update helper below run from the published app.
-  execFileSync(mac.binary(target),['--smoke-test','--verify-preferences'],{
+  execFileSync(mac.binary(target),['--smoke-test','--verify-preferences',...(registered?['--verify-installation']:[])],{
     env:{...process.env,HOME:work},cwd:work,stdio:'inherit',timeout:60000
   });
   await confirmMigration(data,released);
   await automaticUpdate(target,work,arch,dist,data,released,version);
   await confirmMigration(data,version);
+  if(registered)assert.equal((await mac.bound(target,version,data)).target,target);
   assert.notEqual(await mac.identity(target),oldID);
   assert.equal(await fs.readFile(settings,'utf8'),prefs);
   assert.equal(JSON.parse(await fs.readFile(ignored,'utf8')).ignoredVersion,released);
@@ -275,7 +292,8 @@ async function testInstalled(arch,previousDir,nextDir,baselineDir) {
   console.log('PASS macOS ' + arch + ' ' + version);
 }
 
-testInstalled(...process.argv.slice(2)).catch(error => {
+module.exports={rehearsalVersion};
+if(require.main===module)testInstalled(...process.argv.slice(2)).catch(error => {
   console.error(error);
   process.exitCode = 1;
 });

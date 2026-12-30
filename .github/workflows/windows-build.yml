@@ -1,0 +1,82 @@
+name: Build and verify Windows
+on:
+  push:
+    branches: ['develop/v*', 'release/v*', 'main']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      NUGET_PACKAGES: ${{ github.workspace }}\.test-output\packages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify source versions and branch
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION.txt -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          if ($env:GITHUB_REF_NAME -match '^(develop|release)/v(.+)$' -and $Matches[2] -ne $version) { throw 'Unexpected branch' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          node scripts/Set-ReleaseVersion.cjs $version
+      - name: Windows PowerShell, shared bridge, release and source tests
+        shell: powershell
+        run: .\scripts\Test.ps1
+      - name: WPF layout, window restoration, watcher ownership and signing
+        shell: pwsh
+        run: |
+          foreach ($case in 'test-pet-window-restore','test-exe-parity','Test-FollowRestore','test-windows-signing') {
+            pwsh -NoProfile -STA -File "./tests/$case.ps1"
+            if ($LASTEXITCODE) { throw "$case failed" }
+          }
+      - name: Build and test the self-contained EXE, Setup and Uninstall
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File scripts/Build-WindowsExe.ps1
+      - name: Check portable and installed migration from published 0.3.1
+        shell: pwsh
+        run: |
+          $prior = 'YanXiaoBei-0.3.1-win-x64'
+          $url = 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1'
+          $old = New-Item -ItemType Directory -Path .test-output/previous
+          foreach ($name in 'SHA256SUMS.txt',"$prior.zip","$prior-Setup.exe") {
+            Invoke-WebRequest "$url/$name" -OutFile "$old/$name" -MaximumRetryCount 3 -TimeoutSec 300
+          }
+          pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup "$old/$prior-Setup.exe" -PreviousPortable "$old/$prior.zip" -Setup "dist/$env:VERSION/YanXiaoBei-$env:VERSION-win-x64-Setup.exe"
+      - name: Verify update handoff, restart failure and rollback
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File tests/Test-ExeHandoff.ps1 -Baseline "dist/$env:VERSION/YanXiaoBei-$env:VERSION-win-x64"
+      - name: Test original script upgrades, offline repair and archive integrity
+        shell: pwsh
+        run: |
+          $old = New-Item -ItemType Directory -Path .test-output/legacy
+          foreach ($version in '0.2.6','0.2.7','0.2.12','0.3.0','0.3.1') {
+            $url = "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v$version/bjut-yanxiaobei-windows.zip"
+            Invoke-WebRequest $url -OutFile "$old/windows-$version.zip" -MaximumRetryCount 3 -TimeoutSec 180
+          }
+          ./scripts/Package.ps1 -OutputDirectory .test-output/archives
+          ./scripts/Audit-Release.ps1 -ReleaseDirectory .test-output/archives
+          ./tests/test-legacy-repair.ps1 -ReleaseDirectory .test-output/archives -LegacyDirectory $old.FullName
+          ./tests/Test-LegacyUpgrade.ps1 -ReleaseDirectory .test-output/archives -LegacyDirectory $old.FullName
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bjut-yanxiaobei-windows-${{ env.VERSION }}-x64
+          path: |
+            dist/${{ env.VERSION }}/*.zip
+            dist/${{ env.VERSION }}/*-Setup.exe
+            dist/${{ env.VERSION }}/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

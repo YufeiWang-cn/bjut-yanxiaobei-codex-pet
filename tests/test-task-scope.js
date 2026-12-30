@@ -157,6 +157,52 @@ test('app-server approval flag waits and idle transition completes', () => {
   run(`applyRuntimeStatus('${root}',{type:'idle'},Date.now()+3000);emitPetState()`);
   assert.equal(run('combinedState.pet.tasks[0].state'),'ready');
 });
+for (const flag of ['waitingOnUserInput','waitingOnApproval']) test(flag+' starts the next turn after a completed or dismissed reminder', () => {
+  for (const clear of [false, true]) {
+    const run = bridge();
+    trust(run);
+    run(`
+      const id='${root}', now=Date.now();
+      applyRuntimeStatus(id, {type:'active'}, now-5000);
+      applyRuntimeStatus(id, {type:'idle'}, now-4000);
+      if (${clear}) handleCommand('clear-ready');
+      ledger.wait(id,now-3000,'replayed');
+      emitPetState();
+    `);
+    assert.equal(run('combinedState.pet.petState'), clear ? 'idle' : 'review');
+    run(`
+      const waiting={type:'active',activeFlags:['${flag}']};
+      applyRuntimeStatus(id, waiting, now-2000);
+      applyRuntimeStatus(id, waiting, now-500);
+      emitPetState();
+    `);
+    assert.equal(run('combinedState.pet.counts.waiting'), 1);
+    assert.equal(run('activity.get(id).approvals.size'), 1);
+    run("applyRuntimeStatus(id,{type:'active'},now);emitPetState()");
+    assert.equal(run('combinedState.pet.petState'), 'running');
+  }
+});
+test('a late list cannot reopen or close a task after a newer status push or terminal event', () => {
+  const run = bridge();
+  trust(run);
+  run(`
+    initialized=true;
+    const id='${root}';
+    const waiting={type:'active',activeFlags:['waitingOnUserInput']};
+    function push(status){handleMessage({method:'thread/status/changed',params:{threadId:id,status}})}
+    function respond(status){handleMessage({id:nextId-1,result:{data:[{id,status}]}})}
+    applyRuntimeStatus(id,{type:'active'},Date.now()-4000);
+    readThreads(); push({type:'idle'}); respond(waiting);
+  `);
+  assert.equal(run('activity.get(id).state'),'ready');
+  run(`
+    ledger.latest.get(id).lastEventAt=Date.now()-1500;
+    readThreads(); push(waiting); respond({type:'idle'});
+  `);
+  assert.equal(run('activity.get(id).state'),'waiting');
+  run("readThreads(); ledger.finish(id,'failed',Date.now()+1); respond(waiting)");
+  assert.equal(run('activity.get(id).state'),'failed');
+});
 for (const platform of ['win32','darwin']) test(platform+' shows only the parent while child/guardian runs or completes', () => {
   const run = bridge(platform); trust(run);
   run(`rememberThreads({data:[{id:'${child}',source:{subagent:{other:'guardian'}},parentThreadId:'${root}',updatedAt:Date.now()/1000}]})`);

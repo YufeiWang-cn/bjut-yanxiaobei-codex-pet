@@ -52,6 +52,8 @@
 
 图中展示的是 Windows EXE 的更新流程，摘要来自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，进度为示例。确认版本后点“立即更新”，下载并校验成功后桌宠会自动重启。正式版只提示后续正式版更新。
 
+0.3.2 新增的显示选项、数据重连和跟随切换请看[操作说明](FAQ.md)。截图沿用原版界面。
+
 图中的安装向导来自旧版本。从 0.3.1 起，Windows 安装向导提供“浏览”按钮和路径输入框，Mac 可选“选择文件夹…”。换位置前请先查看 [Windows 安装指南](INSTALL.md) 或 [Mac 指南](MACOS.md)。
 
 > Windows 0.2.6 和 0.2.7 请点“暂时忽略”，不要点“立即更新”。升级到正式版请按[旧版修复步骤](BEGINNER.md)操作。

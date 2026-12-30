@@ -25,13 +25,14 @@ test('migrates a BOM-prefixed preview on demand, retaining disabled controls, pa
   const {value,status}=store.load(true);
   assert.equal(status,'ok');
   const {extension,...known}=previous;
+  Object.assign(known,{scale:100,hideTaskTitles:false});
   assert.deepEqual(value,known);
   assert.equal(read(),text);
   assert.deepEqual(fs.readdirSync(dir),['mac-settings.json']);
   value.x=3;
   store.save(value);
   assert.equal(read('.bak'),text);
-  assert.deepEqual(JSON.parse(read()),{...previous,x:3});
+  assert.deepEqual(JSON.parse(read()),{...previous,x:3,scale:100,hideTaskTitles:false});
   const saved=read();
   store.save(value);
   assert.equal(read('.bak'),text);
@@ -47,6 +48,18 @@ test('never resets an existing login preference when upgrading, but enables it o
   write('{"launchAtLogin":false}');
   assert.equal(store.load(true).value.launchAtLogin,false);
 });
+test('privacy and scale survive relaunch while unsupported values fall back to normal display',t=>{
+  const {store,file,write,read}=fixture(t);
+  write(JSON.stringify({...previous,hideTaskTitles:'false',scale:150}));
+  const {value}=store.load();
+  assert.equal(value.scale,100);
+  assert.equal(value.hideTaskTitles,false);
+  store.save({...value,scale:80,hideTaskTitles:true});
+  const restored=settingsStore(file).load().value;
+  assert.equal(restored.scale,80);
+  assert.equal(restored.hideTaskTitles,true);
+  assert.deepEqual(JSON.parse(read()).extension,previous.extension);
+});
 test('corrupt primary uses the last valid settings and keeps the original bytes',t=>{
   const {read,write,store}=fixture(t);
   write('broken');
@@ -58,7 +71,7 @@ test('corrupt primary uses the last valid settings and keeps the original bytes'
   store.save({...value,notify:true});
   assert.equal(read('.invalid'),'broken');
   assert.deepEqual(JSON.parse(read('.bak')),previous);
-  assert.deepEqual(JSON.parse(read()),{...previous,notify:true});
+  assert.deepEqual(JSON.parse(read()),{...previous,notify:true,scale:100,hideTaskTitles:false});
 });
 test('unreadable preferences and changes made after loading cannot be overwritten',t=>{
   const {store,read,write}=fixture(t);

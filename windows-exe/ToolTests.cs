@@ -360,6 +360,10 @@ internal static class ToolTests
         }
         catch (HttpRequestException ex) { Require(Updates.ErrorMessage(ex).Contains("限制"), "rate limit hint"); }
         Require(Updates.ErrorMessage(new TaskCanceledException("PRIVATE")).Contains("超时"), "timeout hint");
+        Require(Updates.MayRetry(new TaskCanceledException()) && Updates.MayRetry(new HttpRequestException()) &&
+            Updates.MayRetry(new HttpRequestException(null, null, HttpStatusCode.ServiceUnavailable)) &&
+            !Updates.MayRetry(new HttpRequestException(null, null, HttpStatusCode.Forbidden)) &&
+            !Updates.MayRetry(new HttpRequestException(null, null, HttpStatusCode.TooManyRequests)), "retry policy");
         var pref = Path.Combine(root, "update-preferences.json");
         File.WriteAllText(pref, "{broken");
         Require(!Updates.IsIgnored(pref, "0.3.0"), "broken preference");
@@ -409,6 +413,10 @@ internal static class ToolTests
         Require(rows.All(r => !r.Warning) && report.Contains("可用来源 · 服务、会话") && !report.Contains("日志") &&
             report.Contains("已收到近期额度") && !report.Contains("PRIVATE"), "healthy weekly-only redaction");
         Require(Probe(now - 15, now - 150).All(r => !r.Warning), "freshness boundary");
+        Require(Probe(now - 15, now - 150)[2].Message.Contains("150 秒") &&
+            Diagnostics.Installation(root).Message.Contains("便携版") &&
+            Diagnostics.Follow(true, true).Message.Contains("其他副本") &&
+            Diagnostics.Follow(false, true).Message == "已关闭", "report mode, age and follow owner");
         Require(Probe(now - 16).All(r => r.Warning) && Probe(now + 6).All(r => r.Warning), "stale or future data");
         Require(Probe(connected: false)[0].Warning && Probe(scope: "bridge")[0].Warning, "disconnected bridge");
         Require(Probe(scope: "activity")[1].Warning && Probe(scope: "threads")[1].Warning, "activity errors");
@@ -438,5 +446,6 @@ internal static class ToolTests
         DownloadTests.Run(root);
         UpdatePrompt.Test();
         TestDiagnostics(root);
+        RuntimeCache.Test(root);
     }
 }

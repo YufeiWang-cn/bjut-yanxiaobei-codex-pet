@@ -1,0 +1,158 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
+
+namespace YanXiaoBei;
+
+internal sealed partial class PetWindow
+{
+    private HwndSource? displaySource;
+    private readonly DispatcherTimer displayTimer = new(DispatcherPriority.Background)
+        { Interval = TimeSpan.FromMilliseconds(350) };
+    private int scalePercent = 100;
+    private bool notifyCompletion, refreshAfterResume;
+    private CompletionNotice? notification;
+
+    private void SizeForDisplay(double scale)
+    {
+        // WPF reports the HWND's actual size in DIPs after pixel rounding.
+        // Round once in device pixels, including at 125% and 150% display DPI.
+        var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+        window.Width = Math.Ceiling((quotaVisible || tasksVisible ? 344 : 128) * scale * dpi.DpiScaleX) / dpi.DpiScaleX;
+        window.Height = Math.Ceiling((tasksVisible ? 344 : 180) * scale * dpi.DpiScaleY) / dpi.DpiScaleY;
+    }
+
+    private void AddDisplayOptions(MenuItem group)
+    {
+        MenuItem Toggle(string label, bool initial, Action<bool> change)
+        {
+            var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = initial };
+            item.Click += (_, _) => { change(item.IsChecked); SavePanels(); };
+            group.Items.Add(item);
+            return item;
+        }
+        Toggle("隐藏任务标题", hideTaskTitles, MaskTitles);
+        Toggle("系统完成通知", notifyCompletion, enabled =>
+        {
+            notifyCompletion = enabled;
+            onCompletion = enabled ? Notify : null;
+            if (!enabled) notification?.Dispose();
+        });
+        if (notifyCompletion) onCompletion = Notify;
+        var zoom = new MenuItem { Header = "桌宠缩放" };
+        group.Items.Add(zoom);
+        foreach (int value in new[] { 80, 100, 120 })
+        {
+            var choice = new MenuItem { Header = $"{value}%", IsCheckable = true, IsChecked = value == scalePercent };
+            choice.Click += (_, _) =>
+            {
+                foreach (MenuItem item in zoom.Items) item.IsChecked = item == choice;
+                if (scalePercent == value) return;
+                scalePercent = value;
+                LayoutPanels(true);
+                SavePosition();
+            };
+            zoom.Items.Add(choice);
+        }
+        displayTimer.Tick += (_, _) =>
+        {
+            displayTimer.Stop();
+            if (disposed || locked) return;
+            SizeForDisplay(scalePercent / 100d);
+            if (dragSource == null) Place(window.Left, window.Top, false);
+            if (refreshAfterResume)
+            {
+                refreshAfterResume = false;
+                UpdateCountdowns();
+                CheckActivityFreshness(bridge.Offline);
+                if (!bridge.Offline) SendBridge("refresh");
+            }
+        };
+    }
+
+    private void Notify(int ready, int failed)
+    {
+        if (locked || disposed || !notifyCompletion || displaySource == null) return;
+        notification ??= new CompletionNotice(displaySource.Handle);
+        notification.Show(ready, failed);
+    }
+
+    private void SessionChanged(bool value)
+    {
+        locked = value;
+        PauseIfHidden();
+        lifecycle.Interval = TimeSpan.FromMilliseconds(locked ? 2000 : 500);
+        if (locked) notification?.Dispose();
+        else ScheduleDisplayCheck(true);
+    }
+
+    private void ScheduleDisplayCheck(bool refresh)
+    {
+        if (disposed) return;
+        refreshAfterResume |= refresh;
+        displayTimer.Stop();
+        displayTimer.Start();
+    }
+
+    private nint DisplayMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        // Defer until WPF has applied the new DPI/work area. Coalesce dock and wake events.
+        if (message is 0x007e or 0x02e0 || (message == 0x001a && wParam == 0x002f))
+            ScheduleDisplayCheck(false);
+        else if (message == 0x0218 && wParam is 7 or 18)
+            ScheduleDisplayCheck(true);
+        return 0;
+    }
+}
+
+// An opt-in shell notification, never containing titles, paths or task IDs.
+// The temporary icon is removed even if Focus Assist suppresses the balloon.
+internal sealed class CompletionNotice : IDisposable
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct IconData
+    {
+        internal uint Size;
+        internal nint Window;
+        internal uint Id, Flags, Callback;
+        internal nint Icon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Tip;
+        internal uint State, StateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] internal string Text;
+        internal uint Timeout;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] internal string Title;
+        internal uint Style;
+        internal Guid Guid;
+        internal nint Balloon;
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool Shell_NotifyIcon(uint operation, ref IconData data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint LoadIcon(nint instance, nint name);
+    private IconData data;
+    private bool registered;
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(15) };
+    internal CompletionNotice(nint hwnd)
+    {
+        data = new IconData { Size = (uint)Marshal.SizeOf<IconData>(), Window = hwnd, Id = 1,
+            Icon = LoadIcon(0, 32512), Tip = "燕小北", Title = "燕小北 · 任务活动", Text = "" };
+        timer.Tick += (_, _) => Dispose();
+    }
+    internal void Show(int ready, int failed)
+    {
+        timer.Stop();
+        data.Flags = 2 | 4 | 16; // NIF_ICON, NIF_TIP, NIF_INFO
+        data.Style = (failed > 0 ? 2u : 1u) | 0x10 | 0x80; // silent, respect quiet time
+        data.Text = failed > 0 ? $"已完成 {ready} 项，出错 {failed} 项。" : $"已完成 {ready} 项任务。";
+        registered = (registered && Shell_NotifyIcon(1, ref data)) || Shell_NotifyIcon(0, ref data);
+        if (registered) timer.Start();
+    }
+    public void Dispose()
+    {
+        timer.Stop();
+        if (registered) Shell_NotifyIcon(2, ref data);
+        registered = false;
+    }
+}

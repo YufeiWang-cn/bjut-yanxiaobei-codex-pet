@@ -230,18 +230,47 @@ function Set-WindowPositionClamped([double]$left, [double]$top, [bool]$followCur
 
 $script:isTaskTrayExpanded = $false
 $script:isQuotaVisible = $true
+$script:hideTaskTitles = $false
+$script:scalePercent = 100
+$script:uiOptions = @{}
 $collapsedWindowHeight = 180.0
 $expandedWindowHeight = 344.0
 function Save-UiSettings {
     if ($script:restoringSettings) { return }
     try {
-        @{ quotaVisible = $script:isQuotaVisible; tasksVisible = $script:isTaskTrayExpanded } |
-            ConvertTo-Json -Compress | Set-Content -LiteralPath $settingsPath -Encoding utf8
+        # Keep settings owned by the EXE (e.g. notification preferences) on a round trip.
+        $script:uiOptions.quotaVisible = $script:isQuotaVisible
+        $script:uiOptions.tasksVisible = $script:isTaskTrayExpanded
+        $script:uiOptions.hideTaskTitles = $script:hideTaskTitles
+        $script:uiOptions.scalePercent = $script:scalePercent
+        $json = ConvertTo-Json -InputObject $script:uiOptions -Compress -Depth 16
+        [IO.File]::WriteAllText($settingsPath, $json, [Text.UTF8Encoding]::new($false))
     } catch {}
 }
+function Read-UiSettings {
+    if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) { return }
+    try {
+        $savedUi = Get-Content -Raw -Encoding UTF8 -LiteralPath $settingsPath | ConvertFrom-Json
+        if ($savedUi -isnot [pscustomobject]) { return }
+        foreach ($property in $savedUi.PSObject.Properties) { $script:uiOptions[$property.Name] = $property.Value }
+        $script:isQuotaVisible = $savedUi.quotaVisible -ne $false
+        $script:isTaskTrayExpanded = $savedUi.tasksVisible -eq $true
+        $script:hideTaskTitles = $savedUi.hideTaskTitles -is [bool] -and $savedUi.hideTaskTitles
+        if ($savedUi.scalePercent -is [int] -or $savedUi.scalePercent -is [long]) {
+            if ($savedUi.scalePercent -in @(80,100,120)) { $script:scalePercent = [int]$savedUi.scalePercent }
+        }
+    } catch {}
+}
+# Load privacy settings before the bridge can render the first task list.
+Read-UiSettings
 function Update-PetLayout {
-    $window.Width = if ($script:isQuotaVisible -or $script:isTaskTrayExpanded) { 344 } else { 128 }
-    $window.Height = if ($script:isTaskTrayExpanded) { $expandedWindowHeight } else { $collapsedWindowHeight }
+    $scale = $script:scalePercent / 100.0
+    $window.Content.LayoutTransform = if ($script:scalePercent -eq 100) { [Windows.Media.Transform]::Identity }
+        else { [Windows.Media.ScaleTransform]::new($scale, $scale) }
+    $width = if ($script:isQuotaVisible -or $script:isTaskTrayExpanded) { 344 } else { 128 }
+    $height = if ($script:isTaskTrayExpanded) { $expandedWindowHeight } else { $collapsedWindowHeight }
+    $window.Width = [math]::Ceiling($width * $scale)
+    $window.Height = [math]::Ceiling($height * $scale)
     $window.UpdateLayout()
     Set-WindowPositionClamped $window.Left $window.Top $false
 }
@@ -319,6 +348,7 @@ function Get-TaskVisual([string]$state) {
 }
 function Update-TaskList($tasks) {
     $items = @($tasks | Where-Object { $null -ne $_ })
+    $script:currentTasks = $items
     $listKey = ConvertTo-Json -InputObject @($items | Select-Object id,title,state,label,kindLabel) -Compress
     if ($listKey -ceq $script:lastTaskListKey) { return }
     $script:lastTaskListKey = $listKey
@@ -333,8 +363,9 @@ function Update-TaskList($tasks) {
         $row.Margin = [Windows.Thickness]::new(0, 0, 0, 4)
         $row.Tag = [string]$task.id
         $kindLabel = if ([string]$task.kindLabel) { [string]$task.kindLabel } else { 'Codex' }
-        $row.ToolTip = $kindLabel + ' · ' + [string]$task.title + "`n点击在 Codex 中打开此任务"
-        [Windows.Automation.AutomationProperties]::SetName($row, ($kindLabel + '，' + [string]$task.title + '，' + [string]$task.label))
+        $displayTitle = if ($script:hideTaskTitles) { '任务 ' + ($taskListPanel.Children.Count + 1) } else { [string]$task.title }
+        $row.ToolTip = $kindLabel + ' · ' + $displayTitle + "`n点击在 Codex 中打开此任务"
+        [Windows.Automation.AutomationProperties]::SetName($row, ($kindLabel + '，' + $displayTitle + '，' + [string]$task.label))
         $row.add_Click({ param($sender, $eventArgs) Open-Codex ([string]$sender.Tag); $eventArgs.Handled = $true })
 
         $grid = [Windows.Controls.Grid]::new()
@@ -356,7 +387,7 @@ function Update-TaskList($tasks) {
         $null = $grid.Children.Add($dot)
 
         $title = [Windows.Controls.TextBlock]::new()
-        $title.Text = $kindLabel + ' · ' + [string]$task.title
+        $title.Text = $kindLabel + ' · ' + $displayTitle
         $title.FontFamily = [Windows.Media.FontFamily]::new('Microsoft YaHei UI')
         $title.FontSize = 10
         $title.Foreground = Brush '#FFF0F3F8'
@@ -416,7 +447,7 @@ function Set-QuotaBar($valueControl, $barControl, $remaining) {
     $barControl.Width = $trackWidth * $remaining / 100
     $barControl.Background = Brush (RemainingColor $remaining)
 }
-function Update-Countdowns {
+function Update-Countdowns([DateTimeOffset]$now = [DateTimeOffset]::UtcNow) {
     $fiveHourReset.Text = Format-Countdown $quotaState.FiveHourResetAt
     $weeklyReset.Text = Format-Countdown $quotaState.WeeklyResetAt
     if ($null -ne $quotaState.FiveHourResetAt) {
@@ -431,6 +462,26 @@ function Update-Countdowns {
         $expiry = [DateTimeOffset]::FromUnixTimeSeconds([int64]$quotaState.ResetCreditExpiresAt).ToLocalTime()
         $resetCreditValue.ToolTip = ('最近一张 {0:yyyy-MM-dd HH:mm} 到期' -f $expiry)
     }
+    $data = $script:lastQuotaSnapshot
+    if ($null -eq $data -or $script:hadBridgeError -or $script:installProcess -or
+        ($script:updateManual -and $script:updateProcess) -or $now -lt $script:statusUntilUtc) { return }
+    $planName = if ($data.planLabel) { $data.planLabel }
+        elseif ([string]::IsNullOrWhiteSpace([string]$data.planType)) { 'CODEX' }
+        else { $data.planType.ToString().ToUpper() }
+    $updatedAt = $null
+    try {
+        if ($data.fetchedAtMs) { $updatedAt = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$data.fetchedAtMs) }
+        elseif ($data.fetchedAt) { $updatedAt = [DateTimeOffset]::FromUnixTimeSeconds([int64]$data.fetchedAt) }
+    } catch {}
+    $age = if ($null -ne $updatedAt) { [math]::Truncate(($now - $updatedAt).TotalSeconds) } else { $null }
+    $when = if ($null -eq $age) { '更新时间未知' }
+        elseif ($age -lt -5) { '请核对系统时间' }
+        elseif ($age -lt 10) { '刚刚更新' }
+        elseif ($age -lt 60) { ('{0} 秒前更新' -f $age) }
+        elseif ($age -le 150) { ('{0} 分钟前更新' -f [math]::Floor($age / 60)) }
+        elseif ($age -lt 3600) { ('已过期 · {0} 分钟前' -f [math]::Floor($age / 60)) }
+        else { ('{0:MM-dd HH:mm}' -f $updatedAt.ToLocalTime()) }
+    $statusText.Text = ('{0} 额度 · {1}' -f $planName, $when)
 }
 function Apply-Snapshot($data) {
     # Older bridges stored the server's positional slots, which can be weekly
@@ -456,19 +507,6 @@ function Apply-Snapshot($data) {
         $resetCreditValue.ToolTip = '当前账号接口未提供可重置次数'
         $quotaState.ResetCreditExpiresAt = $null
     }
-    $planName = if ($data.planLabel) { $data.planLabel }
-        elseif ([string]::IsNullOrWhiteSpace([string]$data.planType)) { 'CODEX' }
-        else { $data.planType.ToString().ToUpper() }
-    $updatedAt = if ($data.fetchedAtMs) { [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$data.fetchedAtMs) }
-        elseif ($data.fetchedAt) { [DateTimeOffset]::FromUnixTimeSeconds([int64]$data.fetchedAt) }
-        else { $null }
-    $age = if ($null -ne $updatedAt) { [math]::Max(0, [math]::Floor(([DateTimeOffset]::UtcNow - $updatedAt).TotalSeconds)) } else { $null }
-    $when = if ($null -eq $age) { '更新时间未知' }
-        elseif ($age -lt 10) { '刚刚更新' }
-        elseif ($age -lt 60) { ('{0} 秒前更新' -f $age) }
-        elseif ($age -lt 3600) { ('{0} 分钟前更新' -f [math]::Floor($age / 60)) }
-        else { ('{0:MM-dd HH:mm}' -f $updatedAt.ToLocalTime()) }
-    $statusText.Text = ('{0} 额度 · {1}' -f $planName, $when)
     Update-Countdowns
 }
 
@@ -603,11 +641,11 @@ $uiTimer.add_Tick({
                 $nowSeconds = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
                 if (Test-PetSnapshotFresh $script:lastPetSnapshot $bridgeExited $nowSeconds) {
                     Apply-PetSnapshot $script:lastPetSnapshot
-                    if ($statusText.Text -match '正在自动重连') { $statusText.Text = '数据桥已恢复，等待额度更新…' }
                 }
                 if ($null -ne $data.quota) {
                     $quotaKey = ConvertTo-Json -InputObject $data.quota -Compress -Depth 8
                     if ($quotaKey -ne $script:lastQuotaSnapshotKey) {
+                        $script:statusUntilUtc = [DateTimeOffset]::MinValue
                         Apply-Snapshot $data.quota
                         $script:lastQuotaSnapshotKey = $quotaKey
                     }
@@ -622,6 +660,7 @@ $uiTimer.add_Tick({
                 } elseif ($script:hadBridgeError) {
                     $statusText.ToolTip = $null
                     $script:hadBridgeError = $false
+                    $script:statusUntilUtc = [DateTimeOffset]::MinValue
                     if ($data.quota) { Apply-Snapshot $data.quota }
                     else { $statusText.Text = '数据桥已恢复，等待额度更新…' }
                 }
@@ -644,7 +683,7 @@ $uiTimer.add_Tick({
 $uiTimer.Start()
 
 $countdownTimer = [Windows.Threading.DispatcherTimer]::new()
-$countdownTimer.Interval = [TimeSpan]::FromSeconds(30)
+$countdownTimer.Interval = [TimeSpan]::FromSeconds(5)
 $countdownTimer.add_Tick({ Update-Countdowns })
 $countdownTimer.Start()
 
@@ -669,8 +708,14 @@ function Send-BridgeCommand([string]$command) {
         try { $script:bridge.StandardInput.WriteLine($command); $script:bridge.StandardInput.Flush() } catch { }
     }
 }
+function Request-BridgeUpdate([string]$command) {
+    Send-BridgeCommand $command
+    if ($script:hadBridgeError -or $script:installProcess -or ($script:updateManual -and $script:updateProcess)) { return }
+    $script:statusUntilUtc = [DateTimeOffset]::UtcNow.AddSeconds(8)
+    $statusText.Text = if ($command -eq 'reconnect') { '正在重新连接数据服务…' } else { '正在刷新…' }
+}
 function Initialize-PanelActions {
-    $refreshButton.add_Click({ Send-BridgeCommand 'refresh'; $statusText.Text = '正在刷新…' })
+    $refreshButton.add_Click({ Request-BridgeUpdate 'refresh' })
     $clearReadyButton.add_Click({ Send-BridgeCommand 'clear-ready' })
     $taskToggleButton.add_Click({ Set-TaskTrayExpanded (-not $script:isTaskTrayExpanded) })
     $taskTrayCollapseButton.add_Click({ Set-TaskTrayExpanded $false })
@@ -964,7 +1009,44 @@ function Initialize-PetMenu {
     $script:quotaMenuItem.add_Click({ Set-QuotaVisible (-not $script:isQuotaVisible) })
     $script:taskMenuItem.add_Click({ Set-TaskTrayExpanded (-not $script:isTaskTrayExpanded) })
     $refreshItem = [Windows.Controls.MenuItem]::new(); $refreshItem.Header = '刷新额度与状态'
-    $refreshItem.add_Click({ Send-BridgeCommand 'refresh'; $statusText.Text = '正在刷新…' })
+    $refreshItem.add_Click({ Request-BridgeUpdate 'refresh' })
+    $reconnectItem = [Windows.Controls.MenuItem]::new(); $reconnectItem.Header = '重新连接数据服务'
+    $reconnectItem.add_Click({ Request-BridgeUpdate 'reconnect' })
+    $displayItem = [Windows.Controls.MenuItem]::new(); $displayItem.Header = '显示设置'
+    $privacy = [Windows.Controls.MenuItem]::new()
+    $privacy.Header = '隐藏任务标题'
+    $privacy.IsCheckable = $true
+    $privacy.IsChecked = $script:hideTaskTitles
+    $privacy.add_Click({
+        param($sender, $eventArgs)
+        $script:hideTaskTitles = [bool]$sender.IsChecked
+        if (-not $script:activityOffline) {
+            $script:lastTaskListKey = $null
+            Update-TaskList $script:currentTasks
+        }
+        Save-UiSettings
+    })
+    $null = $displayItem.Items.Add($privacy)
+    $zoom = [Windows.Controls.MenuItem]::new(); $zoom.Header = '桌宠缩放'
+    foreach ($percent in @(80,100,120)) {
+        $choice = [Windows.Controls.MenuItem]::new()
+        $choice.Header = "$percent%"
+        $choice.Tag = $percent
+        $choice.IsCheckable = $true
+        $choice.IsChecked = $percent -eq $script:scalePercent
+        $choice.add_Click({
+            param($sender, $eventArgs)
+            foreach ($sibling in $sender.Parent.Items) { $sibling.IsChecked = $sibling -eq $sender }
+            if ($script:scalePercent -eq $sender.Tag) { return }
+            $script:scalePercent = [int]$sender.Tag
+            Update-PetLayout
+            if ($script:isQuotaVisible -and $script:lastQuotaSnapshot) { Apply-Snapshot $script:lastQuotaSnapshot }
+            Save-Position
+            Save-UiSettings
+        })
+        $null = $zoom.Items.Add($choice)
+    }
+    $null = $displayItem.Items.Add($zoom)
     $updateItem = [Windows.Controls.MenuItem]::new(); $updateItem.Header = '检查更新'
     $updateItem.add_Click({ Start-UpdateCheck $true })
     $helpItem = [Windows.Controls.MenuItem]::new(); $helpItem.Header = '使用说明'
@@ -975,7 +1057,7 @@ function Initialize-PetMenu {
     $clearItem.add_Click({ Send-BridgeCommand 'clear-ready' })
     $exitItem = [Windows.Controls.MenuItem]::new(); $exitItem.Header = '关闭桌宠'
     $exitItem.add_Click({ $window.Close() })
-    foreach ($item in @($openItem, $script:quotaMenuItem, $script:taskMenuItem, $script:followMenuItem, [Windows.Controls.Separator]::new(), $refreshItem, $clearItem, $helpItem, $diagnosticsItem, $updateItem, [Windows.Controls.Separator]::new(), $exitItem)) {
+    foreach ($item in @($openItem, $script:quotaMenuItem, $script:taskMenuItem, $script:followMenuItem, [Windows.Controls.Separator]::new(), $refreshItem, $reconnectItem, $clearItem, $displayItem, $helpItem, $diagnosticsItem, $updateItem, [Windows.Controls.Separator]::new(), $exitItem)) {
         $null = $menu.Items.Add($item)
     }
     $menu.add_Opened({
@@ -1052,14 +1134,8 @@ $window.add_Loaded({
     $window.UpdateLayout()
     try {
         $script:restoringSettings = $true
-        if (Test-Path -LiteralPath $settingsPath) {
-            $savedUi = Get-Content -Raw -Encoding UTF8 -LiteralPath $settingsPath | ConvertFrom-Json
-            # Read both fields before either setter persists them.
-            $savedQuotaVisible = $savedUi.quotaVisible -ne $false
-            $savedTasksVisible = $savedUi.tasksVisible -eq $true
-            Set-QuotaVisible $savedQuotaVisible
-            Set-TaskTrayExpanded $savedTasksVisible
-        }
+        Set-QuotaVisible $script:isQuotaVisible
+        Set-TaskTrayExpanded $script:isTaskTrayExpanded
     } catch {} finally { $script:restoringSettings = $false }
     if ($ExpandedTest) { Set-QuotaVisible $true; Set-TaskTrayExpanded $true }
     Set-WindowPositionClamped $window.Left $window.Top $false

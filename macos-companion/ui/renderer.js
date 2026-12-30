@@ -54,6 +54,8 @@ function update(packet){
  if(wasOpen&&!p.tasksVisible)foldedScroll=$('task-list').scrollTop;
  if(!pet.tasks?.length)foldedScroll=0;
  $('quota').hidden=!p.quotaVisible;$('tasks').hidden=!p.tasksVisible;$('panels').hidden=!p.quotaVisible&&!p.tasksVisible;
+ $('shell').classList.toggle('scale-small',p.scale===80);
+ $('shell').classList.toggle('scale-large',p.scale===120);
  $('shell').classList.toggle('pet-only',!p.quotaVisible&&!p.tasksVisible);$('arrow').textContent=p.tasksVisible?'▴':'▾';
  $('caption').textContent=pet.label;$('state-label').textContent=pet.label;$('dot').style.backgroundColor=colors[pet.petState]||colors.idle;
  for(const [id,key] of [['total','total'],['running','running'],['waiting','waiting'],['ready','ready']]){const v=pet.counts?.[key];$(id).textContent=Number.isFinite(v)?(v>99?'99+':String(v)):'--';}

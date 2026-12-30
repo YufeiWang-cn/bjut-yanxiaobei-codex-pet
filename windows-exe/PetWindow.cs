@@ -43,7 +43,7 @@ internal sealed partial class PetWindow : IDisposable
         pet = Control<Image>("PetImage");
         LoadFrames();
         RestoreLayout();
-        updates = new Updates(window, root, Status);
+        updates = new Updates(window, root, Status, () => desktop.SwitchingFollow);
         bridge = new Bridge(root, window.Dispatcher, state => ApplyBridgeState(state), CheckActivityFreshness);
         BindActions();
         window.Loaded += (_, _) => Place(window.Left, window.Top, false);
@@ -68,7 +68,9 @@ internal sealed partial class PetWindow : IDisposable
             window.ContentRendered -= OnRendered;
             RefreshQuotaDisplay();
             ready();
-            desktop.MonitorSession(window, value => { locked = value; PauseIfHidden(); });
+            desktop.MonitorSession(window, SessionChanged);
+            displaySource = HwndSource.FromHwnd(new WindowInteropHelper(window).Handle);
+            displaySource?.AddHook(DisplayMessage);
             if (checkForUpdates) updates.Start();
         }
         bridge.Start();
@@ -90,7 +92,7 @@ internal sealed partial class PetWindow : IDisposable
         }
         if (missing >= 2) { window.Close(); return; }
         CheckActivityFreshness(bridge.Offline);
-        if (++ticks == 60) { ticks = 0; UpdateCountdowns(); }
+        if (++ticks == 20) { ticks = 0; UpdateCountdowns(); }
     }
 
     private JsonElement? ReadJson(string name)
@@ -126,6 +128,9 @@ internal sealed partial class PetWindow : IDisposable
         {
             quotaVisible = !ui.TryGetProperty("quotaVisible", out var q) || q.ValueKind != JsonValueKind.False;
             tasksVisible = ui.TryGetProperty("tasksVisible", out var tasks) && tasks.ValueKind == JsonValueKind.True;
+            hideTaskTitles = PanelField(ui, "hideTaskTitles").ValueKind == JsonValueKind.True;
+            notifyCompletion = PanelField(ui, "notifyCompletion").ValueKind == JsonValueKind.True;
+            scalePercent = PanelNumber(ui, "scalePercent") switch { 80 => 80, 120 => 120, _ => 100 };
         }
         LayoutPanels(false);
     }
@@ -158,19 +163,26 @@ internal sealed partial class PetWindow : IDisposable
         var toggle = Control<Button>("TaskToggleButton");
         toggle.Content = tasksVisible ? "▴" : "▾";
         toggle.ToolTip = tasksVisible ? "收起任务活动" : "展开任务活动";
-        window.Width = quotaVisible || tasksVisible ? 344 : 128;
-        window.Height = tasksVisible ? 344 : 180;
+        double scale = scalePercent / 100d;
+        Control<Grid>("RootSurface").LayoutTransform = scalePercent == 100
+            ? Transform.Identity : new ScaleTransform(scale, scale);
+        SizeForDisplay(scale);
         if (!persist) return;
         Place(window.Left, window.Top, false);
         if (quotaVisible) { window.UpdateLayout(); RefreshQuotaDisplay(); }
         SavePanels();
     }
 
-    private void SavePanels() => preferencesDirty = !Save("ui-settings.json", new { quotaVisible, tasksVisible });
+    private void SavePanels() => preferencesDirty = !Save("ui-settings.json",
+        new { quotaVisible, tasksVisible, hideTaskTitles, notifyCompletion, scalePercent });
 
     private void ToggleTasks() { tasksVisible = !tasksVisible; LayoutPanels(true); }
     private void ToggleQuota() { quotaVisible = !quotaVisible; LayoutPanels(true); }
-    private void Status(string message) => Control<TextBlock>("StatusText").Text = message;
+    private void Status(string message)
+    {
+        transientUntil = Environment.TickCount64 + 8000;
+        Control<TextBlock>("StatusText").Text = message;
+    }
     private void SendBridge(string command) => bridge.Send(command);
     private void Refresh()
     {
@@ -205,6 +217,8 @@ internal sealed partial class PetWindow : IDisposable
         var tasks = Add("", ToggleTasks);
         var follow = Add("跟随 Codex 启动");
         follow.IsCheckable = true;
+        var switchFollow = Add("切换到当前副本跟随");
+        switchFollow.Visibility = Visibility.Collapsed;
         follow.Click += (_, _) =>
         {
             try { desktop.SetFollow(follow.IsChecked); }
@@ -213,7 +227,14 @@ internal sealed partial class PetWindow : IDisposable
         };
         menu.Items.Add(new Separator());
         Add("刷新额度与状态", Refresh);
+        Add("重新连接数据服务", () =>
+        {
+            if (bridge.Offline) { CheckActivityFreshness(true); return; }
+            SendBridge("reconnect");
+            if (panelErrorScope == null) Status("正在重新连接数据服务…");
+        });
         Add("清除完成 / 错误提醒", () => SendBridge("clear-ready"));
+        AddDisplayOptions(Add("显示与提醒"));
         Add("使用说明", () =>
         {
             try
@@ -223,17 +244,15 @@ internal sealed partial class PetWindow : IDisposable
             }
             catch (Exception) { MessageBox.Show(window, "请完整解压并打开 START-HERE.html。", "使用说明"); }
         });
-        Add("运行诊断", () => Diagnostics.Show(window, dataRoot));
-        Add("检查更新", updates.Check);
+        Add("运行诊断", () => Diagnostics.Show(window, dataRoot, desktop));
+        var checkUpdate = Add("检查更新", updates.Check);
+        BindFollowSwitch(follow, switchFollow, checkUpdate, menu);
         menu.Items.Add(new Separator());
         Add("关闭桌宠", window.Close);
         menu.Opened += (_, _) =>
         {
             quota.Header = quotaVisible ? "隐藏额度气泡" : "显示额度气泡";
             tasks.Header = tasksVisible ? "隐藏任务队列" : "显示任务队列";
-            follow.IsChecked = desktop.IsFollowing;
-            follow.ToolTip = desktop.IsOtherFollow
-                ? "正在沿用另一份燕小北的跟随入口。关闭跟随，等待 3 秒再开启可切换到当前程序。" : null;
         };
         window.ContextMenu = menu;
         foreach (var surface in new UIElement[] { pet, Control<Grid>("HeaderDragArea") })
@@ -243,6 +262,62 @@ internal sealed partial class PetWindow : IDisposable
             surface.MouseLeftButtonUp += (_, e) => { if (dragSource != null) { EndDrag(); e.Handled = true; } };
             surface.LostMouseCapture += (sender, _) => { if (sender == dragSource) EndDrag(); };
         }
+    }
+
+    private void BindFollowSwitch(MenuItem follow, MenuItem change, MenuItem update, ContextMenu menu)
+    {
+        CancellationTokenSource? active = null;
+        string? target = null;
+        bool closeRequested = false;
+        void Sync()
+        {
+            follow.IsEnabled = update.IsEnabled = active == null;
+            change.IsEnabled = active == null && !updates.IsChecking;
+            change.Header = active == null ? "切换到当前副本跟随" : "正在切换跟随入口…";
+            if (active != null) return;
+            follow.IsChecked = desktop.IsFollowing;
+            target = null;
+            try
+            {
+                target = desktop.OtherFollowTarget();
+                follow.ToolTip = target != null ? "当前跟随入口\n" + target : null;
+            }
+            catch (Exception) { follow.ToolTip = "无法读取跟随入口，请运行诊断。"; }
+            change.Visibility = target == null ? Visibility.Collapsed : Visibility.Visible;
+            change.ToolTip = updates.IsChecking ? "请在检查更新结束后重试。" : "切换后将跟随启动\n" + Environment.ProcessPath;
+        }
+        menu.Opened += (_, _) => Sync();
+        window.Closing += (_, e) =>
+        {
+            if (active == null) return;
+            e.Cancel = closeRequested = true;
+            active.Cancel();
+        };
+        change.Click += async (_, _) =>
+        {
+            if (target == null || active != null || updates.IsChecking) return;
+            using var cancel = new CancellationTokenSource();
+            active = cancel;
+            Sync();
+            Status("正在切换跟随入口…");
+            try
+            {
+                await desktop.SwitchFollowAsync(target, cancel.Token);
+                Status("已切换到当前副本跟随");
+            }
+            catch (OperationCanceledException) when (closeRequested) { }
+            catch (Exception ex)
+            {
+                Status("切换跟随入口失败");
+                if (!closeRequested) MessageBox.Show(window, ex.Message, "燕小北 · 切换跟随入口");
+            }
+            finally
+            {
+                active = null;
+                if (closeRequested) window.Close();
+                else if (menu.IsOpen) Sync();
+            }
+        };
     }
 
     [StructLayout(LayoutKind.Sequential)] private struct Pixel { internal int X, Y; }
@@ -311,6 +386,9 @@ internal sealed partial class PetWindow : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        if (displaySource is { IsDisposed: false }) displaySource.RemoveHook(DisplayMessage);
+        displayTimer.Stop();
+        notification?.Dispose();
         lifecycle.Stop();
         animation.Stop();
         updates.Dispose();

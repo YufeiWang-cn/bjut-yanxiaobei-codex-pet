@@ -29,7 +29,7 @@ function Get-BridgeDiagnostics($snapshot, [long]$now, [switch]$Unreadable) {
     } elseif (-not $fresh) {
         New-DiagnosticRow '数据桥' '心跳已过期或时间异常。请检查系统时间并重启桌宠。' -Warning
     } elseif ($snapshot.error.scope -eq 'bridge' -or $pet.bridgeConnected -isnot [bool] -or -not $pet.bridgeConnected) {
-        New-DiagnosticRow '数据桥' '心跳正常，Codex 服务未连接。请打开 Codex 等待重连。' -Warning
+        New-DiagnosticRow '数据桥' '心跳正常，Codex 服务未连接。请打开 Codex 或选择“重新连接数据服务”。' -Warning
     } else {
         New-DiagnosticRow '数据桥' '心跳正常，已连接 Codex 服务。'
     }
@@ -68,7 +68,7 @@ function Get-BridgeDiagnostics($snapshot, [long]$now, [switch]$Unreadable) {
     } elseif (-not (Test-DiagnosticAge $quota.fetchedAt $now 150)) {
         New-DiagnosticRow '额度数据' '数据已过期。请在桌宠菜单中刷新额度。' -Warning
     } else {
-        New-DiagnosticRow '额度数据' '已收到近期额度数据。'
+        New-DiagnosticRow '额度数据' ('已收到近期额度数据，距今 {0} 秒。' -f [math]::Max([long]0, $now - [long]$quota.fetchedAt))
     }
 }
 

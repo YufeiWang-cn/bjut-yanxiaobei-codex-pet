@@ -6,6 +6,14 @@ const path = require('node:path');
 const pkg = require('../package.json');
 const { assetName } = require('../lib/releases.cjs');
 const { buildOnRunner, writeChecksum, stampBridge, signingOptions } = require('./build-mac.cjs');
+const { rehearsalVersion } = require('./test-installed.cjs');
+
+test('isolated upgrade fixture follows the checked-out patch or the final preview target',()=>{
+  assert.equal(rehearsalVersion('0.3.9'),'0.3.10');
+  assert.equal(rehearsalVersion('1.0.2-rc.9'),'1.0.2');
+  assert.throws(()=>rehearsalVersion('0.3.1.1'));
+  assert.throws(()=>rehearsalVersion('0.3.99999999'));
+});
 
 function temp(t) {
   const parent = path.resolve(__dirname, '../.test-output');
