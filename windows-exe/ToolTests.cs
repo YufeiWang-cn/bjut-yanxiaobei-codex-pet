@@ -364,6 +364,19 @@ internal static class ToolTests
             Updates.MayRetry(new HttpRequestException(null, null, HttpStatusCode.ServiceUnavailable)) &&
             !Updates.MayRetry(new HttpRequestException(null, null, HttpStatusCode.Forbidden)) &&
             !Updates.MayRetry(new HttpRequestException(null, null, HttpStatusCode.TooManyRequests)), "retry policy");
+        var startup = new Updates.StartupCheck();
+        startup.Complete(retry: false, temporary: true);
+        Require(!startup.Initial && startup.Pending, "startup failure must allow recovery");
+        startup.Complete(retry: false, temporary: true);
+        Require(startup.Pending, "offline manual check must preserve startup recovery");
+        startup.Complete(retry: true, temporary: true);
+        Require(!startup.Pending, "only one automatic retry");
+        startup.Complete(retry: false, temporary: true);
+        Require(!startup.Pending, "later manual queries cannot reopen a spent retry");
+        var answered = new Updates.StartupCheck();
+        answered.Complete(retry: false, temporary: true);
+        answered.Complete(retry: false, temporary: false);
+        Require(!answered.Initial && !answered.Pending, "success or rate limit cancels pending recovery");
         var pref = Path.Combine(root, "update-preferences.json");
         File.WriteAllText(pref, "{broken");
         Require(!Updates.IsIgnored(pref, "0.3.0"), "broken preference");

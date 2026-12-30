@@ -73,6 +73,11 @@ internal sealed partial class PetWindow
         Expect(status.Text.Contains("23 秒前更新"), "quota age did not advance");
         UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 185));
         Expect(status.Text.Contains("已过期"), "expired quota");
+        UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 3599));
+        Expect(status.Text.Contains("已过期 · 59 分钟前"), "expiry before hour boundary");
+        UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 3600));
+        Expect(status.Text == $"已过期 · PLUS · {DateTimeOffset.FromUnixTimeSeconds(now).ToLocalTime():MM-dd HH:mm}",
+            "expiry marker lost at the hour boundary");
         MaskTitles(true);
         var masked = (Button)panel.Children[0];
         Expect(((TextBlock)((Grid)masked.Content).Children[1]).Text == "Codex · 任务 1" &&
@@ -138,7 +143,7 @@ internal sealed partial class PetWindow
             primary = new { usedPercent = (int?)null }, fetchedAt = now - 7200 });
         Expect(Value("FiveHourValue") == "--% 剩余" && meter.Visibility == Visibility.Visible &&
             proNote.Visibility == Visibility.Collapsed &&
-            status.Text == $"Pro 500 额度 · {DateTimeOffset.FromUnixTimeSeconds(now - 7200).ToLocalTime():MM-dd HH:mm}",
+            status.Text == $"已过期 · Pro 500 · {DateTimeOffset.FromUnixTimeSeconds(now - 7200).ToLocalTime():MM-dd HH:mm}",
             "unknown quota and older local update time");
         Feed(new { type = "error", scope = "quota", message = "401 do-not-display" });
         Expect(status.Text.Contains("重新登录") && status.ToolTip is string safe && !safe.Contains("do-not-display"), "redaction");

@@ -34,12 +34,13 @@ internal static class RuntimeCache
         dir.Name.Length == 12 && dir.Name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') &&
         dir.Exists && !dir.Attributes.HasFlag(FileAttributes.ReparsePoint);
 
-    private static bool Complete(DirectoryInfo dir)
+    private static bool Complete(DirectoryInfo dir, IReadOnlyDictionary<string, long>? lengths = null)
     {
-        var entries = dir.GetFileSystemInfos();
-        return entries.Length == Files.Length && entries.All(e => e is FileInfo &&
+        var entries = dir.EnumerateFileSystemInfos().Take(Files.Length + 1).ToArray();
+        return entries.Length == Files.Length && entries.All(e => e is FileInfo file &&
             (e.Attributes & (FileAttributes.ReparsePoint | FileAttributes.ReadOnly)) == 0 &&
-            Files.Contains(e.Name, StringComparer.OrdinalIgnoreCase));
+            Files.Contains(e.Name, StringComparer.OrdinalIgnoreCase) &&
+            (lengths == null || lengths[e.Name] == file.Length));
     }
 
     private static byte[] Hash(string path, FileShare share)
@@ -54,20 +55,32 @@ internal static class RuntimeCache
         if (!Recognized(active, root)) return;
         Setup.InstallIdentity.SafeFolder(root);
         if (!Complete(active)) return;
-        byte[][]? hashes = null;
-        int budget = 2;
+        // A different runtime build often has different sizes. Filter by metadata
+        // before spending the two hash comparisons. Rotate the first candidate
+        // so busy files and same-size mismatches cannot starve later copies.
+        var lengths = Files.ToDictionary(f => f, f => FileAt(active, f).Length, StringComparer.OrdinalIgnoreCase);
+        var candidates = new List<DirectoryInfo>();
         foreach (var other in new DirectoryInfo(root).EnumerateDirectories())
         {
-            if (budget <= 0) break;
             try
             {
                 if (!Recognized(other, root) || string.Equals(active.Name, other.Name, StringComparison.OrdinalIgnoreCase)
-                    || other.LastWriteTimeUtc > now.AddDays(-7) || !Complete(other)) continue;
-                budget--;
-                hashes ??= Files.Select(f => Hash(Path.Combine(current, f), FileShare.ReadWrite | FileShare.Delete)).ToArray();
-                if (!Files.Select((f, i) => FileAt(other, f).Length == FileAt(active, f).Length &&
-                    Hash(FileAt(other, f).FullName, FileShare.None).SequenceEqual(hashes[i])).All(equal => equal)) continue;
+                    || other.LastWriteTimeUtc > now.AddDays(-7) || !Complete(other, lengths)) continue;
+                candidates.Add(other);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        if (candidates.Count == 0) return;
+        int start = (int)(now.Ticks / TimeSpan.TicksPerSecond % candidates.Count);
+        var hashes = Files.Select(f => Hash(Path.Combine(current, f), FileShare.ReadWrite | FileShare.Delete)).ToArray();
+        for (int n = 0; n < Math.Min(2, candidates.Count); n++)
+        {
+            var other = candidates[(start + n) % candidates.Count];
+            try
+            {
                 Setup.InstallIdentity.SafeFolder(other.FullName);
+                if (!Complete(other, lengths) || !Files.Select((f, i) =>
+                    Hash(FileAt(other, f).FullName, FileShare.None).SequenceEqual(hashes[i])).All(equal => equal)) continue;
                 foreach (string file in Files)
                 {
                     var target = FileAt(other, file);
@@ -110,5 +123,17 @@ internal static class RuntimeCache
         using var busyFile = File.Open(Path.Combine(busy.FullName, Files[^1]), FileMode.Open, FileAccess.Read, FileShare.None);
         Prune(root.FullName, active.FullName, now);
         SelfTest.Require(busy.GetFiles().Length == Files.Length, "locked cache partially removed");
+        var changed = Build("modified_123");
+        File.WriteAllText(Path.Combine(changed.FullName, Files[0]), new string('x', Files[0].Length));
+        changed.LastWriteTimeUtc = now.AddDays(-9);
+        var extra = new[] { Build("extra_123456"), Build("extra_223456"), Build("extra_323456") };
+        Prune(root.FullName, active.FullName, now);
+        SelfTest.Require(extra.Any(d => Directory.Exists(d.FullName)), "removed more than two copies in one pass");
+        // Cycle through every offset even when earlier candidates disappear.
+        for (int i = 1; i <= 15 && extra.Any(d => Directory.Exists(d.FullName)); i++)
+            Prune(root.FullName, active.FullName, now.AddSeconds(i));
+        SelfTest.Require(extra.All(d => !Directory.Exists(d.FullName)) &&
+            new[] { active, busy, changed, different }.All(d => d.GetFiles().Length == Files.Length),
+            "modified or locked copies must not block cleanup of later duplicates");
     }
 }

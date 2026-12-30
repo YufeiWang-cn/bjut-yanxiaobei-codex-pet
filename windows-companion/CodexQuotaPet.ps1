@@ -474,13 +474,16 @@ function Update-Countdowns([DateTimeOffset]$now = [DateTimeOffset]::UtcNow) {
         elseif ($data.fetchedAt) { $updatedAt = [DateTimeOffset]::FromUnixTimeSeconds([int64]$data.fetchedAt) }
     } catch {}
     $age = if ($null -ne $updatedAt) { [math]::Truncate(($now - $updatedAt).TotalSeconds) } else { $null }
+    if ($null -ne $age -and $age -ge 3600) {
+        $statusText.Text = '已过期 · {0} · {1:MM-dd HH:mm}' -f $planName, $updatedAt.ToLocalTime()
+        return
+    }
     $when = if ($null -eq $age) { '更新时间未知' }
         elseif ($age -lt -5) { '请核对系统时间' }
         elseif ($age -lt 10) { '刚刚更新' }
         elseif ($age -lt 60) { ('{0} 秒前更新' -f $age) }
         elseif ($age -le 150) { ('{0} 分钟前更新' -f [math]::Floor($age / 60)) }
-        elseif ($age -lt 3600) { ('已过期 · {0} 分钟前' -f [math]::Floor($age / 60)) }
-        else { ('{0:MM-dd HH:mm}' -f $updatedAt.ToLocalTime()) }
+        else { ('已过期 · {0} 分钟前' -f [math]::Floor($age / 60)) }
     $statusText.Text = ('{0} 额度 · {1}' -f $planName, $when)
 }
 function Apply-Snapshot($data) {

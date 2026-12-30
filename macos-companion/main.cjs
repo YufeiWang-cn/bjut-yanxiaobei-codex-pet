@@ -190,6 +190,9 @@ function scheduleUpdateRetry(){
 function checkUpdates(manual=false) {
   if(quitting||uninstalling||(updateCheckPromise&&updateStatus!=='checking'))return updateCheckPromise;
   if(!manual&&updateCheckPromise)return updateCheckPromise;
+  // A manual check can take over a missed or in-flight startup check. Only
+  // retire that recovery opportunity after a definitive result or rate limit.
+  const startup=!manual||retryPending||updateStatus===null;
   retryPending=false;
   if(updateRetryTimer){clearTimeout(updateRetryTimer);updateRetryTimer=null;}
   if(manual){manualUpdateRequested=true;notice('正在检查 GitHub 更新…');}
@@ -201,12 +204,12 @@ function checkUpdates(manual=false) {
     }
     autoUpdateAttempts++;
   }
-  if(!updateCheckPromise)updateCheckPromise=performUpdateCheck()
+  if(!updateCheckPromise)updateCheckPromise=performUpdateCheck(startup)
     .catch(error=>notice(actionError(error,'更新操作未完成，请稍后重新检查。')))
     .finally(()=>{updateCheckPromise=null;});
   return updateCheckPromise;
 }
-async function performUpdateCheck() {
+async function performUpdateCheck(startup) {
   updateStatus='checking';
   let result;
   try {
@@ -223,7 +226,8 @@ async function performUpdateCheck() {
         message,detail:'可以打开 GitHub 发布页手动查看。',
         buttons:['打开发布页','关闭'],defaultId:1,cancelId:1,noLink:true});
       if(response===0)await shell.openExternal(RELEASES);
-    } else if(!error?.limited&&(error?.retryable||!(error instanceof UserError)))scheduleUpdateRetry();
+    }
+    if(startup&&!error?.limited&&(error?.retryable||!(error instanceof UserError)))scheduleUpdateRetry();
     return;
   }
   const manual=manualUpdateRequested;manualUpdateRequested=false;
@@ -233,7 +237,8 @@ async function performUpdateCheck() {
       const {response}=await dialog.showMessageBox(win,{type:'warning',message:result.summary,
         buttons:['打开发布页','关闭'],defaultId:1,cancelId:1});
       if(response===0)await shell.openExternal(RELEASES);
-    } else if(result.retryable&&!result.limited)scheduleUpdateRetry();
+    }
+    if(startup&&result.retryable&&!result.limited)scheduleUpdateRetry();
     return;
   }
   if(result.status!=='update') {

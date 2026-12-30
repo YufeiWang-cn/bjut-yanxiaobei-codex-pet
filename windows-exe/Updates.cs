@@ -38,8 +38,22 @@ internal sealed class Updates : IDisposable
     private bool checking, manual, started;
     private readonly Func<bool>? switching;
     internal bool IsChecking => checking;
-    private bool awaitingNetwork;
-    private bool retried;
+    private readonly StartupCheck startup = new();
+    private CancellationTokenSource? reconnect;
+
+    // Manual checks can replace the initial lookup without consuming its
+    // recovery attempt. A definitive response closes that opportunity.
+    internal sealed class StartupCheck
+    {
+        internal bool Initial { get; private set; } = true;
+        internal bool Pending { get; private set; }
+
+        internal void Complete(bool retry, bool temporary)
+        {
+            Pending = !retry && temporary && (Initial || Pending);
+            Initial = false;
+        }
+    }
 
     internal Updates(Window window, string dataRoot, Action<string> status, Func<bool>? switching = null)
     {
@@ -340,57 +354,61 @@ internal sealed class Updates : IDisposable
     {
         if (started || lifetime.IsCancellationRequested) return;
         started = true;
-        _ = ScheduleAsync(1500, retry: false);
+        _ = ScheduleAsync(1500, retry: false, lifetime.Token);
     }
 
-    private async Task ScheduleAsync(int delay, bool retry)
+    private async Task ScheduleAsync(int delay, bool retry, CancellationToken token)
     {
-        var token = lifetime.Token;
         try
         {
             await Task.Delay(delay, token);
             while (switching?.Invoke() == true) await Task.Delay(500, token);
         }
         catch (OperationCanceledException) { return; }
-        if (manual || checking || token.IsCancellationRequested) return;
+        if (checking || token.IsCancellationRequested || (!retry && !startup.Initial)) return;
         if (retry)
         {
-            if (!awaitingNetwork || retried) return;
+            if (!startup.Pending || reconnect == null) return;
             // If still offline keep a bounded listener for a later reconnect,
             // without repeatedly sending requests during a long disconnection.
-            if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+            bool online = true;
+            try { online = System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable(); }
+            catch (System.Net.NetworkInformation.NetworkInformationException) { }
+            if (!online)
             {
                 try { await Task.Delay(TimeSpan.FromMinutes(30), token); }
                 catch (OperationCanceledException) { return; }
-                if (!retried) StopWaiting();
+                if (token.IsCancellationRequested) return;
+                startup.Complete(retry: true, temporary: false);
+                StopWaiting();
                 return;
             }
-            retried = true;
-            StopWaiting();
         }
         await RunAsync(retry);
     }
 
-    // At most one extra automatic check. A manual query always supersedes it.
+    // At most one extra automatic check, even across several network events.
     private void RetryWhenOnline()
     {
-        if (manual || retried || awaitingNetwork || lifetime.IsCancellationRequested) return;
-        awaitingNetwork = true;
+        if (!startup.Pending || reconnect != null || lifetime.IsCancellationRequested) return;
+        reconnect = new CancellationTokenSource();
         try { System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += NetworkChanged; }
         catch (System.Net.NetworkInformation.NetworkInformationException) { }
-        _ = ScheduleAsync(8000, retry: true);
+        _ = ScheduleAsync(8000, retry: true, reconnect.Token);
     }
 
     private void NetworkChanged(object? sender, System.Net.NetworkInformation.NetworkAvailabilityEventArgs e)
     {
         if (e.IsAvailable && !owner.Dispatcher.HasShutdownStarted)
-            owner.Dispatcher.InvokeAsync(() => { if (awaitingNetwork) _ = ScheduleAsync(1200, retry: true); });
+            owner.Dispatcher.InvokeAsync(() => { if (reconnect != null) _ = ScheduleAsync(1200, retry: true, reconnect.Token); });
     }
 
     private void StopWaiting()
     {
-        if (!awaitingNetwork) return;
-        awaitingNetwork = false;
+        if (reconnect == null) return;
+        reconnect.Cancel();
+        reconnect.Dispose();
+        reconnect = null;
         System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
     }
 
@@ -398,7 +416,6 @@ internal sealed class Updates : IDisposable
     {
         if (lifetime.IsCancellationRequested) return;
         manual = true;
-        StopWaiting();
         status("正在检查 GitHub 更新…");
         if (!checking) _ = RunAsync(retry: false);
     }
@@ -406,6 +423,8 @@ internal sealed class Updates : IDisposable
     private async Task RunAsync(bool retry)
     {
         checking = true;
+        StopWaiting();
+        bool temporary = false;
         var token = lifetime.Token;
         try
         {
@@ -414,7 +433,7 @@ internal sealed class Updates : IDisposable
             if (token.IsCancellationRequested) return;
             if (result?.Warning != null)
             {
-                if (!manual && result.TemporaryFailure) RetryWhenOnline();
+                temporary = result.TemporaryFailure;
                 if (manual)
                 {
                     status("仅获取到部分更新信息");
@@ -437,16 +456,21 @@ internal sealed class Updates : IDisposable
         }
         catch (Exception ex) when (!token.IsCancellationRequested)
         {
+            temporary = MayRetry(ex);
             if (manual)
             {
                 status("检查更新失败");
                 if (MessageBox.Show(owner, ErrorMessage(ex) + "\n\n是否打开 GitHub 发布页手动查看？", "检查更新失败",
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) OpenRelease(null);
             }
-            else if (!retry && MayRetry(ex)) RetryWhenOnline();
         }
         catch (Exception) when (token.IsCancellationRequested) { }
-        finally { checking = false; }
+        finally
+        {
+            checking = manual = false;
+            startup.Complete(retry, temporary);
+            if (!token.IsCancellationRequested) RetryWhenOnline();
+        }
     }
 
     internal void Offer(Release result)

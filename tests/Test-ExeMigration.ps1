@@ -111,10 +111,10 @@ function New-LegacyLink {
             $link.WorkingDirectory = Split-Path -Parent $legacyEntry
             $link.Description = $description
             $link.Save()
-            Assert-Migration ($link.TargetPath -ieq $hostPath -and $link.Arguments -ceq $arguments -and
-                $link.WorkingDirectory -ieq (Split-Path -Parent $legacyEntry) -and $link.Description -ceq $description) 'Wrong script follow entry'
         } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) }
     } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+    Add-Type -Path (Join-Path $PSScriptRoot 'ShortcutProbe.cs')
+    [YanXiaoBei.Tests.ShortcutProbe]::Verify($watcher, $hostPath, $arguments, (Split-Path -Parent $legacyEntry), $description)
 }
 function Assert-TestInstallation($App, [string]$Expected) {
     foreach ($file in $App.Exe,(Join-Path $App.Home 'Uninstall.exe')) {

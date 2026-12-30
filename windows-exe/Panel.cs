@@ -443,21 +443,27 @@ internal sealed partial class PetWindow
 
     private void ShowQuotaStatus(QuotaView quota, DateTimeOffset? now = null)
     {
+        var status = Control<TextBlock>("StatusText");
         string when = "更新时间未知";
         if (quota.Fetched is DateTimeOffset timestamp)
         {
             long age = (long)((now ?? DateTimeOffset.UtcNow) - timestamp).TotalSeconds;
+            if (age >= 3600)
+            {
+                var local = timestamp.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
+                status.Text = $"已过期 · {quota.Plan} · {local}";
+                return;
+            }
             when = age switch
             {
                 < -5 => "请核对系统时间",
                 < 10 => "刚刚更新",
                 < 60 => $"{age} 秒前更新",
                 <= 150 => $"{age / 60} 分钟前更新",
-                < 3600 => $"已过期 · {age / 60} 分钟前",
-                _ => timestamp.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture)
+                _ => $"已过期 · {age / 60} 分钟前"
             };
         }
-        Control<TextBlock>("StatusText").Text = $"{quota.Plan} 额度 · {when}";
+        status.Text = $"{quota.Plan} 额度 · {when}";
     }
 
     private static string FormatCountdown(DateTimeOffset? reset)

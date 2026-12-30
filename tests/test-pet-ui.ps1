@@ -192,6 +192,10 @@ Update-Countdowns ($moment.AddSeconds(23))
 Assert ($statusText.Text -match '23 秒前更新') 'Quota timer did not advance'
 Update-Countdowns ($moment.AddSeconds(151))
 Assert ($statusText.Text -match '已过期') 'Stale quota not identified'
+Update-Countdowns ($moment.AddSeconds(3599))
+Assert ($statusText.Text -match '已过期 · 59 分钟前') 'Stale quota before hour boundary'
+Update-Countdowns ($moment.AddSeconds(3600))
+Assert ($statusText.Text -ceq ('已过期 · PLUS · {0:MM-dd HH:mm}' -f $moment.ToLocalTime())) 'Expiry marker lost at the hour boundary'
 Update-Countdowns ($moment.AddSeconds(-6))
 Assert ($statusText.Text -match '请核对系统时间') 'Future quota incorrectly marked fresh'
 $script:hadBridgeError=$true
@@ -228,7 +232,7 @@ Assert ($proWeeklyNote.Visibility -eq 'Collapsed' -and $fiveHourMeter.Visibility
 'PASS: WPF quota snapshots, old cache, plan transition, absent windows, reset tooltips and 0/100 percent'
 $stale=[DateTimeOffset]::UtcNow.AddHours(-2)
 Apply-Snapshot @{windowLayout='5h-7d';planType='promax';planLabel='Pro 500';fetchedAt=$stale.ToUnixTimeSeconds()}
-Assert ($statusText.Text -ceq ('Pro 500 额度 · {0:MM-dd HH:mm}' -f $stale.ToLocalTime())) 'Long status does not show the local update time'
+Assert ($statusText.Text -ceq ('已过期 · Pro 500 · {0:MM-dd HH:mm}' -f $stale.ToLocalTime())) 'Long status does not show expiry and local update time'
 $window.FindName('FiveHourValue').Text='100% 剩余'
 $window.FindName('FiveHourReset').Text='4小时59分'
 $window.FindName('WeeklyValue').Text='100% 剩余'

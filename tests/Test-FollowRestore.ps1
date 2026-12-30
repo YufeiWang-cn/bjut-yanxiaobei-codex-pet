@@ -191,8 +191,11 @@ internal static class FollowFixture
     if ($LASTEXITCODE) { throw 'Could not compile follow integration test' }
     & $exe
     if ($LASTEXITCODE) { throw 'Follow ownership process test failed' }
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $work 'Startup\BJUT-YanXiaoBei-Codex.lnk'))
-    if ($link.WorkingDirectory -ine $folder) { throw 'Selected shortcut has wrong working directory' }
+    Add-Type -Path (Join-Path $PSScriptRoot 'ShortcutProbe.cs')
+    [YanXiaoBei.Tests.ShortcutProbe]::Verify((Join-Path $work 'Startup\BJUT-YanXiaoBei-Codex.lnk'),
+        (Join-Path ([Environment]::SystemDirectory) 'wscript.exe'),
+        ('"' + (Join-Path $folder 'Start.vbs') + '" watch'), $folder, 'Start BJUT YanXiaoBei when Codex Desktop opens')
+    Write-Output 'PASS saved Unicode follow target, arguments, working directory and description'
 } finally {
     $actual = Get-Item -LiteralPath $work -Force
     if ($actual.FullName -cne $work -or $actual.Parent.FullName -cne $parent -or $actual.LinkType -or

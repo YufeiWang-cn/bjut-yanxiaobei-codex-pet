@@ -322,6 +322,32 @@ test('network recovery coalesces missed checks, retries temporary failures once 
     assert.equal(timers.size,0);
   }
 });
+test('a manual check during an offline startup preserves a missed check only for transient failures',async()=>{
+  for(const first of ['failure','partial','limited','current']){
+    let online=false,calls=0;
+    const {context,timers}=fixtureMain({net:{isOnline:()=>online},showMessageBox:async()=>({response:1}),
+      checkRelease:async()=>{
+        calls++;
+        if(!online){
+          if(first==='failure')throw Object.assign(new Error('offline'),{retryable:true});
+          if(first!=='current')return {status:'partial',summary:'不完整',retryable:first==='partial',limited:first==='limited'};
+        }
+        return {status:'current',latest:'0.3.2'};
+      }});
+    await context.checkUpdates(false);
+    await context.checkUpdates(true);
+    assert.equal(calls,1);
+    const retry=first==='failure'||first==='partial';
+    assert.equal(timers.size,retry?1:0);
+    await context.retryUpdateAfterRecovery();
+    assert.equal(calls,1);
+    online=true;
+    await context.retryUpdateAfterRecovery();
+    await context.retryUpdateAfterRecovery();
+    assert.equal(calls,retry?2:1);
+    assert.equal(timers.size,0);
+  }
+});
 test('renderer removes deleted rows even when folded and skips writes to unchanged or hidden quota controls',()=>{
   const renderer=fs.readFileSync(path.join(root,'ui','renderer.js'),'utf8');
   let writes=0;
