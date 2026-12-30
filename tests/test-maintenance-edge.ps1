@@ -9,6 +9,7 @@ function New-Fixture([string]$name){
     $null=New-Item -ItemType Directory -Path (Join-Path $root 'windows-companion') -Force
     [IO.File]::WriteAllText((Join-Path $root 'VERSION.txt'),'0.2.8')
     [IO.File]::WriteAllText((Join-Path $root 'windows-companion\CodexQuotaPet.ps1'),'# fixture')
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'windows-companion\Runtime.ps1') -Destination (Join-Path $root 'windows-companion')
     return $root
 }
 $uninstaller=Join-Path $repoRoot 'windows-companion\Uninstaller.ps1'
@@ -60,16 +61,24 @@ try{
         if(Test-Path -LiteralPath $held){Assert (@(Get-ChildItem -LiteralPath $held -Recurse -Force -File).Count -eq 0) 'Held directory prevented core file removal'}
     }finally{$directoryHandle.Dispose()}
     # Real temporary VBS uninstaller from a locked-down inherited cwd.
-    $entryRoot=New-Fixture 'vbs-entry (1)'
+    $entryRoot=New-Fixture 'vbs-entry 旧版 Ω (1)'
     Copy-Item -LiteralPath $uninstaller -Destination (Join-Path $entryRoot 'windows-companion\Uninstaller.ps1')
     Copy-Item -LiteralPath (Join-Path $repoRoot 'windows-companion\Uninstall.vbs') -Destination (Join-Path $entryRoot 'Uninstall.vbs')
-    $args='//nologo "'+(Join-Path $entryRoot 'Uninstall.vbs')+'" "-Mode" "Keep" "-NonInteractive" "-StartupDirectory" "'+(Join-Path $testRoot 'startup')+'"'
+    $vbsStartup=Join-Path $testRoot '启动 (1) Ω'
+    $vbsData=Join-Path $testRoot 'vbs-data\BJUT-YanXiaoBei'
+    $vbsShortcut=Join-Path $vbsStartup 'BJUT-YanXiaoBei-Codex.lnk'
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'windows-companion\Configure-Autostart.ps1') -Destination (Join-Path $entryRoot 'windows-companion')
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'windows-companion\Start.vbs') -Destination (Join-Path $entryRoot 'windows-companion')
+    & (Join-Path $entryRoot 'windows-companion\Configure-Autostart.ps1') -Enable -NoStart -DataDirectory $vbsData -StartupDirectory $vbsStartup
+    Assert (Test-Path -LiteralPath $vbsShortcut) 'VBS fixture has no startup link'
+    $args='//nologo "'+(Join-Path $entryRoot 'Uninstall.vbs')+'" "-Mode" "Keep" "-NonInteractive" "-StartupDirectory" "'+$vbsStartup+'" "-DataDirectory" "'+$vbsData+'"'
     $entry=Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cscript.exe') -ArgumentList $args -WorkingDirectory (Join-Path $entryRoot 'windows-companion') -WindowStyle Hidden -PassThru
     try{
         Assert ($entry.WaitForExit(5000) -and $entry.ExitCode -eq 0) 'VBS uninstall entry failed'
         $deadline=[datetime]::UtcNow.AddSeconds(10)
         while((Test-Path -LiteralPath $entryRoot) -and [datetime]::UtcNow -lt $deadline){Start-Sleep -Milliseconds 100}
         Assert (-not(Test-Path -LiteralPath $entryRoot)) 'VBS temporary uninstaller failed'
+        Assert (!(Test-Path -LiteralPath $vbsShortcut) -and !(Test-Path -LiteralPath (Join-Path $vbsData 'autostart-enabled.flag'))) 'VBS temporary uninstaller left Unicode follow enabled'
     }finally{if(-not $entry.HasExited){$entry.Kill();$entry.WaitForExit()};$entry.Dispose()}
     foreach($gitKind in @('file','directory')){
         $root=New-Fixture ('git-'+$gitKind)
@@ -90,9 +99,22 @@ try{
     [IO.File]::WriteAllText((Join-Path $ownedData 'autostart-enabled.flag'),'')
     $startup=Join-Path $testRoot 'startup';$null=New-Item -ItemType Directory -Path $startup -Force
     $shortcut=Join-Path $startup 'BJUT-YanXiaoBei-Codex.lnk'
-    $shell=New-Object -ComObject WScript.Shell
-    $link=$shell.CreateShortcut($shortcut);$link.TargetPath=Join-Path $env:SystemRoot 'System32\wscript.exe'
-    $link.Arguments='"'+(Join-Path $other 'windows-companion\Start.vbs')+'" watch';$link.Save()
+    Initialize-CompanionShellLink
+    $wscript=Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
+    foreach($case in @('no-runtime','foreign-target','foreign-arguments')){
+        $unrelated=New-Fixture $case
+        $target=$wscript
+        $arguments='"'+(Join-Path $unrelated 'windows-companion\Start.vbs')+'" watch'
+        if($case -eq 'no-runtime'){Remove-Item -LiteralPath (Join-Path $unrelated 'windows-companion\Runtime.ps1')}
+        if($case -eq 'foreign-target'){$target=Join-Path ([Environment]::SystemDirectory) 'notepad.exe'}
+        if($case -eq 'foreign-arguments'){$arguments+=' --extra'}
+        [YanXiaoBei.Script.ShellLink]::Write($shortcut,$target,$arguments,$unrelated,'Start BJUT YanXiaoBei when Codex Desktop opens')
+        $beforeHash=(Get-FileHash -LiteralPath $shortcut).Hash
+        & $uninstaller -InstallRoot $unrelated -Mode Keep -NonInteractive -DataDirectory $ownedData -StartupDirectory $startup|Out-Null
+        Assert ((Get-FileHash -LiteralPath $shortcut).Hash -eq $beforeHash) "Unverified startup link touched for $case"
+        Assert (Test-Path -LiteralPath (Join-Path $ownedData 'autostart-enabled.flag')) "Unverified follow disabled for $case"
+    }
+    [YanXiaoBei.Script.ShellLink]::Write($shortcut,$wscript,('"'+(Join-Path $other 'windows-companion\Start.vbs')+'" watch'),$other,'')
     $shortcutHash=(Get-FileHash -LiteralPath $shortcut).Hash
     $ownedScript=Join-Path $owned 'windows-companion\CodexPetWatcher.ps1'
     $otherScript=Join-Path $other 'windows-companion\Launch.ps1'
@@ -108,7 +130,7 @@ try{
         Assert (Test-Path -LiteralPath (Join-Path $ownedData 'autostart-enabled.flag')) 'Uninstall disabled another follow registration'
     }finally{foreach($helper in $helpers){if(-not $helper.HasExited){$helper.Kill();$helper.WaitForExit()};$helper.Dispose()}}
     $ownFollow=New-Fixture 'own-follow'
-    $link=$shell.CreateShortcut($shortcut);$link.Arguments='"'+(Join-Path $ownFollow 'windows-companion\Start.vbs')+'" watch';$link.Save()
+    [YanXiaoBei.Script.ShellLink]::Write($shortcut,$wscript,('"'+(Join-Path $ownFollow 'windows-companion\Start.vbs')+'" watch'),$ownFollow,'')
     & $uninstaller -InstallRoot $ownFollow -Mode Keep -NonInteractive -DataDirectory $ownedData -StartupDirectory $startup|Out-Null
     Assert (-not(Test-Path -LiteralPath $shortcut)) 'Owned shortcut survived uninstall'
     Assert (-not(Test-Path -LiteralPath (Join-Path $ownedData 'autostart-enabled.flag'))) 'Owned follow flag survived uninstall'

@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace YanXiaoBei;
@@ -191,20 +190,15 @@ internal static class DesktopTests
 
     private static void SaveTestLink(string shortcut, string root, bool legacy, string? otherExe = null)
     {
-        // Only exercise the original link format, without invoking the launcher.
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
-        try
-        {
-            dynamic link = shell.CreateShortcut(shortcut);
-            try
-            {
-                link.TargetPath = otherExe ?? Path.Combine(Environment.SystemDirectory, "wscript.exe");
-                link.Arguments = otherExe == null ? "\"" + Path.Combine(root, @"windows-companion\Start.vbs") + "\" watch" : "--watch";
-                link.Description = legacy || otherExe != null ? "Start BJUT YanXiaoBei when Codex Desktop opens" : "Another application";
-                link.Save();
-            }
-            finally { Marshal.FinalReleaseComObject((object)link); }
-        }
-        finally { Marshal.FinalReleaseComObject((object)shell); }
+        // WScript.Shell can replace the fixture's Chinese folder with "??"
+        // on English Windows. Preserve the legacy link fields via IShellLinkW.
+        string host = otherExe ?? Path.Combine(Environment.SystemDirectory, "wscript.exe");
+        string args = otherExe == null ? "\"" + Path.Combine(root, @"windows-companion\Start.vbs") + "\" watch" : "--watch";
+        string description = legacy || otherExe != null ? "Start BJUT YanXiaoBei when Codex Desktop opens" : "Another application";
+        Setup.ShellLinks.Write(shortcut, host, args, description, true,
+            otherExe == null ? Path.Combine(root, "windows-companion") : Path.GetDirectoryName(otherExe));
+        var saved = Setup.ShellLinks.Read(shortcut);
+        Check(string.Equals(saved.Target, host, StringComparison.OrdinalIgnoreCase) &&
+            saved.Arguments == args && saved.Description == description, "saved Unicode shortcut fields " + saved);
     }
 }

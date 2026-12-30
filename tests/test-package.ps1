@@ -26,12 +26,66 @@ Assert (Test-Path -LiteralPath (Join-Path $data 'autostart-enabled.flag')) 'Enab
 Assert (Test-Path -LiteralPath (Join-Path $data 'autostart-configured.flag')) 'Enable choice missing'
 $shortcutPath = Join-Path $startup 'BJUT-YanXiaoBei-Codex.lnk'
 Assert (Test-Path -LiteralPath $shortcutPath) 'Startup shortcut missing'
-$shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut($shortcutPath)
+. (Join-Path $repoRoot 'windows-companion\Runtime.ps1')
+Initialize-CompanionShellLink
+$shortcut = [YanXiaoBei.Script.ShellLink]::Read($shortcutPath)
 Assert ($shortcut.Arguments.EndsWith('Start.vbs" watch')) 'Shortcut does not start watcher'
 & (Join-Path $repoRoot 'windows-companion\Configure-Autostart.ps1') -Disable -DataDirectory $data -StartupDirectory $startup -NoStart
 Assert (-not (Test-Path -LiteralPath $shortcutPath)) 'Disable left shortcut'
 Assert (-not (Test-Path -LiteralPath (Join-Path $data 'autostart-enabled.flag'))) 'Disable left flag'
+foreach ($directory in 'English (1)','启动 目录 (2)','日本語 Ω 🌱 (3)') {
+    $app = Join-Path $testRoot "$directory\windows-companion"
+    $startup = Join-Path $testRoot "$directory\Startup"
+    $profile = Join-Path $testRoot "$directory\profile\BJUT-YanXiaoBei"
+    $entry = Join-Path $app 'Start.vbs'
+    $configure = Join-Path $app 'Configure-Autostart.ps1'
+    $unlink = Join-Path $app 'Uninstall.ps1'
+    $file = Join-Path $startup 'BJUT-YanXiaoBei-Codex.lnk'
+    $flag = Join-Path $profile 'autostart-enabled.flag'
+    $description = 'Start BJUT YanXiaoBei when Codex Desktop opens'
+    $wscript = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
+    $null = [IO.Directory]::CreateDirectory($app)
+    foreach ($name in 'Runtime.ps1','Configure-Autostart.ps1','Uninstall.ps1','Start.vbs') {
+        Copy-Item -LiteralPath (Join-Path $repoRoot "windows-companion\$name") -Destination $app
+    }
+    $params = @{DataDirectory=$profile;StartupDirectory=$startup}
+    & $configure -Enable -NoStart @params
+    & $configure -Enable -NoStart @params
+    $link = [YanXiaoBei.Script.ShellLink]::Read($file)
+    Assert ($link.Target -ieq $wscript -and $link.Arguments -ceq ('"'+$entry+'" watch') -and
+        $link.WorkingDirectory -ieq $app -and $link.Description -ceq $description -and $link.WindowStyle -eq 7) 'Unicode startup link mismatch'
+    $other = Join-Path $testRoot 'other\windows-companion\Start.vbs'
+    Set-CompanionFollowLink $file $other -AllowSwitch
+    Assert ((Get-CompanionLinkOwner $file $entry) -eq 'OtherPet') 'Other copy not recognized'
+    $otherHash = (Get-FileHash -LiteralPath $file).Hash
+    $emptyProfile = Join-Path $testRoot "$directory\initial"
+    & $configure -InitializeDefault -NoStart -DataDirectory $emptyProfile -StartupDirectory $startup
+    Assert ((Get-FileHash -LiteralPath $file).Hash -eq $otherHash) 'Default stole another pet shortcut'
+    & $configure -Disable -NoStart @params
+    Assert (!(Test-Path -LiteralPath $file) -and !(Test-Path -LiteralPath $flag)) 'Manual disable did not clear another pet owner'
+    [YanXiaoBei.Script.ShellLink]::Write($file,(Join-Path $app 'YanXiaoBei.exe'),'--watch',$app,$description)
+    & $configure -Enable -NoStart @params
+    Assert ((Get-CompanionLinkOwner $file $entry) -eq 'Current') 'Explicit EXE to script switch failed'
+    # A same-name foreign link must survive default, enable, disable and uninstall.
+    [YanXiaoBei.Script.ShellLink]::Write($file,$wscript,('"'+$entry+'" watch --extra'),$app,$description)
+    $foreignHash = (Get-FileHash -LiteralPath $file).Hash
+    & $configure -InitializeDefault -NoStart -DataDirectory $emptyProfile -StartupDirectory $startup
+    foreach ($action in 'enable','disable','uninstall') {
+        $rejected = $false
+        try {
+            if ($action -eq 'uninstall') { & $unlink @params -Confirm:$false }
+            else { & $configure -Enable:($action -eq 'enable') -Disable:($action -eq 'disable') -NoStart @params }
+        } catch { $rejected = $true }
+        Assert ($rejected -and (Get-FileHash -LiteralPath $file).Hash -eq $foreignHash -and (Test-Path -LiteralPath $flag)) 'Foreign shortcut or settings changed'
+    }
+    Remove-Item -LiteralPath $file
+    & $configure -Enable -NoStart @params
+    & $unlink @params -Confirm:$false | Out-Null
+    Assert (!(Test-Path -LiteralPath $file) -and !(Test-Path -LiteralPath $profile)) 'Unicode uninstall left a link or profile'
+    Assert (!(Get-ChildItem -LiteralPath $startup -Force)) 'Shortcut replacement left temporary files'
+}
+'PASS: Unicode startup paths, explicit script and EXE switching, foreign link protection and uninstall'
+$startup = Join-Path $testRoot 'startup'
 $fakeCodex = Join-Path $testRoot 'codex-home'
 & (Join-Path $repoRoot 'scripts\Install-CodexPet.ps1') -CodexHome $fakeCodex
 $pet = Join-Path $fakeCodex 'pets\bjut-yanxiaobei'

@@ -116,10 +116,17 @@ try {
     $shortcut=Join-Path $startup 'BJUT-YanXiaoBei-Codex.lnk'
     $ownedFollow=$false
     if(Test-Path -LiteralPath $shortcut){
-        $shell=New-Object -ComObject WScript.Shell
-        $link=$shell.CreateShortcut($shortcut)
+        # Uninstall.vbs starts a temporary copy. Only load the runtime from the
+        # validated original application tree, before removing any files.
+        $runtime=Join-Path $InstallRoot 'windows-companion\Runtime.ps1'
         $startPath=Join-Path $InstallRoot 'windows-companion\Start.vbs'
-        if($link.Arguments -match ('(?i)(?:^|\s)"?'+[Regex]::Escape($startPath)+'"?(?=\s|$)')){Remove-Item -LiteralPath $shortcut -Force;$ownedFollow=$true}
+        if([IO.File]::Exists($runtime) -and !([IO.File]::GetAttributes($runtime) -band [IO.FileAttributes]::ReparsePoint)){
+            . $runtime
+            if((Get-CompanionLinkOwner $shortcut $startPath) -eq 'Current'){
+                Remove-Item -LiteralPath $shortcut -Force
+                $ownedFollow=$true
+            }
+        }
     }elseif($hadWatcher){$ownedFollow=$true}
     foreach($target in $trees){Remove-SafeTree $target}
     $files=@('Update.vbs','Uninstall.vbs')

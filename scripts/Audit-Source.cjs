@@ -119,7 +119,8 @@ function audit(root, { syntax = true, complete = true } = {}) {
     if (windowsVersion && !windowsVersion.includes('-') && version !== windowsVersion) fail('VERSION.txt', 'stable EXE and script versions differ');
     for (const file of ['scripts/Assemble-Release.cjs','scripts/Set-ReleaseVersion.cjs','scripts/Render-ReleaseDocs.cjs',
       'tests/test-release-version.cjs','tests/test-release-assets.cjs','tests/Test-LegacyUpgrade.ps1',
-      'tests/test-windows-signing.ps1','docs/RELEASE.md']) {
+      'tests/test-windows-signing.ps1','docs/RELEASE.md',
+      '.github/workflows/windows-build.yml','.github/workflows/macos-build.yml']) {
       if (!texts.has(file)) fail(file, 'missing release tool, documentation or test');
     }
     for (const file of ['scripts/Build-WindowsSetup.ps1', 'scripts/WindowsExeVersion.ps1', 'tests/Test-WindowsSetup.ps1', 'tests/Test-ExeMigration.ps1',
@@ -128,12 +129,15 @@ function audit(root, { syntax = true, complete = true } = {}) {
       'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs', 'windows-exe/setup/TempCleanup.cs',
       'windows-exe/setup/Upgrade.cs', 'windows-exe/setup/ReleaseVersion.cs', 'windows-exe/Preferences.cs', 'windows-exe/UpdateTransfer.cs', 'windows-exe/UpdateDownload.cs',
       'windows-exe/UpdatePrompt.cs', 'windows-exe/DownloadTests.cs', 'tests/SetupUpdateTests.cs',
-      'tests/UpdateFixture.cs', 'tests/Test-ExeHandoff.ps1']) {
+      'windows-exe/DisplayOptions.cs', 'windows-exe/RuntimeCache.cs', 'tests/ShortcutProbe.cs',
+      'tests/Test-FollowRestore.ps1', 'tests/UpdateFixture.cs', 'tests/Test-ExeHandoff.ps1']) {
       if (!texts.has(file)) fail(file, 'missing Windows installer source');
     }
     // Historical versions in upgrade instructions must not satisfy the current release checks.
     const markers = {
       'README.md': '当前版本 **'+version+'**'+(development ? '（开发中）' : '。'),
+      'windows-exe/README.md': "$folder = 'dist/"+version+"/YanXiaoBei-"+version+"-win-x64'",
+      'docs/MACOS.md': '本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-'+version+'-arm64.dmg` 和 `bjut-yanxiaobei-macos-'+version+'-x64.dmg`',
       'windows-companion/Updater.ps1': "'BJUT-YanXiaoBei-Updater/"+version+"'",
       'scripts/Repair-Legacy.ps1': "-TargetVersion '"+version+"'",
       'docs/releases/repair.txt': '离线修复至 '+version,

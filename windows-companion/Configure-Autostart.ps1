@@ -14,6 +14,7 @@ if (-not $StartupDirectory) { $StartupDirectory = [Environment]::GetFolderPath('
 $flag = Join-Path $DataDirectory 'autostart-enabled.flag'
 $choice = Join-Path $DataDirectory 'autostart-configured.flag'
 $shortcutPath = Join-Path $StartupDirectory 'BJUT-YanXiaoBei-Codex.lnk'
+$entry = Join-Path $PSScriptRoot 'Start.vbs'
 if ($InitializeDefault) {
     # Existing installations may have deliberately disabled follow before this
     # marker existed. Only an empty/new data directory gets the new default.
@@ -21,25 +22,21 @@ if ($InitializeDefault) {
         if (Test-Path -LiteralPath $choice) { return }
         if (Get-ChildItem -LiteralPath $DataDirectory -Force | Select-Object -First 1) { return }
     }
+    if ((Get-CompanionLinkOwner $shortcutPath $entry) -in 'OtherPet','Foreign') { return }
     $Enable = $true
 }
 if ($Disable) {
+    $owner = Get-CompanionLinkOwner $shortcutPath $entry
+    if ($owner -eq 'Foreign') { throw '同名启动入口不属于燕小北，未更改。' }
     $null = New-Item -ItemType Directory -Path $DataDirectory -Force
     $null = New-Item -ItemType File -Path $choice -Force
+    if ($owner -ne 'Absent') { Remove-Item -LiteralPath $shortcutPath }
     if (Test-Path -LiteralPath $flag) { Remove-Item -LiteralPath $flag }
-    if (Test-Path -LiteralPath $shortcutPath) { Remove-Item -LiteralPath $shortcutPath }
     return
 }
 $null = New-Item -ItemType Directory -Path $DataDirectory -Force
 $null = New-Item -ItemType Directory -Path $StartupDirectory -Force
-$shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut($shortcutPath)
-$shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
-$shortcut.Arguments = '"' + (Join-Path $PSScriptRoot 'Start.vbs') + '" watch'
-$shortcut.WorkingDirectory = $PSScriptRoot
-$shortcut.Description = 'Start BJUT YanXiaoBei when Codex Desktop opens'
-$shortcut.WindowStyle = 7
-$shortcut.Save()
+Set-CompanionFollowLink $shortcutPath $entry -AllowSwitch:(!$InitializeDefault)
 $null = New-Item -ItemType File -Path $flag -Force
 $null = New-Item -ItemType File -Path $choice -Force
 if (-not $NoStart) {

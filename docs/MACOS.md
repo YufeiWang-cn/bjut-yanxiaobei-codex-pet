@@ -78,7 +78,7 @@ shasum -a 256 -c bjut-yanxiaobei-macos-0.3.1-x64.dmg.sha256
 
 下面以 0.3.2 源码为例。双架构更新验证步骤见[发布验收](RELEASE.md)。
 
-本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-0.3.1-arm64.dmg` 和 `bjut-yanxiaobei-macos-0.3.1-x64.dmg`。解压版的文件名以 `.zip` 结尾。
+本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-0.3.2-arm64.dmg` 和 `bjut-yanxiaobei-macos-0.3.2-x64.dmg`。解压版的文件名以 `.zip` 结尾。
 
 在 Mac 安装 [Node.js 22.12+ 和 npm](https://nodejs.org/en/download)。首次需要访问 npm 仓库和 Electron 下载服务。完整解压，在终端输入 `cd `（带空格），将 `macos-companion` 文件夹拖入终端并回车。依次运行以下命令。
 

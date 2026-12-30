@@ -8,9 +8,9 @@ if ((Split-Path -Leaf $data) -ne 'BJUT-YanXiaoBei') { throw 'For safety the data
 $startup = if ($StartupDirectory) { [IO.Path]::GetFullPath($StartupDirectory) } else { [Environment]::GetFolderPath('Startup') }
 $shortcut = Join-Path $startup 'BJUT-YanXiaoBei-Codex.lnk'
 if (Test-Path -LiteralPath $shortcut) {
-    $shell = New-Object -ComObject WScript.Shell
-    $link = $shell.CreateShortcut($shortcut)
-    if ($link.Arguments -notmatch 'Start\.vbs.*watch') { throw 'Startup shortcut is not owned by this pet; leaving it untouched.' }
+    if ((Get-CompanionLinkOwner $shortcut (Join-Path $PSScriptRoot 'Start.vbs')) -ne 'Current') {
+        throw 'Startup shortcut is not owned by this pet; leaving it untouched.'
+    }
     if ($PSCmdlet.ShouldProcess($shortcut, 'Remove YanXiaoBei startup shortcut')) { Remove-Item -LiteralPath $shortcut -Force }
 }
 if (Test-Path -LiteralPath $data) {

@@ -28,6 +28,15 @@ test('stable rehearsal updates every channel together, preserves layout and hist
   };
   const stable = source.version;
   const next = stable.replace(/\d+$/, value => String(Number(value) + 1));
+  for (const [file, sample] of [
+    ['windows-exe/README.md', 'dist/' + stable + '/YanXiaoBei-' + stable + '-win-x64'],
+    ['docs/MACOS.md', '本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-' + stable + '-arm64.dmg`'],
+  ]) {
+    const wrong = sample.replace('-' + stable + '-', '-0.0.0-');
+    change(file, sample, wrong);
+    assert(inspect(copy).errors.some(e => e.file === file && e.issue.includes('VERSION.txt')), file);
+    change(file, wrong, sample);
+  }
   assert.throws(() => prepare(copy, next), /Expected/);
   assert.throws(() => prepare(copy, stable + '-rc.1'), /Expected/);
   prepare(copy, stable);

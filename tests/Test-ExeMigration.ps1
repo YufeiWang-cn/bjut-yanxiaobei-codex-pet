@@ -102,17 +102,8 @@ function New-LegacyLink {
     $hostPath = Join-Path ([Environment]::SystemDirectory) 'wscript.exe'
     $arguments = '"' + $legacyEntry + '" watch'
     $description = 'Start BJUT YanXiaoBei when Codex Desktop opens'
-    $shell = New-Object -ComObject WScript.Shell
-    try {
-        $link = $shell.CreateShortcut($watcher)
-        try {
-            $link.TargetPath = $hostPath
-            $link.Arguments = $arguments
-            $link.WorkingDirectory = Split-Path -Parent $legacyEntry
-            $link.Description = $description
-            $link.Save()
-        } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) }
-    } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+    . (Join-Path $root 'windows-companion\Runtime.ps1')
+    Set-CompanionFollowLink $watcher $legacyEntry
     Add-Type -Path (Join-Path $PSScriptRoot 'ShortcutProbe.cs')
     [YanXiaoBei.Tests.ShortcutProbe]::Verify($watcher, $hostPath, $arguments, (Split-Path -Parent $legacyEntry), $description)
 }

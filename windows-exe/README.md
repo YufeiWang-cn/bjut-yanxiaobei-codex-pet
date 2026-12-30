@@ -58,7 +58,7 @@
 
 **从 0.3.1 起**，卸载只移除登记的安装版及其快捷方式，关闭该安装版的跟随启动。即使保留设置，也不会恢复旧入口或启动旧桌宠。已经切换到其他副本的跟随入口及跟随状态保持不变。
 
-**手动切回**。如选用新版 EXE，优先使用“切换到当前副本跟随”。请打开脚本版的 `windows-companion/Start.vbs` 或便携版的 `YanXiaoBei.exe`，右键开启“跟随 Codex 启动”。若要切换，0.3.2 起可右键目标 EXE 桌宠，选择“切换到当前副本跟随”。该项只在检测到其他有效跟随入口时显示。脚本版和旧版仍可先关闭跟随，等待至少 3 秒再开启。
+**手动切回**。打开脚本版的 `windows-companion/Start.vbs` 或便携版的 `YanXiaoBei.exe`，右键开启“跟随 Codex 启动”。如果仍有其他副本负责跟随，请按上文“切换到当前副本跟随”的步骤操作。
 
 移走便携版前，若它正在跟随，请先取消跟随，等待至少 3 秒再关闭桌宠。更多操作见 [离线使用说明](START-HERE.html)。
 
@@ -70,7 +70,7 @@
 pwsh -NoProfile -File scripts/Build-WindowsExe.ps1
 pwsh -NoProfile -STA -File tests/test-exe-parity.ps1
 pwsh -NoProfile -File tests/Test-FollowRestore.ps1
-$folder = 'dist/0.3.2/YanXiaoBei-0.3.1-win-x64'
+$folder = 'dist/0.3.2/YanXiaoBei-0.3.2-win-x64'
 pwsh -NoProfile -File tests/Test-WindowsSetup.ps1 -Setup "$folder-Setup.exe"
 pwsh -NoProfile -File tests/Test-ExeHandoff.ps1 -Baseline $folder
 pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $folder
@@ -78,7 +78,15 @@ pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $folder
 
 `Test-FollowRestore.ps1` 在独立目录验证跟随入口的切换与回滚，检查卸载不会启动旧版，也不会停止已手动切换到脚本版的跟随进程。测试不替换当前用户的启动项。
 
-如有 beta.3、rc.1、rc.2、rc.3 和 0.3.0 的原版安装包，请将每一版的 `SHA256SUMS.txt` 放在同版 Setup 旁，分别执行迁移测试。请按实际位置修改示例路径。
+建议先用 0.3.1 正式版安装包和便携包验证迁移。如果保留了 beta.3、rc.1、rc.2、rc.3 和 0.3.0 的原包，也可逐版验证。请将每一版的 `SHA256SUMS.txt` 放在同版 Setup 旁，按实际位置修改示例路径。
+
+```powershell
+$baseline = '0.3.1'
+$previous = "dist/$baseline/YanXiaoBei-$baseline-win-x64"
+pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup "$previous-Setup.exe" -PreviousPortable "$previous.zip" -Setup "$folder-Setup.exe"
+```
+
+更早版本的迁移验证还需要对应的原包。
 
 ```powershell
 $previous = 'dist/0.3.0-beta.3/YanXiaoBei-0.3.0-beta.3-win-x64-Setup.exe'

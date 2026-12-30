@@ -8,7 +8,7 @@
 
 面向 0.3.2 的修复包名为 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip`。下载后完整解压到旧桌宠目录外，保留内层 ZIP。退出旧桌宠，运行 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。该名称只适用于目标 0.3.2。
 
-0.2.8 至 0.2.12 以及 0.3.0 的 Windows 脚本包通过原菜单更新后仍运行脚本版。切换 EXE 时退出旧桌宠，手动运行 Setup，核对迁移和跟随选项。从 0.3.1 起，卸载只移除登记的安装版及其快捷方式。默认保留个人设置，关闭安装版跟随，不自动启动旧版。要切回旧版，请手动打开原程序并按需开启跟随。旧 Mac 的源码下载和完整应用分别提供。自行构建过的用户先关闭登录项并备份旧应用与设置，按 [Mac 指南](MACOS.md) 操作。
+0.2.8 至 0.2.12、0.3.0 和 0.3.1 的 Windows 脚本包通过原菜单更新后仍运行脚本版。切换 EXE 时退出旧桌宠，手动运行 Setup，核对迁移和跟随选项。从 0.3.1 起，卸载只移除登记的安装版及其快捷方式。默认保留个人设置，关闭安装版跟随，不自动启动旧版。要切回旧版，请手动打开原程序并按需开启跟随。旧 Mac 的源码下载和完整应用分别提供。自行构建过的用户先关闭登录项并备份旧应用与设置，按 [Mac 指南](MACOS.md) 操作。
 
 ## 核对源码和演练版本
 
@@ -50,7 +50,7 @@ powershell.exe -NoProfile -STA -File tests/test-legacy-repair.ps1 -ReleaseDirect
 pwsh -NoProfile -STA -File tests/Test-LegacyUpgrade.ps1 -ReleaseDirectory staged -LegacyDirectory originals -NodeExecutable node
 ```
 
-`originals` 放置经核对的原版 `windows-0.2.6.zip`、`windows-0.2.7.zip`、`windows-0.2.12.zip` 和 `windows-0.3.0.zip`。旧版测试使用隔离目录和本地附件，另需在发布后核验真实联网提示及重启。
+`originals` 放置经核对的原版 `windows-0.2.6.zip`、`windows-0.2.7.zip`、`windows-0.2.12.zip`、`windows-0.3.0.zip` 和 `windows-0.3.1.zip`。旧版测试使用隔离目录和本地附件，另需在发布后核验真实联网提示及重启。
 
 | 附件 | 候选版 | 正式版 |
 | --- | ---: | ---: |
