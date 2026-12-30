@@ -71,6 +71,7 @@ jobs:
         run: |
           node ../tests/test-activity-state.js
           node ../tests/test-task-scope.js
+          node ../tests/test-pet-bridge.js
           node --test ../tests/test-source-audit.cjs ../tests/test-release-assets.cjs ../tests/test-release-version.cjs
           node ../scripts/Audit-Source.cjs
       - name: Syntax-check source commands

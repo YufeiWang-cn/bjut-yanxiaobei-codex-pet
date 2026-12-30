@@ -249,16 +249,33 @@ function simulatedBridge(platform) {
   const run = code => vm.runInContext(code, fixture);
   run(source.split("process.stdin.setEncoding('utf8');")[0]);
   run("lastPollAt=Date.now();pollDesktopActivity();startAppServer()");
-  const tick = ms => {
+  const advance = ms => {
     time += ms;
     for (const [id, timer] of timers) {
       if (timer.at > time) continue;
       timers.delete(id);
       timer.callback();
     }
-    run('pollTick()');
   };
-  return { children, run, tick, output };
+  const tick = ms => { advance(ms); run('pollTick()'); };
+  function runIdleScheduler(ms) {
+    // Exercise the real rescheduling loop with virtual time, without starting
+    // the CLI or giving the fixture access to any user profile.
+    const start = source.indexOf('function scheduleActivityPoll()');
+    const end = source.indexOf('const threadTimer =', start);
+    assert.ok(start >= 0 && end > start);
+    run(source.slice(start, end));
+    const until = time + ms;
+    let polls = 0;
+    while (time < until) {
+      const next = timers.get(run('activityTimer'));
+      assert.ok(next && next.at > time && next.at <= until, 'missing or stalled activity timer');
+      advance(next.at - time);
+      polls++;
+    }
+    return polls;
+  }
+  return { children, run, tick, output, runIdleScheduler };
 }
 
 const quotaRead = 'account/rateLimits/read';
@@ -376,7 +393,7 @@ for (const platform of ['win32', 'darwin']) {
     assert.equal(run("activity.get('local').state"),'active');
   }
   {
-    const { children, run, tick, output } = simulatedBridge(platform);
+    const { children, run, tick, output, runIdleScheduler } = simulatedBridge(platform);
     const child = children[0];
     child.init();
     child.reply({id:child.requests(quotaRead)[0].id,result:{rateLimits:{primary:{usedPercent:77}}}});
@@ -388,6 +405,13 @@ for (const platform of ['win32', 'darwin']) {
     }
     assert.equal(output.filter(p => p.type === 'pet-state').length, 12);
     assert.equal(run('pollDelay(Date.now())'), 1000);
+    // After 120 polls in the first minute, require just 540 in the next nine.
+    assert.equal(runIdleScheduler(9 * 60_000), 540);
+    const beats = output.filter(p => p.type === 'pet-state');
+    assert.equal(beats.length, 120);
+    for (let i=1;i<beats.length;i++) assert.equal(beats[i].fetchedAt-beats[i-1].fetchedAt, 5);
+    assert.equal(children.length, 1, 'long idle must not restart a healthy bridge');
+    assert.equal(child.requests(quotaRead).length, 1, 'activity polls must not force quota reads');
     run("sessionReader.classify('question',{source:'vscode'});applyRuntimeStatus('question',{type:'active',activeFlags:['waitingOnApproval']})");
     assert.equal(run('pollDelay(Date.now())'), 200);
     run("applyRuntimeStatus('question',{type:'idle'})");
