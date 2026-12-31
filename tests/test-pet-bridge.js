@@ -354,6 +354,48 @@ for (const platform of ['win32', 'darwin']) {
     child.reply({id:child.requests(quotaRead).at(-1).id,result:{rateLimits:{primary:{usedPercent:55}}}});
     assert.equal(run('combinedState.error'), null);
   }
+  {
+    // A slow list timed out while quota reads stayed healthy. A retry took
+    // another 86 seconds. Both replies can contain a since-deleted session.
+    const { children, run, tick, output } = simulatedBridge(platform);
+    const child = children[0];
+    child.init();
+    const removed = { id: 'removed', source: 'vscode', status: { type: 'active' } };
+    const replyWeekly = usedPercent => child.reply({ id: child.requests(quotaRead).at(-1).id,
+      result: { rateLimits: { ...weeklyOnly, primary: { ...week, usedPercent } } } });
+    replyWeekly(10);
+    run("sessionReader.classify('removed',{source:'vscode'});markActive('removed',Date.now());emitPetState()");
+    assert.equal(run("combinedState.pet.tasks[0].id"), 'removed');
+    pollFor(tick, 90000);
+    assert.equal(child.requests(threadRead).length, 2);
+    assert.equal(run('combinedState.error.scope'), 'threads');
+    child.reply({ method: 'thread/deleted', params: { threadId: removed.id } });
+    assert.equal(run('combinedState.pet.tasks.length'), 0);
+    child.reply({ id: child.requests(threadRead)[0].id, result: { data: [removed] } });
+    for (const used of [11, 12, 13, 14]) {
+      pollFor(tick, 20000);
+      run("handleCommand('refresh')");
+      replyWeekly(used);
+      assert.equal(run('combinedState.quota.secondary.usedPercent'), used);
+      assert.equal(run('combinedState.quota.proWeeklyOnly'), true);
+      assert.equal(run('combinedState.pet.threadsError'), true);
+      assert.equal(run('combinedState.error.scope'), 'threads');
+      assert.equal(run('combinedState.pet.tasks.length'), 0);
+    }
+    pollFor(tick, 6000);
+    assert.equal(child.requests(threadRead).length, 2, 'refresh must share the outstanding retry');
+    child.reply({ id: child.requests(threadRead)[1].id, result: { data: [
+      removed, { id: 'current', source: 'vscode', status: { type: 'active' } },
+    ] } });
+    assert.equal(run("combinedState.pet.tasks.map(t => t.id).join(',')"), 'current');
+    assert.equal(run('combinedState.pet.threadsError'), null);
+    assert.equal(run('combinedState.error'), null);
+    assert.equal(run('combinedState.quota.secondary.usedPercent'), 14);
+    assert.equal(run('pending.size'), 0);
+    assert.equal(children.length, 1);
+    assert.ok(!child.killed);
+    assert.deepEqual(output.filter(p => p.type === 'error').map(p => p.scope), ['threads']);
+  }
   for (const stalled of [quotaRead, threadRead]) {
     const { children, run, tick, output } = simulatedBridge(platform);
     const child = children[0];
