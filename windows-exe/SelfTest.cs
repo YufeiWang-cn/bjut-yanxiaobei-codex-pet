@@ -252,6 +252,22 @@ internal sealed partial class PetWindow
                 SelfTest.Require(preferencesDirty, "locked preference file must be retried on close");
             }
             SelfTest.Require(window.Width == 344 && window.Height == 344, "tasks only");
+            // End a drag on either side of the display debounce interval.
+            // No mouse capture, real display change or user settings required.
+            foreach (bool timerFired in new[] { false, true })
+            {
+                window.Left = SystemParameters.VirtualScreenLeft - 4096;
+                double lost = window.Left;
+                dragSource = pet;
+                if (timerFired) RepositionAfterDisplayChange();
+                else ScheduleDisplayCheck(false);
+                SelfTest.Require(window.Left == lost && pendingDisplayPosition == timerFired, "defer position during drag");
+                EndDrag();
+                displayTimer.Stop();
+                SelfTest.Require(!pendingDisplayPosition && window.Left > lost &&
+                    savedPosition == (Math.Round(window.Left, 1), Math.Round(window.Top, 1)),
+                    "reclaim off-screen pet before saving after drag");
+            }
             window.Left = 114; window.Top = 93;
             SavePosition();
             var actual = (Math.Round(window.Left, 1), Math.Round(window.Top, 1));

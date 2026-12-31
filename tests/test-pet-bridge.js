@@ -280,6 +280,11 @@ function simulatedBridge(platform) {
 
 const quotaRead = 'account/rateLimits/read';
 const threadRead = 'thread/list';
+// Simulate elapsed time without accidentally exercising the sleep/wake path.
+function pollFor(tick, ms) {
+  while (ms > 10000) { tick(10000); ms -= 10000; }
+  tick(ms);
+}
 for (const platform of ['win32', 'darwin']) {
   {
     const { children, run, tick } = simulatedBridge(platform);
@@ -302,6 +307,53 @@ for (const platform of ['win32', 'darwin']) {
     assert.equal(child.requests(quotaRead).length, 1);
     assert.equal(child.requests(threadRead).length, 1);
   }
+  {
+    const { children, run, tick, output } = simulatedBridge(platform);
+    const child = children[0];
+    child.init();
+    const replyQuota = usedPercent => child.reply({ id: child.requests(quotaRead).at(-1).id,
+      result: { rateLimits: { primary: { usedPercent } } } });
+    replyQuota(12);
+    assert.equal(run('diagnosticsSnapshot().polling.threadListTimeoutMs'), 90000);
+    for (const used of [15, 17]) {
+      pollFor(tick, 20000);
+      run("handleCommand('refresh')");
+      replyQuota(used);
+      assert.equal(run('combinedState.quota.primary.usedPercent'), used);
+    }
+    pollFor(tick, 15500);
+    assert.equal(child.requests(threadRead).length, 1, 'one slow local listing, no duplicate work');
+    assert.equal(child.requests(quotaRead).length, 3);
+    assert.ok(!child.killed);
+    assert.ok(!output.some(p => p.type === 'error'));
+    child.reply({ id: child.requests(threadRead)[0].id, result: { data: [{ id:'slow', name:'slow title' }] } });
+    assert.equal(run("threadMetadata.get('slow').title"), 'slow title');
+    assert.equal(run('pending.size'), 0);
+    assert.equal(run('combinedState.error'), null);
+    run('readThreads()');
+    tick(45000); // resume with a pending list still within its own deadline
+    assert.ok(!child.killed);
+    assert.equal(child.requests(threadRead).length, 2);
+    replyQuota(21);
+    assert.equal(run('combinedState.quota.primary.usedPercent'), 21);
+    tick(45000);
+    assert.ok(child.killed, 'an actually stale list is discarded on wake');
+  }
+  {
+    const { children, run, tick } = simulatedBridge(platform);
+    const child = children[0];
+    child.init();
+    child.reply({ id: child.requests(quotaRead)[0].id, error: { message:'ECONNRESET' } });
+    pollFor(tick, 90000);
+    assert.equal(run('combinedState.pet.threadsError'), true);
+    assert.equal(run('combinedState.error.scope'), 'quota');
+    child.reply({id:child.requests(threadRead).at(-1).id, result:{data:[]}});
+    assert.equal(run('combinedState.error.message'), 'ECONNRESET');
+    assert.equal(run('combinedState.pet.threadsError'), null);
+    run('readRateLimits()');
+    child.reply({id:child.requests(quotaRead).at(-1).id,result:{rateLimits:{primary:{usedPercent:55}}}});
+    assert.equal(run('combinedState.error'), null);
+  }
   for (const stalled of [quotaRead, threadRead]) {
     const { children, run, tick, output } = simulatedBridge(platform);
     const child = children[0];
@@ -311,7 +363,8 @@ for (const platform of ['win32', 'darwin']) {
     child.reply({ id: child.requests(good)[0].id, result: good === threadRead ? { data: [] } : quota(29) });
     run("handleCommand('refresh');handleCommand('refresh')");
     child.reply({ id: child.requests(good).at(-1).id, result: good === threadRead ? { data: [] } : quota(29) });
-    tick(14999);
+    const deadline = stalled === quotaRead ? 15000 : 90000;
+    pollFor(tick, deadline - 1);
     assert.equal(child.requests(stalled).length, 1);
     tick(1);
     assert.equal(child.requests(stalled).length, 2);
@@ -327,9 +380,10 @@ for (const platform of ['win32', 'darwin']) {
     tick(1000);
     run("for(let i=0;i<20;i++) handleCommand('refresh')");
     assert.equal(child.requests(stalled).length, 3);
-    tick(15000);
+    child.reply({ id: child.requests(good).at(-1).id, result: good === threadRead ? { data: [] } : quota(29) });
+    pollFor(tick, deadline);
     assert.equal(child.requests(stalled).length, 4);
-    tick(15000);
+    pollFor(tick, deadline);
     assert.equal(run('pending.size'), 0);
     assert.equal(run('combinedState.pet.bridgeConnected'), false);
     assert.ok(child.killed);

@@ -67,6 +67,10 @@ const LONG_IDLE_AFTER_MS = 60_000;
 const WAKE_GAP_MS = 15_000;
 const INITIALIZE_TIMEOUT_MS = 12_000;
 const REQUEST_TIMEOUT_MS = 15_000;
+// thread/list can rebuild local session metadata. A healthy server can answer
+// quota reads in parallel while this single request is still in progress.
+const THREAD_LIST_TIMEOUT_MS = 90_000;
+const requestTimeout = kind => kind === 'threads' ? THREAD_LIST_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
 const RECENT_SESSION_SCAN_MS = 3000;
 const LOG_DISCOVERY_MS = 1000;
 const LOG_DIRECTORY_CACHE_MS = 30 * 1000;
@@ -193,6 +197,7 @@ function diagnosticsSnapshot() {
       idleMs: IDLE_POLL_MS,
       longIdleMs: LONG_IDLE_POLL_MS,
       requestTimeoutMs: REQUEST_TIMEOUT_MS,
+      threadListTimeoutMs: THREAD_LIST_TIMEOUT_MS,
       recentSessionScanMs: RECENT_SESSION_SCAN_MS,
       session: { ...sessionReader.lastPoll },
       sessionIndex: { ...sessionIndexReader.lastPoll },
@@ -235,7 +240,10 @@ function persist(payload) {
   }
   else if (payload.type === 'error') {
     if (payload.scope === 'activity' && combinedState.error?.scope === payload.scope && combinedState.error.message === payload.message) return;
-    combinedState.error = payload;
+    // Keep an outstanding quota or activity error in the shared snapshot.
+    // Thread health is independent and also available via pet.threadsError.
+    if (payload.scope !== 'threads' || !combinedState.error || combinedState.error.scope === 'threads')
+      combinedState.error = payload;
   }
   combinedState.updatedAt = Date.now();
   try { writeCombinedState(); } catch {}
@@ -909,7 +917,7 @@ function checkRequests(now) {
     return;
   }
   for (const [id, query] of pending) {
-    if (now - query.sentAt < REQUEST_TIMEOUT_MS) continue;
+    if (now - query.sentAt < requestTimeout(query.kind)) continue;
     pending.delete(id);
     const { kind } = query;
     const label = kind === 'quota' ? '额度查询' : '会话列表';
@@ -1049,7 +1057,7 @@ function pollTick() {
     lastStatePayload = '';
     readSessionIndexTitles();
     // The periodic quota or thread timer may already have fired on resume.
-    const stale = [...pending.values()].some(q => now - q.sentAt >= REQUEST_TIMEOUT_MS || q.sentAt > now);
+    const stale = [...pending.values()].some(q => now - q.sentAt >= requestTimeout(q.kind) || q.sentAt > now);
     if (!initialized || stale) disconnect('唤醒后重新连接 Codex 数据服务', true);
     else { readRateLimits(); readThreads(); }
   } else checkRequests(now);

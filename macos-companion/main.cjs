@@ -16,6 +16,7 @@ app.setPath('userData',dataRoot);
 protocol.registerSchemesAsPrivileged([{scheme:'pet',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 let win,tray,bridge,heartbeat,watcher,demoTimer,bridgeRestartTimer,drag=null,quitting=false,watching=false,codexWasRunning=null,watchError=false;
 let state={pet:null,quota:null,error:null},prefs=preferences(),toast=null;
+let quotaError=null;
 const entry='pet://app/index.html';
 const settingsFile=path.join(dataRoot,'mac-settings.json');
 const settings=require('./lib/settings.cjs').settingsStore(settingsFile,fs);
@@ -473,7 +474,7 @@ function command(value,manual=true) {
       refreshManual=false;
       refreshTimer=null;
       if(!manual&&!fresh(state.pet)&&!quitting&&!uninstalling){restartBridge();return;}
-      state.error={scope:'quota',message:bridgeError('quota','超时')};
+      state.error=quotaError={scope:'quota',message:bridgeError('quota','超时')};
       if(show)notice(state.error.message);else broadcast();
     },12000);
     if(manual)notice('正在刷新额度与状态…');
@@ -499,7 +500,7 @@ function receive(payload) {
     state.pet=payload;
     if(state.error?.scope==='activity'||
        (state.error?.scope==='bridge'&&payload.bridgeConnected)||
-       (state.error?.scope==='threads'&&payload.bridgeConnected&&!payload.threadsError))state.error=null;
+       (state.error?.scope==='threads'&&payload.bridgeConnected&&!payload.threadsError))state.error=quotaError;
     if(completed) {
       notice(prefs.hideTaskTitles?'任务已完成':'已完成 · '+completed.title,completed.id);
       if(prefs.notify&&Notification.isSupported())new Notification({title:'燕小北 · 任务完成',
@@ -507,12 +508,19 @@ function receive(payload) {
     }
   } else if(payload.type==='snapshot') {
     lastSnapshotAt=Date.now();
-    state.quota=payload;if(state.error?.scope==='quota')state.error=null;
+    state.quota=payload;quotaError=null;
+    if(state.error?.scope==='quota'||state.error?.scope==='threads')state.error=null;
     if(finishRefresh())notice('额度已更新');
   }
   else if(payload.type==='error') {
-    const scope=['activity','threads','quota','bridge'].includes(payload.scope)?payload.scope:'bridge';
+    let scope=['activity','threads','quota','bridge'].includes(payload.scope)?payload.scope:'bridge';
+    if(scope==='bridge'&&typeof payload.message==='string'&&payload.message.includes('会话列表持续超时'))scope='threads';
+    // Thread health is reported separately in pet.threadsError. A slow list
+    // must not replace the quota status or clear a pending refresh.
+    if(scope==='threads'&&state.pet)state.pet={...state.pet,threadsError:true};
+    if(scope==='threads'&&(state.quota||state.error))return broadcast();
     state.error={scope,message:bridgeError(scope,payload.message)};
+    if(scope==='quota')quotaError=state.error;
     if((scope==='quota'||scope==='bridge')&&finishRefresh())notice(state.error.message);
   }else return;
   broadcast();
@@ -534,7 +542,7 @@ function startBridge() {
     state.error={scope:'bridge',message:'数据桥启动失败，正在重试。请检查安装包是否完整'};
     broadcast();scheduleBridgeRestart();return;
   }
-  bridge=child; state.error=null;state.pet=null;
+  bridge=child;state.error=quotaError;state.pet=null;
   child.on('message',payload=>{if(bridge===child)receive(payload);});
   child.on('exit',()=>{if(bridge===child){bridge=null;state.error={scope:'bridge',message:'数据桥已退出，正在自动重连'};if(finishRefresh())notice(state.error.message);broadcast();scheduleBridgeRestart();}});
 }

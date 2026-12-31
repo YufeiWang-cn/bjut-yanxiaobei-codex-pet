@@ -12,7 +12,7 @@ internal sealed partial class PetWindow
     private readonly DispatcherTimer displayTimer = new(DispatcherPriority.Background)
         { Interval = TimeSpan.FromMilliseconds(350) };
     private int scalePercent = 100;
-    private bool notifyCompletion, refreshAfterResume;
+    private bool notifyCompletion, refreshAfterResume, pendingDisplayPosition;
     private CompletionNotice? notification;
 
     private void SizeForDisplay(double scale)
@@ -61,7 +61,7 @@ internal sealed partial class PetWindow
             displayTimer.Stop();
             if (disposed || locked) return;
             SizeForDisplay(scalePercent / 100d);
-            if (dragSource == null) Place(window.Left, window.Top, false);
+            RepositionAfterDisplayChange();
             if (refreshAfterResume)
             {
                 refreshAfterResume = false;
@@ -70,6 +70,14 @@ internal sealed partial class PetWindow
                 if (!bridge.Offline) SendBridge("refresh");
             }
         };
+    }
+
+    private void RepositionAfterDisplayChange()
+    {
+        // A monitor can disappear while the mouse is captured. Defer the move
+        // until release, even if no more mouse or display messages arrive.
+        pendingDisplayPosition = dragSource != null;
+        if (!pendingDisplayPosition) Place(window.Left, window.Top, false);
     }
 
     private void Notify(int ready, int failed)
@@ -121,7 +129,7 @@ internal sealed class CompletionNotice : IDisposable
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Tip;
         internal uint State, StateMask;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] internal string Text;
-        internal uint Timeout;
+        internal uint Version;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] internal string Title;
         internal uint Style;
         internal Guid Guid;
@@ -133,21 +141,34 @@ internal sealed class CompletionNotice : IDisposable
     private static extern nint LoadIcon(nint instance, nint name);
     private IconData data;
     private bool registered;
+    internal const int CallbackMessage = 0x8045; // WM_APP + 69
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(15) };
     internal CompletionNotice(nint hwnd)
     {
-        data = new IconData { Size = (uint)Marshal.SizeOf<IconData>(), Window = hwnd, Id = 1,
+        data = new IconData { Size = (uint)Marshal.SizeOf<IconData>(), Window = hwnd, Id = 1, Callback = CallbackMessage,
             Icon = LoadIcon(0, 32512), Tip = "燕小北", Title = "燕小北 · 任务活动", Text = "" };
         timer.Tick += (_, _) => Dispose();
     }
     internal void Show(int ready, int failed)
     {
         timer.Stop();
-        data.Flags = 2 | 4 | 16; // NIF_ICON, NIF_TIP, NIF_INFO
         data.Style = (failed > 0 ? 2u : 1u) | 0x10 | 0x80; // silent, respect quiet time
         data.Text = failed > 0 ? $"已完成 {ready} 项，出错 {failed} 项。" : $"已完成 {ready} 项任务。";
-        registered = (registered && Shell_NotifyIcon(1, ref data)) || Shell_NotifyIcon(0, ref data);
-        if (registered) timer.Start();
+        data.Flags = 16; // NIF_INFO
+        if (!registered || !Shell_NotifyIcon(1, ref data))
+        {
+            // Explorer may accept NIM_ADD without showing the first balloon.
+            // Register the icon first, then submit content via NIM_MODIFY.
+            data.Flags = 1 | 2 | 4; // NIF_MESSAGE, NIF_ICON, NIF_TIP
+            registered = Shell_NotifyIcon(0, ref data);
+            if (!registered) return;
+            data.Version = 4;
+            Shell_NotifyIcon(4, ref data); // NIM_SETVERSION
+            data.Version = 0;
+            data.Flags = 16;
+            if (!Shell_NotifyIcon(1, ref data)) { Dispose(); return; }
+        }
+        timer.Start();
     }
     public void Dispose()
     {

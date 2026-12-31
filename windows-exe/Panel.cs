@@ -29,6 +29,8 @@ internal sealed partial class PetWindow
     private bool activityOffline;
     private QuotaView? lastQuota;
     private string? panelErrorScope;
+    private string? quotaErrorHint;
+    private string? threadHint;
     private bool hideTaskTitles;
     private long transientUntil = 0;
     private Action<int, int>? onCompletion = null;
@@ -70,28 +72,48 @@ internal sealed partial class PetWindow
     {
         var type = PanelString(state, "type");
         var quota = type == "snapshot" ? state : PanelField(state, "quota");
-        if (PanelString(quota, "windowLayout") == "5h-7d")
+        var previousQuota = lastQuota;
+        bool validQuota = PanelString(quota, "windowLayout") == "5h-7d";
+        if (validQuota)
             ApplyQuota(quota);
         if (!allowActivity) return;
 
+        // A combined snapshot may still contain the last good quota while a retry is pending.
+        if (validQuota && (type == "snapshot" || previousQuota != lastQuota)) quotaErrorHint = null;
         var pet = type == "pet-state" ? state : PanelField(state, "pet");
         var error = type == "error" ? state : PanelField(state, "error");
         var scope = PanelString(error, "scope");
+        var message = PanelString(error, "message");
+        // Older bridges report a second thread/list timeout as a reconnect.
+        bool threadIssue = scope == "threads" || (scope == "bridge" && message.Contains("会话列表持续超时"));
         if (type is "" or "pet-state")
         {
             activityHeartbeat = PanelNumber(pet, "fetchedAt");
-            if (scope != "activity" && IsActivityFresh()) ApplyActivity(pet);
+            if (scope != "activity" && IsActivityFresh())
+            {
+                ApplyActivity(pet);
+                if (!threadIssue)
+                    SetThreadHint(PanelField(pet, "threadsError").ValueKind == JsonValueKind.True
+                        ? threadHint ?? "会话列表更新较慢，正在重试" : null);
+            }
             else SetActivityOffline();
         }
 
-        if (error.ValueKind == JsonValueKind.Object)
+        if (threadIssue) SetThreadHint(BridgeErrorHint("threads", message));
+        if (!threadIssue && error.ValueKind == JsonValueKind.Object)
         {
             if (scope == "activity") SetActivityOffline();
-            var hint = BridgeErrorHint(scope, PanelString(error, "message"));
+            var hint = BridgeErrorHint(scope, message);
+            if (scope == "quota") quotaErrorHint = hint;
             ShowPanelError(scope, hint, hint);
         }
         else if (panelErrorScope is string previous && ErrorResolved(previous, type, pet))
         {
+            if (quotaErrorHint != null)
+            {
+                ShowPanelError("quota", quotaErrorHint, quotaErrorHint);
+                return;
+            }
             panelErrorScope = null;
             var status = Control<TextBlock>("StatusText");
             status.ToolTip = null;
@@ -100,18 +122,16 @@ internal sealed partial class PetWindow
         }
     }
 
-    // A standalone heartbeat cannot clear an unrelated error. A full snapshot
-    // has already applied the bridge's own per-source recovery rules.
-    private static bool ErrorResolved(string scope, string type, JsonElement pet)
+    // Each source must recover independently, even when errors overlap.
+    private bool ErrorResolved(string scope, string type, JsonElement pet)
     {
+        if (scope == "quota") return quotaErrorHint == null;
+        if (type == "error") return false;
         if (type == "" || scope == "offline") return true;
-        if (type == "snapshot") return scope == "quota";
         if (type != "pet-state") return false;
         return scope switch
         {
             "activity" => true,
-            "threads" => PanelField(pet, "threadsError").ValueKind is
-                JsonValueKind.Null or JsonValueKind.Undefined or JsonValueKind.False,
             "bridge" => PanelField(pet, "bridgeConnected").ValueKind == JsonValueKind.True,
             _ => false
         };
@@ -141,17 +161,25 @@ internal sealed partial class PetWindow
     private static string BridgeErrorHint(string scope, string message)
     {
         bool Matches(string pattern) => Regex.IsMatch(message, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        const string timeout = "timeout|timed? ?out|超时";
+        if (scope == "threads") return Matches(timeout) ? "会话列表更新较慢，正在重试" : "任务读取失败，请右键运行诊断";
         if (Matches(@"\b(401|unauthorized|unauthenticated)\b|登录|sign in")) return "请在 Codex 重新登录后刷新额度";
         if (Matches(@"\b(429|rate limit)\b|频繁")) return "请求过于频繁，请稍后刷新";
         if (Matches("ENOENT|not found|找不到")) return "未找到 Codex，请右键运行诊断";
         if (Matches("EACCES|EPERM|permission|拒绝访问")) return "读取受限，请右键运行诊断";
-        if (Matches("timeout|timed out|ECONN|ENOTFOUND|超时|网络")) return "请检查网络或代理后刷新";
-        return scope switch
-        {
-            "bridge" => "数据服务中断，正在自动重连…",
-            "threads" or "activity" => "任务读取失败，请右键运行诊断",
-            _ => "额度暂不可用，请刷新或运行诊断"
-        };
+        if (scope == "activity") return "任务读取失败，请右键运行诊断";
+        if (Matches("ECONN|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|network|proxy|connection timed? ?out|网络|代理"))
+            return "请检查网络或代理后刷新";
+        if (scope == "bridge") return "数据服务中断，正在自动重连…";
+        return Matches(timeout) ? "额度查询超时，请稍后刷新" : "额度暂不可用，请刷新或运行诊断";
+    }
+
+    private void SetThreadHint(string? hint)
+    {
+        if (threadHint == hint) return;
+        threadHint = hint;
+        Control<TextBlock>("TaskTrayCount").ToolTip = hint;
+        if (!activityOffline) Control<TextBlock>("TaskTrayEmpty").Text = hint ?? "暂时没有活动任务";
     }
 
     private static readonly Dictionary<uint, SolidColorBrush> panelBrushes = [];
@@ -169,6 +197,7 @@ internal sealed partial class PetWindow
         activityHeartbeat = null;
         if (activityOffline) return;
         activityOffline = true;
+        SetThreadHint(null);
         shownCounts = null;
         shownPetState = shownPetLabel = null;
         SetPetState("idle");
@@ -288,7 +317,7 @@ internal sealed partial class PetWindow
         if (!recovering && index == oldSize) return;
         Control<TextBlock>("TaskTrayCount").Text = $"{index} 项";
         var empty = Control<TextBlock>("TaskTrayEmpty");
-        empty.Text = "暂时没有活动任务";
+        empty.Text = threadHint ?? "暂时没有活动任务";
         empty.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 

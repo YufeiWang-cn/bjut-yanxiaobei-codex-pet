@@ -378,6 +378,8 @@ internal sealed partial class PetWindow : IDisposable
         var capture = dragSource;
         dragSource = null;
         capture?.ReleaseMouseCapture();
+        if (!disposed && (pendingDisplayPosition || displayTimer.IsEnabled))
+            RepositionAfterDisplayChange();
         Play(baseState);
         SavePosition();
     }

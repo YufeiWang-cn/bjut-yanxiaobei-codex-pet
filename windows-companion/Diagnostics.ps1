@@ -47,7 +47,7 @@ function Get-BridgeDiagnostics($snapshot, [long]$now, [switch]$Unreadable) {
     }
     if ($snapshot.error.scope -eq 'activity') {
         New-DiagnosticRow '任务信号' '活动记录读取失败。请检查当前用户对 Codex 数据的读取权限。' -Warning
-    } elseif ($snapshot.error.scope -eq 'threads') {
+    } elseif ($snapshot.error.scope -eq 'threads' -or $pet.threadsError -eq $true) {
         New-DiagnosticRow '任务信号' '服务未能返回会话列表。请在 Codex 中打开任务后重新检测。' -Warning
     } elseif (-not $signals) {
         New-DiagnosticRow '任务信号' '尚未检测到信号。请在 Codex 中发起任务后重新检测。' -Warning

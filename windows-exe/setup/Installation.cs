@@ -264,11 +264,15 @@ internal sealed partial class Installation
         catch (Exception) { /* Keep locked or personal contents. */ }
     }
 
-    private static void RemoveTemporary(IEnumerable<string> files)
+    private static List<string> RemoveTemporary(IEnumerable<string> files, Action<string,int> progress)
     {
         // A watcher can release its mutex before Windows unmaps its image.
-        // Retry only this transaction's busy files, with one shared time budget.
+        // Only retry this transaction's busy files. Never discover other backups
+        // by scanning Home, or delete a changed file during the grace period.
         var pending = files.ToList();
+        var skipped = new List<string>();
+        var seen = new Dictionary<string, (long, DateTime, DateTime)>();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         for (int attempt = 0; ; attempt++)
         {
             pending.RemoveAll(path =>
@@ -276,15 +280,37 @@ internal sealed partial class Installation
                 try
                 {
                     SafeFolder(Path.GetDirectoryName(path));
-                    if (Regular(path)) File.Delete(path);
+                    if (!Regular(path)) return true;
+                    var item = new FileInfo(path);
+                    var stamp = (item.Length, item.CreationTimeUtc, item.LastWriteTimeUtc);
+                    if (seen.TryGetValue(path, out var previous) && stamp != previous)
+                    {
+                        skipped.Add(path);
+                        return true;
+                    }
+                    seen[path] = stamp;
+                    File.Delete(path);
                 }
                 catch (Exception e) when ((e is IOException || e is UnauthorizedAccessException) &&
-                                          (e.HResult & 0xffff) is 5 or 32 or 33) { return false; }
-                catch (Exception) { /* Leave unexpected or changed entries untouched. */ }
+                                          (e.HResult & 0xffff) is 5 or 32 or 33 or 1224) { return false; }
+                catch (Exception) { skipped.Add(path); }
                 return true;
             });
-            if (pending.Count == 0 || attempt >= 8) return;
-            Thread.Sleep(100 + attempt * 50);
+            if (pending.Count == 0) return skipped;
+            long remaining = 12000 - clock.ElapsedMilliseconds;
+            if (remaining <= 0)
+            {
+                skipped.AddRange(pending);
+                return skipped;
+            }
+            if (attempt == 0 && progress != null)
+            {
+                // Cleanup runs after commit. A closing wizard must not turn a
+                // successful replacement into a failure or prevent cleanup.
+                try { progress("正在等待 Windows 释放旧文件…", 96); }
+                catch (Exception) { }
+            }
+            Thread.Sleep((int)Math.Min(remaining, Math.Min(500, 100 + attempt * 50)));
         }
     }
 
@@ -312,7 +338,8 @@ internal sealed partial class Installation
         bool hadHome = Directory.Exists(Home), hadRuntime = Directory.Exists(Path.Combine(Home, "runtime"));
         var stage = Path.Combine(hadHome ? Home : parent, ".yanxiaobei-" + Guid.NewGuid().ToString("N").Substring(0, 20));
         var oldBackup = source == null ? null : Path.Combine(source.Home, ".yanxiaobei-" + Guid.NewGuid().ToString("N"));
-        bool keepBackup = false;
+        bool keepBackup = false, committed = false;
+        List<string> leftovers = null;
         Directory.CreateDirectory(stage);
         try
         {
@@ -377,6 +404,7 @@ internal sealed partial class Installation
             progress("正在确认更改…", 90);
             startNew?.Invoke();
             migration.Commit();
+            committed = true;
         }
         catch (Exception original)
         {
@@ -400,7 +428,8 @@ internal sealed partial class Installation
         {
             if (!keepBackup)
             {
-                RemoveTemporary(temporary.Concat(Files.Select(n => Path.Combine(stage, n))));
+                leftovers = RemoveTemporary(temporary.Concat(Files.Select(n => Path.Combine(stage, n))),
+                    committed ? progress : null);
                 RemoveEmpty(Path.Combine(stage, "runtime"));
                 RemoveEmpty(stage);
                 if (oldBackup != null) RemoveEmpty(oldBackup);
@@ -408,5 +437,15 @@ internal sealed partial class Installation
         }
         if (uninstall) { RemoveEmpty(Path.Combine(Home, "runtime")); RemoveEmpty(Home); }
         if (source != null) { RemoveEmpty(Path.Combine(source.Home, "runtime")); RemoveEmpty(source.Home); }
+        if (!isolated && leftovers?.Count > 0)
+        {
+            try
+            {
+                System.Windows.MessageBox.Show("操作已完成。以下临时文件仍被占用或已发生变化，已保留。请在关闭相关程序后核对。\n\n" +
+                    string.Join("\n", leftovers), "燕小北 · 临时文件", System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Information);
+            }
+            catch (Exception) { /* A notification failure cannot undo a committed install. */ }
+        }
     }
 }

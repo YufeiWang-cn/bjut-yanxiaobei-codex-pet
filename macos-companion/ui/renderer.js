@@ -36,7 +36,7 @@ function quota(){
  const age=q?Math.max(0,Math.floor((Date.now()/1000-q.fetchedAt)/60)):null;
  const plan=lastPacket?.demo?'演示':(q?.planLabel||String(q?.planType||'额度').toUpperCase());
  const status=q?`${plan} · ${age<1?'刚刚更新':age+'分钟前'}`:'等待额度数据';
- const error=lastPacket.error?.message;
+ const error=lastPacket.error?.scope==='threads'?null:lastPacket.error?.message;
  setValue('quota-status','textContent',error||status);
  setValue('quota-status','title',error?(q?error+'（上次数据 · '+status+'）':error):'仅显示订阅额度，不会兑换重置');
 }
@@ -47,7 +47,7 @@ function renderTasks(tasks,known){const key=JSON.stringify([known,tasks.map(t=>[
   const kind=task.kindLabel||'Codex';const title=document.createElement('strong');title.textContent=task.title;const label=document.createElement('small');label.textContent=kind+' · '+task.label;
   const arrow=document.createElement('span');arrow.className='chevron';arrow.textContent='›';copy.append(title,label);row.append(dot,copy,arrow);
   row.addEventListener('click',()=>window.pet.openTask(task.id));list.append(row);
- }list.scrollTop=scroll;$('empty').hidden=tasks.length>0;$('empty').textContent=known?'暂时没有活动任务':'状态暂不可用，连接后更新';}
+ }list.scrollTop=scroll;$('empty').hidden=tasks.length>0;}
 function update(packet){
  const wasOpen=lastPacket?.preferences.tasksVisible;
  lastPacket=packet;const pet=packet.pet,p=packet.preferences;
@@ -61,6 +61,9 @@ function update(packet){
  for(const [id,key] of [['total','total'],['running','running'],['waiting','waiting'],['ready','ready']]){const v=pet.counts?.[key];$(id).textContent=Number.isFinite(v)?(v>99?'99+':String(v)):'--';}
  $('summary').title=pet.counts?`任务 ${pet.counts.total} · 进行 ${pet.counts.running} · 等待 ${pet.counts.waiting} · 完成 ${pet.counts.ready} · 出错 ${pet.counts.failed}`:'状态暂不可用';
  $('task-count').textContent=pet.counts?`${pet.tasks.length} 项`:'-- 项';
+ const taskHint=pet.threadsError?'会话列表暂不可用，正在重试':'';
+ setValue('task-count','title',taskHint);
+ setValue('empty','textContent',pet.counts?(taskHint||'暂时没有活动任务'):'状态暂不可用，连接后更新');
  renderTasks(p.tasksVisible?pet.tasks||[]:[],!!pet.counts);quota();
  if(!wasOpen&&p.tasksVisible)$('task-list').scrollTop=foldedScroll;
  if(!dragging||Object.hasOwn(packet,'dragState'))animate(packet.dragState||pet.petState);

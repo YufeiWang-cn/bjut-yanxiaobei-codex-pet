@@ -17,7 +17,8 @@ function bridgeError(scope,detail) {
   if(scope==='quota'){
     if(/\b(?:401|unauthorized|authentication|login)\b|登录/i.test(reason))return '请在 Codex 重新登录后刷新额度';
     if(/\b429\b|too many requests/i.test(reason))return '额度查询过于频繁，请稍后重试';
-    if(/超时|timed? ?out|timeout/i.test(reason))return '额度查询超时，请检查网络后刷新';
+    if(/ECONN|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|network|proxy|connection timed? ?out|网络|代理/i.test(reason))return '请检查网络或代理后刷新';
+    if(/超时|timed? ?out|timeout/i.test(reason))return '额度查询超时，请稍后刷新';
     return '未获取额度，请检查 Codex 登录后刷新';
   }
   if(scope==='activity'||scope==='threads')return '任务同步受阻，请检查 Codex 后刷新';
@@ -54,7 +55,8 @@ function diagnosticReport({version,node,packaged,installed,follow,login,demo,app
   const current=fresh(pet,now,alive);
   const connected=current&&pet.bridgeConnected===true;
   const sources=[];
-  if(connected&&!pet.threadsError&&error?.scope!=='threads')sources.push('数据服务');
+  const threadsUnavailable=current&&(pet.threadsError===true||error?.scope==='threads');
+  if(connected&&!threadsUnavailable)sources.push('数据服务');
   if(current&&pet.sources?.session===true)sources.push('会话记录');
   if(current&&pet.sources?.desktopLog===true)sources.push('桌面日志');
   const hasQuota=remaining(quota?.primary)!=null||remaining(quota?.secondary)!=null;
@@ -65,7 +67,7 @@ function diagnosticReport({version,node,packaged,installed,follow,login,demo,app
     'Node.js　'+versionText(node)+'（Electron 内置）',
     'Codex 桌面端　'+(demo?'未检测':!appFound?'未找到，请选择 Codex 应用':running===true?'运行中':running===false?'未运行':'待确认'),
     '数据桥　'+(demo?'未启动':!current?'未收到心跳，请重新连接数据桥':!connected?'服务未连接，请检查 Codex CLI':'已连接'),
-    '任务信号　'+(demo?'演示数据':sources.join('、')||'尚未检测到'),
+    '任务信号　'+(demo?'演示数据':(sources.join('、')||'尚未检测到')+(threadsUnavailable?'（会话列表暂不可用）':'')),
     '额度数据　'+(demo?'演示数据':recent?'近期已收到':hasQuota?'仅有上次数据，请刷新':'尚未收到，请检查登录后刷新'),
     '本地配置　'+(writable?'目录可写':'请检查目录写入权限'),
     '最近心跳　'+elapsed(pet?.fetchedAt,now)+'　额度刷新　'+elapsed(quota?.fetchedAt,now),

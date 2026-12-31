@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace YanXiaoBei.Setup;
@@ -177,7 +178,45 @@ internal static class SetupLifecycleTests
         VerifyPreferences();
         VerifyNotes();
 
-        Open().Execute(false, true, true, false, Ignore);
+        // Simulate a watcher whose image remains busy past the original 2.2 s
+        // retry window. Lock the actual old application after it was staged.
+        var historicalFolder = Directory.CreateDirectory(Path.Combine(app.Home, ".yanxiaobei-0123456789abcdef0123"));
+        string unrelated = Path.Combine(historicalFolder.FullName, Guid.NewGuid().ToString("N"));
+        File.WriteAllText(unrelated, "unrelated");
+        string staged = null;
+        FileStream busy = null;
+        Thread release = null;
+        bool waited = false;
+        try
+        {
+            Open().Execute(false, true, true, false, (_, progress) =>
+            {
+                if (progress == 90)
+                {
+                    staged = Directory.EnumerateDirectories(app.Home, ".yanxiaobei-*")
+                        .Single(dir => dir != historicalFolder.FullName);
+                    string image = Directory.EnumerateFiles(staged)
+                        .Single(file => System.Diagnostics.FileVersionInfo.GetVersionInfo(file).OriginalFilename == "YanXiaoBei.dll");
+                    busy = File.Open(image, FileMode.Open, FileAccess.Read, FileShare.Read);
+                }
+                if (progress == 96)
+                {
+                    waited = true;
+                    release = new Thread(() => { Thread.Sleep(3100); busy.Dispose(); }) { IsBackground = true };
+                    release.Start();
+                }
+            });
+        }
+        finally
+        {
+            release?.Join();
+            busy?.Dispose();
+        }
+        Check(waited && staged != null && !Directory.Exists(staged), "busy old EXE backup or stage remained after repair");
+        Check(File.ReadAllText(unrelated) == "unrelated", "cleanup touched an unrelated backup folder");
+        File.Delete(unrelated);
+        historicalFolder.Delete(false);
+        Console.WriteLine("PASS delayed release of old EXE after repair, unrelated backup retained");
         Check(Previous() == null, "successful repair kept obsolete follow record");
         VerifyInstalled(true, true);
         Check(File.ReadAllBytes(script).SequenceEqual(baseline), "repair restored wrong file");

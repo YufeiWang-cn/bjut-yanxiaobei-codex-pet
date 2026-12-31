@@ -29,7 +29,7 @@ function safeSnapshot(pet, now, alive) { if(!fresh(pet,now,alive)) return {petSt
 // Compare the visible fields only. A different task ID matters even if it
 // replaces an identically titled row and the totals stay the same.
 function samePetView(a,b) {
-  if(a.petState!==b.petState||a.label!==b.label||!!a.counts!==!!b.counts)return false;
+  if(a.petState!==b.petState||a.label!==b.label||!!a.counts!==!!b.counts||!!a.threadsError!==!!b.threadsError)return false;
   for(const key of ['total','active','running','waiting','ready','failed'])if(a.counts?.[key]!==b.counts?.[key])return false;
   if(a.tasks===b.tasks)return true;
   const rows=a.tasks||[],next=b.tasks||[];

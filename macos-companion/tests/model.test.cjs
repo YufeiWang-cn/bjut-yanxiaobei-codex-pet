@@ -193,6 +193,40 @@ test('diagnostics recheck locally, copy only on explicit request and leave the c
   await context.showDiagnostics();assert.equal(copies.length,1);assert.equal(dialogs.length,3);
   assert.equal(commands.length+writes.length,0);
 });
+test('slow thread lists leave quota status, pending refresh and unresolved errors intact',()=>{
+  const {context,timers}=fixtureMain();
+  const quota={type:'snapshot',secondary:{usedPercent:11},fetchedAt:Date.now()/1000};
+  const slow={type:'error',scope:'threads',message:'Codex 会话列表超时，正在重试'};
+  const heartbeat={type:'pet-state',fetchedAt:Date.now()/1000,tasks:[],bridgeConnected:true};
+  context.receive(slow);
+  context.receive(quota);
+  assert.equal(context.packet().error,null);
+  context.command('refresh');
+  context.receive(slow);
+  context.receive({...heartbeat,threadsError:true});
+  assert.equal(context.packet().error,null);
+  assert.equal(context.packet().quota,quota);
+  assert.equal(timers.size,1);
+  assert.match(diagnosticReport({alive:true,pet:context.packet().pet,quota}),/会话列表暂不可用[\s\S]*近期已收到/);
+  assert.equal(model.samePetView(heartbeat,{...heartbeat,threadsError:true}),false);
+  context.receive({type:'error',scope:'quota',message:'Codex 额度查询超时，正在重试 PRIVATE'});
+  assert.match(context.packet().error.message,/额度查询超时/);
+  assert.doesNotMatch(context.packet().error.message,/网络|代理|PRIVATE/);
+  context.receive({type:'error',scope:'quota',message:'ECONNRESET PRIVATE'});
+  context.receive(slow);
+  context.receive({type:'error',scope:'bridge',message:'Codex 会话列表持续超时，正在自动重连'});
+  context.receive({...heartbeat,threadsError:null});
+  assert.match(context.packet().error.message,/网络/);
+  assert.doesNotMatch(context.packet().error.message,/PRIVATE/);
+  for(const scope of ['activity','bridge']){
+    context.receive({type:'error',scope,message:'PRIVATE'});
+    context.receive(slow);
+    context.receive({...heartbeat,threadsError:null});
+    assert.match(context.packet().error.message,/网络/);
+  }
+  context.receive({...quota});
+  assert.equal(context.packet().error,null);
+});
 test('manual refresh coalesces fast clicks, times out and keeps old data until recovery',()=>{
   const {context,commands,timers}=fixtureMain();
   vm.runInContext('let tick=11000;Date.now=()=>tick;',context);
@@ -201,6 +235,7 @@ test('manual refresh coalesces fast clicks, times out and keeps old data until r
   context.command('refresh');context.command('refresh');
   assert.deepEqual(commands,['refresh']);assert.equal(timers.size,1);
   [...timers][0]();assert.match(context.packet().error.message,/超时/);
+  assert.doesNotMatch(context.packet().error.message,/网络|代理/);
   vm.runInContext('tick+=12000',context);
   assert.equal(context.packet().quota,snapshot);
   context.command('refresh');context.receive({type:'error',scope:'quota',message:'401 private'});
@@ -368,6 +403,14 @@ test('renderer removes deleted rows even when folded and skips writes to unchang
   writes=0;panel.quota();assert.equal(writes,0);
   update([],false,false);update([]);assert.equal(controls.empty.hidden,false);assert.equal(controls.total.textContent,'0');
   assert.equal(controls['task-list'].scrollTop,0);
+  const normal=controls['quota-status'].textContent;
+  panel.update({...panel.lastPacket,pet:{...panel.lastPacket.pet,threadsError:true}});
+  assert.match(controls['task-count'].title,/会话列表/);
+  assert.equal(controls.empty.textContent,controls['task-count'].title);
+  assert.equal(controls['quota-status'].textContent,normal);
+  update([]);
+  assert.equal(controls['task-count'].title,'');
+  assert.equal(controls.empty.textContent,'暂时没有活动任务');
 });
 test('macOS data paths and explicit overrides; Windows default unchanged',()=>{
   assert.equal(paths.dataDirectory('darwin',{},'/Users/test'),path.join('/Users/test','Library','Application Support','BJUT-YanXiaoBei'));

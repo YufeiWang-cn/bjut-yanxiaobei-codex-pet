@@ -26,6 +26,7 @@ internal sealed partial class PetWindow
         string Count(string name) => ((Run)window.FindName(name)).Text;
         var panel = Control<StackPanel>("TaskListPanel");
         var summary = Control<Grid>("TaskSummary");
+        var trayCount = Control<TextBlock>("TaskTrayCount");
         var status = Control<TextBlock>("StatusText");
         var fiveBar = Control<Border>("FiveHourBar");
         var weekBar = Control<Border>("WeeklyBar");
@@ -145,17 +146,54 @@ internal sealed partial class PetWindow
             proNote.Visibility == Visibility.Collapsed &&
             status.Text == $"已过期 · Pro 500 · {DateTimeOffset.FromUnixTimeSeconds(now - 7200).ToLocalTime():MM-dd HH:mm}",
             "unknown quota and older local update time");
+        var slowThreads = new { type = "error", scope = "threads", message = "Codex 会话列表超时，正在重试" };
+        var delayed = new { type = "pet-state", fetchedAt = now, threadsError = true, tasks };
+        Feed(pro);
+        Feed(new { pet = delayed, quota = pro, error = slowThreads });
+        Expect(status.Text.StartsWith("Pro 100 额度", StringComparison.Ordinal) && status.ToolTip == null &&
+            trayCount.Text == "2 项" && trayCount.ToolTip is string hint && hint.Contains("会话列表") &&
+            !hint.Contains("网络") && !hint.Contains("代理") && panel.Children.Count == 2, "thread timeout obscured quota or tasks");
+        Feed(new { type = "pet-state", fetchedAt = now, threadsError = true });
+        UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 23));
+        Expect(Value("TaskTrayEmpty").Contains("会话列表") && status.Text.Contains("23 秒前更新"),
+            "task retry did not retain the quota clock");
         Feed(new { type = "error", scope = "quota", message = "401 do-not-display" });
         Expect(status.Text.Contains("重新登录") && status.ToolTip is string safe && !safe.Contains("do-not-display"), "redaction");
+        Feed(slowThreads);
+        Feed(new { pet = delayed, quota = pro, error = slowThreads });
+        Feed(new { type = "error", scope = "bridge", message = "Codex 会话列表持续超时，正在自动重连" });
+        Expect(status.Text.Contains("重新登录") && trayCount.ToolTip != null, "thread error displaced unresolved quota failure");
+        Feed(new { pet, quota = pro });
         Feed(pet);
-        Expect(status.Text.Contains("重新登录"), "activity heartbeat masked a quota error");
+        Expect(status.Text.Contains("重新登录") && trayCount.ToolTip == null &&
+            Value("TaskTrayEmpty") == "暂时没有活动任务", "activity recovery masked a quota error");
+        Feed(new { type = "snapshot" });
+        Expect(status.Text.Contains("重新登录"), "invalid snapshot cleared quota failure");
         Feed(pro);
         Expect(status.ToolTip == null && status.Text.StartsWith("Pro 100", StringComparison.Ordinal), "error recovery");
-        Feed(new { type = "error", scope = "threads", message = "query failed" });
+        Feed(new { type = "error", scope = "threads", message = "query failed do-not-display" });
         Feed(new { type = "pet-state", fetchedAt = now, threadsError = true });
-        Expect(status.Text.Contains("任务读取失败"), "thread error persists during heartbeat");
+        Expect(Value("TaskTrayEmpty").Contains("任务读取失败") && trayCount.ToolTip is string taskError &&
+            !taskError.Contains("do-not-display") && status.ToolTip == null, "thread error persists during heartbeat");
+        Feed(new { type = "error", scope = "quota", message = "Codex 额度查询超时，正在重试" });
+        Expect(status.Text == "额度查询超时，请稍后刷新" && trayCount.ToolTip != null, "quota timeout mistaken for network failure");
+        Feed(new { pet = delayed, quota = plus });
+        Expect(status.Text.StartsWith("PLUS", StringComparison.Ordinal) && status.ToolTip == null &&
+            trayCount.ToolTip != null, "new quota did not recover independently");
         Feed(pet);
-        Expect(status.ToolTip == null && !status.Text.Contains("任务读取失败"), "thread recovery");
+        Expect(trayCount.ToolTip == null && Value("TaskTrayEmpty") == "暂时没有活动任务" &&
+            status.ToolTip == null && !status.Text.Contains("任务读取失败"), "thread recovery");
+        foreach (var message in new[] { "connection timeout", "ECONNRESET", "ENOTFOUND", "network unavailable", "代理未连接" })
+        {
+            Feed(new { type = "error", scope = "quota", message });
+            Expect(status.Text == "请检查网络或代理后刷新", "missing network guidance");
+        }
+        Feed(new { type = "error", scope = "bridge", message = "Codex 数据服务初始化超时，正在自动重连" });
+        Expect(status.Text.Contains("自动重连") && !status.Text.Contains("网络"), "bridge timeout mistaken for network failure");
+        Feed(new { type = "pet-state", fetchedAt = now, bridgeConnected = true });
+        Expect(status.Text.Contains("网络"), "bridge reconnect cleared unresolved quota error");
+        Feed(pro);
+        Expect(status.ToolTip == null, "stale quota tooltip after reconnect");
         Feed(new { pet, error = new { scope = "activity", message = "EPERM" } });
         Expect(panel.Children.Count == 0 && status.Text.Contains("读取受限"), "activity read failure");
         Feed(new { pet, quota = pro });

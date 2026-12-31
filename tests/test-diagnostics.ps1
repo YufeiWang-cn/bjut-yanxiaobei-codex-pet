@@ -92,6 +92,10 @@ try {
     $data.error.scope = 'quota'
     $report = Get-DiagnosticReport (Get-BridgeDiagnostics $data $now)
     Assert ($report -match '确认 Codex 已登录' -and $report -notmatch 'PRIVATE') 'Quota error was exposed or misclassified'
+    $data.pet.threadsError = $true
+    $report = Get-DiagnosticReport (Get-BridgeDiagnostics $data $now)
+    Assert ($report -match '确认 Codex 已登录' -and $report -match '未能返回会话列表') 'Thread diagnostic lost during quota failure'
+    $data.pet.threadsError = $null
     $data.error.scope = 'activity'
     $report = Get-DiagnosticReport (Get-BridgeDiagnostics $data $now)
     Assert ($report -match '活动记录读取失败' -and $report -notmatch 'PRIVATE') 'Activity error was exposed or misclassified'

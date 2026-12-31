@@ -10,7 +10,7 @@ $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $AppRo
 if($parseErrors.Count){throw ($parseErrors | Out-String)}
 $functions=@('Brush','Get-TaskVisual','Update-TaskList','Apply-PetSnapshot','Test-PetSnapshotFresh','Set-ActivityOffline','Format-TaskCount','Update-TaskSummary','Set-WindowPositionClamped','Set-TaskTrayExpanded','Update-PetLayout','Set-QuotaVisible','Save-UiSettings','Get-CodexThreadUri','Initialize-PetMenu','Initialize-PanelActions','Is-ButtonOrigin')
 $functions+=@('RemainingColor','Format-Countdown','Set-QuotaBar','Update-Countdowns','Apply-Snapshot')
-$functions+=@('Read-UiSettings','Request-BridgeUpdate')
+$functions+=@('Read-UiSettings','Request-BridgeUpdate','Get-BridgeErrorHint','Update-BridgePanel')
 foreach($name in $functions){
     $definition=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     if(!$definition){throw "Missing function: $name"}
@@ -187,6 +187,32 @@ Assert ($fiveHourValue.Text -eq '100% 剩余' -and $weeklyValue.Text -eq '0% 剩
 Assert ($fiveHourBar.Width -gt 0 -and $weeklyBar.Width -eq 0 -and $null -ne $fiveHourReset.ToolTip) 'Quota controls not populated'
 Assert ($statusText.Text -clike 'PLUS 额度*') 'Plus status changed'
 $moment=[DateTimeOffset]::FromUnixTimeMilliseconds([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+$panelState=@{quota=@{windowLayout='5h-7d';planType='plus';fetchedAtMs=$moment.ToUnixTimeMilliseconds()}}
+$threadsError=@{scope='threads';message='Codex 会话列表超时，正在重试'}
+$panelState.error=$threadsError
+Update-BridgePanel $panelState
+Assert ($statusText.Text -clike 'PLUS 额度*' -and !$script:hadBridgeError -and !$statusText.ToolTip) 'Thread timeout replaced quota'
+Assert ($taskTrayCount.ToolTip -match '会话列表更新较慢' -and $taskTrayEmpty.Text -eq $taskTrayCount.ToolTip) 'Thread hint missing from tasks'
+$panelState.error=@{scope='quota';message='Codex 额度查询超时，正在重试 PRIVATE'}
+Update-BridgePanel $panelState
+Assert ($statusText.Text -match '额度查询超时' -and $statusText.ToolTip -notmatch '网络|代理|PRIVATE') 'Generic timeout blamed network'
+$panelState.error=@{scope='quota';message='ECONNRESET PRIVATE'}
+Update-BridgePanel $panelState
+Assert ($statusText.Text -match '网络' -and $statusText.ToolTip -notmatch 'PRIVATE') 'Network error not safely surfaced'
+$oldRetry=@{scope='bridge';message='Codex 会话列表持续超时，正在自动重连'}
+foreach ($errorInfo in $threadsError,$oldRetry,$null) {
+    $panelState.error=$errorInfo
+    Update-BridgePanel $panelState
+    Update-Countdowns $moment
+    Assert ($script:hadBridgeError -and $statusText.Text -match '网络') 'Thread retry or heartbeat cleared unresolved quota error'
+}
+$panelState.error=$threadsError
+$panelState.quota.fetchedAtMs++
+Update-BridgePanel $panelState
+Assert ($statusText.Text -clike 'PLUS 额度*' -and !$script:hadBridgeError -and !$statusText.ToolTip) 'New quota did not recover independently'
+$panelState.error=$null
+Update-BridgePanel $panelState
+Assert (!$taskTrayCount.ToolTip -and $taskTrayEmpty.Text -eq '暂时没有活动任务') 'Thread hint survived recovery'
 Apply-Snapshot @{windowLayout='5h-7d';planType='plus';fetchedAtMs=$moment.ToUnixTimeMilliseconds()}
 Update-Countdowns ($moment.AddSeconds(23))
 Assert ($statusText.Text -match '23 秒前更新') 'Quota timer did not advance'
