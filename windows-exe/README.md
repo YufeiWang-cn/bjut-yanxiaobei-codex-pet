@@ -1,8 +1,6 @@
 # 燕小北 Windows EXE · 0.3.2
 
-本分支的 0.3.2 尚未发布。下载链接指向 0.3.1 正式版。
-
-[Windows x64 正式版 0.3.1](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 提供 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64-Setup.exe)、[便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64.zip) 和 [校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/SHA256SUMS.txt)。已使用 0.3.0、rc.1、rc.2 或 rc.3 时，可从右键菜单选择“检查更新”，核对版本后点“立即更新”。[查看安装、诊断和卸载图解](../docs/PREVIEW.md)。
+[Windows x64 正式版 0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe)、[便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip) 和 [校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt)。已使用 0.3.0、0.3.1、rc.1、rc.2 或 rc.3 时，可从右键菜单选择“检查更新”，核对版本后点“立即更新”。[查看安装、诊断和卸载图解](../docs/PREVIEW.md)。
 
 右键“显示与提醒”可隐藏任务标题、选择 80%、100% 或 120% 缩放，也可开启静默的系统完成通知。默认显示标题，缩放 100%，通知关闭。系统通知只包含新完成或出错的任务数量。显示器或工作区变化后，桌宠会重新核对位置。
 
@@ -13,11 +11,11 @@
 ## 安装和首次启动
 
 1. 保持 Codex 桌面端运行并登录。如果正在使用旧版燕小北，右键角色选择“关闭桌宠”。无需删除旧目录。
-2. 双击正式版 `YanXiaoBei-0.3.1-win-x64-Setup.exe`。首次安装默认使用 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，重装默认使用上次登记的位置。也可输入完整路径或点“浏览”选择文件夹。选中或输入盘符根目录（如 `D:\`）时，向导会自动补全为 `D:\BJUT-YanXiaoBei`。选具体文件夹时直接使用该文件夹。程序只对当前用户生效，无需管理员权限。
+2. 双击正式版 `YanXiaoBei-0.3.2-win-x64-Setup.exe`。首次安装默认使用 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，重装默认使用上次登记的位置。也可输入完整路径或点“浏览”选择文件夹。选中或输入盘符根目录（如 `D:\`）时，向导会自动补全为 `D:\BJUT-YanXiaoBei`。选具体文件夹时直接使用该文件夹。程序只对当前用户生效，无需管理员权限。
 3. 核对跟随选项和桌面快捷方式，点击“安装”。已安装时可点“重新安装”修复缺失的程序文件。
 4. 选“立即启动”或从开始菜单打开“燕小北”。若只点“完成”且开启了跟随，下一次打开 Codex 时会自动启动。
 
-想免安装试用，可将 `YanXiaoBei-0.3.1-win-x64.zip` 完整解压到独立目录，保留 `runtime` 文件夹，双击 `YanXiaoBei.exe`。便携版没有系统卸载记录。请勿将两种程序混放。
+想免安装试用，可将 `YanXiaoBei-0.3.2-win-x64.zip` 完整解压到独立目录，保留 `runtime` 文件夹，双击 `YanXiaoBei.exe`。便携版没有系统卸载记录。请勿将两种程序混放。
 
 ### 更换安装目录
 
@@ -28,7 +26,7 @@
 
 ## 从 Windows 脚本版或 beta 版迁移
 
-**从脚本版切换到 EXE 请手动安装一次。** beta.1 和 beta.2 只能打开发布页。beta.3 可直接检查正式版更新。0.2.12 脚本版仍可继续使用。
+**从脚本版切换到 EXE 请手动安装一次。** beta.1 和 beta.2 只能打开发布页。beta.3 可直接检查正式版更新。Windows 脚本版原地更新后仍使用 `Start.vbs`。0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”，按[旧版修复步骤](../docs/BEGINNER.md)操作。
 
 1. 保持 Codex 运行，右键旧桌宠选择“关闭桌宠”。无需卸载或清除设置。
 2. 按上节操作。旧安装版直接运行新版 Setup。便携版将新版 ZIP 完整解压到独立目录，保留原目录以便回退。脚本用户任选其一。

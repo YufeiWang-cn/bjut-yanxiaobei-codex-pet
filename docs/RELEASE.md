@@ -12,7 +12,7 @@
 
 ## 核对源码和演练版本
 
-Windows EXE、Mac 应用和兼容脚本均为 `0.3.2`。在项目根目录执行以下只读检查。开发分支标注开发中，下载链接仍应指向上一正式版。
+Windows EXE、Mac 应用和兼容脚本均为 `0.3.2`。在项目根目录执行以下只读检查。开发期间，下载链接指向上一正式版。发布时核对 CHANGELOG.md 的首个版本条目，确认已移除“开发中”，下载链接和离线指南均指向本次正式版。
 
 ```sh
 node scripts/Set-ReleaseVersion.cjs 0.3.2
@@ -20,7 +20,7 @@ node scripts/Audit-Source.cjs
 node --test tests/test-release-version.cjs tests/test-source-audit.cjs tests/test-release-assets.cjs
 ```
 
-需要演练发布时，在不含 `.git` 的独立源码副本中执行以下命令。第一条将当前开发说明与下载链接切换到正式版本，已有的历史记录和旧版测试样本仍指向原版本。第二条用于在另一个正式版副本中模拟下一补丁升级，生成的测试版本不得发布。
+需要演练发布时，在不含 `.git` 的独立源码副本中执行以下命令。第一条把开发说明和下载链接切换到正式版本。若已完成切换，命令会再次检查版本。历史记录和旧版测试样本仍指向原版本。第二条用于在另一个正式版副本中模拟下一补丁升级，生成的测试版本不得发布。
 
 ```sh
 node scripts/Set-ReleaseVersion.cjs 0.3.2 --release

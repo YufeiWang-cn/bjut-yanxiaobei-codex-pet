@@ -1,12 +1,10 @@
 # BJUT 燕小北 · macOS 增强版
 
-本分支的 0.3.2 尚未发布。下载链接指向 0.3.1 正式版。
-
 当前源码 0.3.2。
 
 在菜单中选择“隐藏任务标题”或“桌宠缩放”。默认显示标题，缩放为 100%，另可选 80% 或 120%。隐藏后面板显示任务编号，新的完成通知不显示标题。开启“跟随 Codex 显示”后，桌宠会立即按所选应用的运行状态显示或隐藏。
 
-[v0.3.1 正式版下载](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1)，可选 DMG 或包含完整应用的 ZIP。需要 macOS 13+ 与已登录的 Codex。运行应用无需另装 Node.js。
+[v0.3.2 正式版下载](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2)，可选 DMG 或包含完整应用的 ZIP。需要 macOS 13+ 与已登录的 Codex。运行应用无需另装 Node.js。
 
 应用使用本地临时签名，尚未做 Developer ID 签名和 Apple 公证。下载后请按完整使用指南核对 SHA256。遇到系统拦截请先核实来源，不要绕过 Gatekeeper。登录项需在本机系统设置中确认。
 
@@ -14,7 +12,7 @@
 
 ## 安装和首次升级
 
-苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。**已安装 0.3.0、beta.4、rc.1、rc.2 或 rc.3** 的用户可右键选择“检查更新”，核对目标版本后点“立即更新”，无需卸载或清除设置。
+苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。**已安装 0.3.0、0.3.1、beta.4、rc.1、rc.2 或 rc.3** 的用户可右键选择“检查更新”，核对目标为 0.3.2 后点“立即更新”，无需卸载或清除设置。
 
 1. 首次安装时，双击 DMG 或完整解压 ZIP，打开 **BJUT YanXiaoBei.app**。选择“安装并启动”会安装到 `~/Applications`。从 0.3.1 起，也可点“选择文件夹…”指定本机可写目录。选中普通文件夹或可写卷的根目录时，安装程序会在其中直接放置一个 `BJUT YanXiaoBei.app` 应用包。不能安装到系统根目录 `/`。要试用可选“仅本次运行”。
 2. 预发布版未提供“立即更新”或更新失败时，先退出旧桌宠，保留原应用和设置目录。双击新 DMG 或解压目录中的应用，核对位置和版本，选择“升级并启动”。若两个目录都有旧版，或应用标识、架构、版本或签名不匹配，请先核对应用并备份，避免直接拖放覆盖。
@@ -37,7 +35,7 @@
 
 ## 源码构建
 
-[v0.3.1 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 的 `bjut-yanxiaobei-macos.zip` 提供源码。构建哪个版本就使用对应版本的源码。在 Mac 安装 Node.js 22.12+ 和 npm 后，在本目录依次执行以下命令。
+[v0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 的 `bjut-yanxiaobei-macos.zip` 提供源码。构建哪个版本就使用对应版本的源码。在 Mac 安装 Node.js 22.12+ 和 npm 后，在本目录依次执行以下命令。
 
 ```sh
 npm ci

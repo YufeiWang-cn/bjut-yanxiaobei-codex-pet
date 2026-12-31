@@ -141,7 +141,7 @@ Windows 脚本版桌宠的“立即更新”从系统临时目录启动更新器
 
 从 0.2.12 起，脚本更新器先下载官方校验清单，再下载 Windows ZIP。网络异常、HTTP 408、429 或 5xx 最多重试两次。交互下载 ZIP 失败后可选择本地文件，仍使用本次取得的官方校验值。运行时通过 .NET 流式计算 SHA256，备份后跳过内容相同的文件。安装成功后，更新器将独立的本地事件名传给新的桌宠进程，等待窗口首次渲染完成。20 秒内未确认则提示保留备份，不把启动脚本进程创建成功当成窗口可用。此确认不要求 Codex 联网或额度查询成功。
 
-从 0.2.11 起，`scripts/Package.ps1` 先生成 Windows ZIP，再调用 `scripts/Package-LegacyRepair.ps1`。只有修复包内的独立更新器副本会写入 Windows ZIP 的 SHA256，避免把校验值写回被校验的文件。外层 `SHA256SUMS.txt` 包含全部五个 ZIP。用 `scripts/Audit-Release.ps1 -ReleaseDirectory dist` 检查发布文件，用 `tests/test-legacy-repair.ps1 -ReleaseDirectory dist` 验证修复包。可通过 `-LegacyDirectory` 指向存有 `windows-0.2.6.zip` 和 `windows-0.2.7.zip` 的目录进行原版升级测试。
+从 0.2.11 起，`scripts/Package.ps1` 先生成 Windows ZIP，再调用 `scripts/Package-LegacyRepair.ps1`。只有修复包内的独立更新器副本会写入 Windows ZIP 的 SHA256，避免把校验值写回被校验的文件。兼容包的 `SHA256SUMS.txt` 包含五个 ZIP。正式发布时用 `scripts/Assemble-Release.cjs` 合并 Windows 和 macOS 产物，汇总清单包含全部 11 个下载包。用 `scripts/Audit-Release.ps1 -ReleaseDirectory dist/0.3.2` 检查发布文件，用 `tests/test-legacy-repair.ps1 -ReleaseDirectory dist/0.3.2` 验证修复包。可通过 `-LegacyDirectory` 指向存有 `windows-0.2.6.zip` 和 `windows-0.2.7.zip` 的目录进行原版升级测试。
 
 修复入口核对旧版版本号与根目录两个原版 VBS 的内容，拒绝 Git 仓库、混合源码目录和链接目录。即使核心已缺失，仍能用经校验的 0.3.2 Windows 包恢复。修复时跳过旧文件清理，普通在线更新仍要求核心文件存在。
 

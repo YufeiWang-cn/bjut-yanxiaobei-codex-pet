@@ -14,7 +14,7 @@
 
 ### 适配 Mac 吗？
 
-Mac 增强版需要 macOS 13+。[0.3.1 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 提供 Apple Silicon 和 Intel 两种 DMG、应用 ZIP 和源码包。Developer ID 签名、Apple 公证和登录项实机验收待完成。兼容 v2 的宿主也可直接加载原生素材。见 [Mac 指南](MACOS.md)。
+Mac 增强版需要 macOS 13+。[0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Apple Silicon 和 Intel 两种 DMG、应用 ZIP 和源码包。Developer ID 签名、Apple 公证和登录项实机验收待完成。兼容 v2 的宿主也可直接加载原生素材。见 [Mac 指南](MACOS.md)。
 
 ### 删除或归档的会话还会留在任务活动中吗？
 
@@ -40,7 +40,7 @@ Mac 增强版需要 macOS 13+。[0.3.1 正式版](https://github.com/YufeiWang-c
 
 ### 为什么检查更新提示“未终止的字符串”？
 
-早期 0.2.4 脚本包在 Windows PowerShell 5.1 中可能按错误的编码读取 GitHub 中文更新说明，导致 JSON 解析失败。请关闭旧版的跟随启动并退出桌宠，保留原目录，把 [0.3.1 Windows 脚本包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/bjut-yanxiaobei-windows.zip) 完整解压到新目录，双击 `windows-companion/Start.vbs`。需要跟随时在新版重新开启。
+早期 0.2.4 脚本包在 Windows PowerShell 5.1 中可能按错误的编码读取 GitHub 中文更新说明，导致 JSON 解析失败。请关闭旧版的跟随启动并退出桌宠，保留原目录，把 [0.3.2 Windows 脚本包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-windows.zip) 完整解压到新目录，双击 `windows-companion/Start.vbs`。需要跟随时在新版重新开启。
 
 ### 为什么检查更新提示连接 GitHub 超时？
 
@@ -56,9 +56,9 @@ Mac 增强版需要 macOS 13+。[0.3.1 正式版](https://github.com/YufeiWang-c
 
 已经在用 rc.1、rc.2 或 rc.3 时，可右键选择“检查更新”。核对兼容版本后点“立即更新”，重启后在“运行诊断”中核对版本。Windows 便携版的解压目录名可能仍带有旧版本号。
 
-Windows beta.3 和已安装的 Mac beta.4 可检查纯数字版本号的 0.3.1 正式版。两者无法识别候选版号。Windows beta.1、beta.2 请手动升级。
+Windows beta.3 和已安装的 Mac beta.4 可检查纯数字版本号的 0.3.2 正式版。两者无法识别候选版号。Windows beta.1、beta.2 请手动升级。
 
-- **Windows**。右键关闭旧桌宠，运行新版 Setup 或把便携版 ZIP 解压到新目录。脚本版原地更新到 0.3.1 后仍使用脚本启动。详情见 [安装指南](INSTALL.md)。
+- **Windows**。右键关闭旧桌宠，运行新版 Setup 或把便携版 ZIP 解压到新目录。脚本版原地更新到 0.3.2 后仍使用脚本启动。详情见 [安装指南](INSTALL.md)。
 - **Mac**。退出旧版，双击新 DMG 中的应用。识别到唯一、匹配的旧版时，核对位置后点“升级并启动”。遇到同名冲突时，请先备份并确认保留哪一份。详情见 [Mac 指南](MACOS.md)。
 
 ### 试用另一份 EXE 会改变登录时启动的桌宠吗？
@@ -93,9 +93,9 @@ Mac 读取主文件失败时，会尝试用 `mac-settings.json.bak` 恢复。两
 
 更新由当前安装的版本执行。即便目标是新版，0.2.6 / 0.2.7 仍会运行旧更新器。请先看安装根目录的 `VERSION.txt`，不要反复点旧版的“立即更新”。
 
-- **Windows 0.2.6 / 0.2.7 独立包**请先选“暂时忽略”，下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.1.zip)。完整解压到旧安装目录之外，保留里面的 ZIP。双击 `Repair.cmd`，选中包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。确认路径后会使用随附的 0.3.1 Windows 包修复。旧版核心文件缺失时也可使用。自行修改过的同名程序和文档请提前备份。
+- **Windows 0.2.6 / 0.2.7 独立包**请点“暂时忽略”，不要点“立即更新”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)。完整解压到旧安装目录之外，保留里面的 ZIP。关闭旧桌宠，双击 `Repair.cmd`，选中包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。确认路径后会使用随附的 0.3.2 Windows 包修复。旧版核心文件缺失时也可使用。自行修改过的同名程序和文档请提前备份。
 - **没有修复包或无法识别旧目录时**，将修复包内的 Windows ZIP 或单独下载的 Windows 包完整解压到新文件夹。若旧版还能运行，关闭旧版“跟随 Codex 启动”并退出旧桌宠，再双击新目录的 `windows-companion/Start.vbs`。设置和缓存保存在安装目录外，无需清除，也不用退出 Codex。
-- **0.2.8 至 0.2.12 或 0.3.0 脚本独立包**可右键“检查更新”并点“立即更新”，也可双击与 `VERSION.txt` 同级的 `Update.vbs`。从 0.2.11 发起后续更新时，桌宠会等安装包校验通过才退出。
+- **0.2.8 至 0.2.12、0.3.0、0.3.1 脚本独立包**可右键“检查更新”并点“立即更新”，也可双击与 `VERSION.txt` 同级的 `Update.vbs`。从 0.2.11 发起后续更新时，桌宠会等安装包校验通过才退出。
 
 从 0.2.12 发起的更新和新版离线修复包使用 .NET 校验，免去对 `Get-FileHash` 的依赖。旧更新器若找不到该命令，请按上面的旧版修复或新目录安装步骤操作。下载 ZIP 中断后，只有已拿到 GitHub 校验文件时才会提示选择本地 ZIP。校验不通过请重新下载，勿改校验文件。
 

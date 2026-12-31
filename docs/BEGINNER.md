@@ -1,8 +1,6 @@
 # 燕小北桌宠：第一次安装，从这里开始
 
-本分支的 0.3.2 尚未发布。下载链接指向 0.3.1 正式版。
-
-燕小北是个人制作的非官方桌宠。[0.3.1 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 提供 Windows EXE、Mac 应用、兼容脚本和原生素材。
+燕小北是个人制作的非官方桌宠。[0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Windows EXE、Mac 应用、兼容脚本和原生素材。
 
 解压脚本、源码或原生素材包后，双击根目录的 START-HERE.html 可离线阅读本指南。VERSION.txt 记录共享脚本版本。想先看看安装向导、任务面板和诊断窗口，请打开[界面图解](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/PREVIEW.md)。
 
@@ -12,7 +10,7 @@
 - 只想给 Codex 自带桌宠换成燕小北，不要额外额度面板：下载 bjut-yanxiaobei-native.zip。Windows / 兼容的 Mac 宿主使用同一份素材。
 - Mac 用户按 C1 选择适合自己芯片的 DMG 或应用 ZIP。想从源码构建，请下载 bjut-yanxiaobei-macos.zip，按 C2 从源码构建。
 - 想改代码时，下载 bjut-yanxiaobei-codex-pet.zip。
-- Windows 0.2.6 和 0.2.7 的用户请点“暂时忽略”，不要点“立即更新”。升级到正式版请下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.1.zip)，按第四步修复。新安装不需要这个包。
+- Windows 0.2.6 和 0.2.7 的用户请点“暂时忽略”，不要点“立即更新”。升级到正式版请下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)，按第四步修复。新安装不需要这个包。
 
 这些包互不依赖。不要把旧的 CodexQuotaPet.zip、YanXiaoBeiPrivatePet.zip 当成最新版，也不要混合不同版本中的文件。
 
@@ -38,12 +36,12 @@
 
 ### 安装 Windows EXE
 
-Windows x64 请选择 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64-Setup.exe) 或 [便携版 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64.zip)。程序尚未签名，请先确认来源，并对照 [SHA256 校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/SHA256SUMS.txt) 核对下载文件。安装、更新和卸载需要 .NET Framework 4.8。
+Windows x64 请选择 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) 或 [便携版 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip)。程序尚未签名，请先确认来源，并对照 [SHA256 校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) 核对下载文件。安装、更新和卸载需要 .NET Framework 4.8。
 
 已在使用 EXE 的用户可以右键选择“检查更新”，若有更高的兼容版本，请确认目标后点“立即更新”。便携版更新后仍可免安装使用。
 
 1. 正在使用脚本版或 beta 版时，请右键关闭旧桌宠，无需退出 Codex 或清除设置。脚本版原地升级只更新脚本。切换为 EXE 需要手动运行安装程序或打开便携版。想让安装版跟随 Codex 启动，请在向导中勾选“由安装版跟随 Codex 启动”。
-2. 双击 YanXiaoBei-0.3.1-win-x64-Setup.exe，核对跟随和快捷方式选项后安装。希望免安装时，将 YanXiaoBei-0.3.1-win-x64.zip 完整解压到独立目录，双击 YanXiaoBei.exe。两种方式任选一种。
+2. 双击 YanXiaoBei-0.3.2-win-x64-Setup.exe，核对跟随和快捷方式选项后安装。希望免安装时，将 YanXiaoBei-0.3.2-win-x64.zip 完整解压到独立目录，双击 YanXiaoBei.exe。两种方式任选一种。
 3. 启动后核对位置、面板开关和跟随选择。已有设置会自动沿用。接下来直接看第三步，跳过下面的脚本版操作。
 
 从 rc.3 起，试用其他 EXE 时会保留原来有效的跟随入口。若要切换，0.3.2 起可右键目标 EXE 桌宠，选择“切换到当前副本跟随”。该项只在检测到其他有效跟随入口时显示。脚本版和旧版仍可先关闭跟随，等待至少 3 秒再开启。
@@ -143,8 +141,8 @@ Mac 原生宿主未在本次发布中实测。如果客户端没有 Pets / 桌�
 
 点屏幕左上角苹果菜单 → 关于本机。需要 macOS 13 或更新版本。Apple M 系列芯片选 arm64，Intel 处理器选 x64。先安装并登录 Codex。
 
-- Apple M 系列选 [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/bjut-yanxiaobei-macos-0.3.1-arm64.dmg)，Intel 选 [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/bjut-yanxiaobei-macos-0.3.1-x64.dmg)。也可在发布页下载同架构的应用 ZIP，解压后复制完整应用。应用自带运行环境。正式版源码 ZIP 请看 C2。
-- 已安装 0.3.0、rc.1、rc.2、rc.3 或 beta.4 时，右键选择“检查更新”，确认目标为 0.3.1 后点“立即更新”。
+- Apple M 系列选 [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg)，Intel 选 [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg)。也可在发布页下载同架构的应用 ZIP，解压后复制完整应用。应用自带运行环境。正式版源码 ZIP 请看 C2。
+- 已安装 0.3.0、0.3.1、rc.1、rc.2、rc.3 或 beta.4 时，右键选择“检查更新”，确认目标为 0.3.2 后点“立即更新”。
 - 若需要手动升级，先关闭旧桌宠，保留旧应用和个人设置。双击新 DMG 内的应用，核对原安装位置和版本，选择“升级并启动”。如果两个应用程序目录都有桌宠或同名应用不匹配，请先备份并核实，避免直接覆盖。
 - 首次安装时，双击 DMG，将完整的 BJUT YanXiaoBei.app 拖到 /Applications 或个人目录 ~/Applications。也可以在映像内双击应用，按提示复制到个人目录。启动安装好的应用后，请检查位置、面板和登录项，再推出磁盘映像。
 - 从 0.3.1 起，还可打开映像或解压目录中的应用，点“选择文件夹…”指定本机可写目录。需要移动时，先退出桌宠，用访达移动整个应用，再从新位置打开。跨卷迁移时核实原位置已没有旧副本，再确认“使用当前位置”。移动后请核对登录项。
@@ -249,18 +247,18 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 Windows EXE 和安装好的 Mac 应用发现新版后，点“立即更新”才开始下载，下载期间可取消。Windows EXE 使用新版 Setup 和 SHA256SUMS.txt，Mac 使用匹配芯片的 DMG 和同名 .dmg.sha256。校验通过后原地替换并重启，保留设置。替换或启动失败会尝试回滚。Mac 源码运行和 0.2.12 应用只会打开发布页。
 
-### Windows 旧版怎么升到 0.3.1？
+### Windows 旧版怎么升到 0.3.2？
 
-Windows EXE 0.3.0、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查更新”，核实目标为 0.3.1 再点“立即更新”。beta.1、beta.2 或需要手动升级时，请右键关闭桌宠，运行新版 Setup 或解压便携包到新目录。请保留原来的设置。
+Windows EXE 0.3.0、0.3.1、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查更新”，核实目标为 0.3.2 再点“立即更新”。beta.1、beta.2 或需要手动升级时，请右键关闭桌宠，运行新版 Setup 或解压便携包到新目录。请保留原来的设置。
 
-先看原安装目录里的 VERSION.txt。0.2.8 及以上的旧版独立包用户可以右键“检查更新”并点“立即更新”，或双击根目录 Update.vbs。更新完成后请确认 VERSION.txt 为 0.3.1。脚本版更新后仍使用 Start.vbs，改用 EXE 需手动运行 Setup。从 0.2.11 起，桌宠会等到新版下载完并通过校验后才退出。
+使用 Windows 脚本独立包时，先看原安装目录里的 VERSION.txt。0.2.8 至 0.2.12、0.3.0、0.3.1 用户可以右键“检查更新”并点“立即更新”，或双击根目录 Update.vbs。更新完成后请确认 VERSION.txt 为 0.3.2。脚本版更新后仍使用 Start.vbs，改用 EXE 需手动运行 Setup。从 0.2.11 起，桌宠会等到新版下载完并通过校验后才退出。
 
 从 0.2.12 发起更新时，窗口会提示下载、校验、安装和启动进度。如果下载中断后提示选择 ZIP，可以选同一版本的 bjut-yanxiaobei-windows.zip。若提示未确认启动，先保留提示中的备份，打开 Codex，再双击 windows-companion/Start.vbs。
 
 如果是 0.2.6 或 0.2.7，请不要点“立即更新”。旧更新器可能会遇到“目录正在使用”或“找不到 Get-FileHash”。请按以下步骤操作。
 
-- 在旧版提示中点“暂时忽略”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.1.zip)，完整解压到旧安装目录之外的新文件夹。保留里面的 ZIP，不用再次解压。
-- 双击 Repair.cmd。选中旧版的 bjut-yanxiaobei-windows 文件夹，里面应有 VERSION.txt、Update.vbs 和 Uninstall.vbs。若自行修改过同名程序或文档，请先备份。
+- 在旧版提示中点“暂时忽略”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)，完整解压到旧安装目录之外的新文件夹。保留里面的 ZIP，不用再次解压。
+- 右键关闭旧桌宠，保留 Codex 运行。若自行修改过同名程序或文档，请先备份。双击 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。
 - 核对路径和版本后点“是”。无需退出 Codex，个人设置会保留。成功后仍从原来的位置启动。
 
 如果修复工具无法识别旧目录，保留旧目录，将修复包内的 bjut-yanxiaobei-windows.zip 完整解压到另一个新文件夹。若旧桌宠仍能运行，先关闭它的“跟随 Codex 启动”并退出，再双击新目录的 windows-companion/Start.vbs。需要跟随时在新版重新开启。

@@ -1,7 +1,5 @@
 # 安装与使用
 
-本分支的 0.3.2 尚未发布。下载链接指向 0.3.1 正式版。
-
 [返回首页](../README.md)
 
 0.3.2 的 Windows EXE 可从“显示与提醒”调整缩放、隐藏标题或开启系统完成通知。跟随切换失败时请核对原入口，必要时重新打开旧副本或重新登录 Windows。原版快捷方式恢复后，之前已退出的观察进程不会被强行启动。
@@ -12,7 +10,7 @@
 
 本项目为个人制作。只想换 Codex 自带桌宠外观：选原生素材版；要同时看额度和任务，按系统选 Windows 或 macOS 增强版。三种版本互不依赖，不需要都安装。
 
-[0.3.1 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 提供 Windows x64、Apple Silicon 和 Intel 的安装包、便携包及校验文件，同时保留 Windows 脚本包和 Mac 源码包。正在使用 Windows EXE 或已安装的 Mac 应用（0.3.0、rc.1 至 rc.3）时，右键“检查更新”，核实目标为 0.3.1 后点“立即更新”。无需先卸载。
+[0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Windows x64、Apple Silicon 和 Intel 的安装包、便携包及校验文件，同时保留 Windows 脚本包和 Mac 源码包。正在使用 Windows EXE 或已安装的 Mac 应用（0.3.0、0.3.1、0.3.0-rc.1 至 rc.3）时，右键“检查更新”，核实目标为 0.3.2 后点“立即更新”。无需先卸载。
 
 [查看安装和卸载界面](PREVIEW.md) · [Mac 安装、升级与构建](MACOS.md)。下面的 PowerShell 和 VBS 命令仅用于 Windows。
 
@@ -62,10 +60,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 ## Windows EXE
 
-下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/YanXiaoBei-0.3.1-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/SHA256SUMS.txt) 校验。程序适用于 Windows x64，内置 .NET 10 和 Node.js。安装、更新和卸载需系统提供 .NET Framework 4.8，更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
+下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) 校验。程序适用于 Windows x64，内置 .NET 10 和 Node.js。安装、更新和卸载需系统提供 .NET Framework 4.8，更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
 
 1. 保持 Codex 运行，右键关闭旧桌宠。脚本版自动更新仅替换脚本，切换到 EXE 时需要手动安装一次。
-2. **安装版**运行 `YanXiaoBei-0.3.1-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
+2. **安装版**运行 `YanXiaoBei-0.3.2-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
 3. 位置、面板开关和跟随选择沿用同一用户的 `%LOCALAPPDATA%\BJUT-YanXiaoBei`。不必删除旧程序或清除设置。升级后请从右键菜单核实跟随选择和诊断中的版本号。
 4. 以后从右键选择“检查更新”，发现更高正式版后点“立即更新”。安装版和便携版都使用同一份 Setup 和 `SHA256SUMS.txt`，只更新各自的程序文件。不要用 `Update.vbs` 更新 EXE。
 5. 卸载安装版时，关闭桌宠后从 Windows“设置 → 应用 → 已安装的应用”中选择燕小北。默认保留个人设置。移走便携版前，若它正在跟随，请先取消跟随，等待至少 3 秒再关闭桌宠。
@@ -142,13 +140,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 | `autostart-configured.flag` | 记住已做过跟随开关选择，避免关闭后被下次启动重置 |
 | `update-preferences.json` | 被忽略的 GitHub Release 版本号 |
 
-使用 Windows 0.2.8 至 0.2.12 或 0.3.0 脚本独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 起，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
+使用 Windows 0.2.8 至 0.2.12、0.3.0、0.3.1 脚本独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 起，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
 
 从 0.2.12 发起的更新会显示各阶段进度。网络短暂中断时会自动重试。已拿到官方校验文件但 ZIP 下载失败时，可以选择同版本的本地 Windows ZIP。校验未通过请重新下载。更新程序会等待新版窗口启动确认，超时会提示旧文件备份位置。若没有看到桌宠，请打开 Codex，再双击 `windows-companion/Start.vbs`。保留备份直到确认运行正常。
 
 遇到持续离线或任务不刷新时，右键“运行诊断”，根据提示检查环境后点“重新检测”。Windows 会请求 GitHub 的公开发布列表。只在主动点击“复制诊断报告”时写入剪贴板。
 
-**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.1/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.1.zip)并完整解压到旧目录之外。保留内层 ZIP，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.3.1。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
+**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”，不要点“立即更新”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)并完整解压到旧目录之外。保留内层 ZIP。关闭旧桌宠，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.3.2。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
 
 0.2.9 起，只有独立的 Windows 安装目录可以原地安装 Windows 更新。若从 Git 仓库或完整多平台源码包运行，桌宠仍会检查更新，点击“立即更新”会提示并打开发布页。请通过 Git 更新源码，或把 Windows ZIP 解压到独立目录。
 

@@ -2,9 +2,9 @@
 
 当前源码 **0.3.2**。本包供自行构建使用。Mac 版本见 `macos-companion/package.json`，根目录 `VERSION.txt` 记录共享脚本版本 0.3.2。双击根目录 **START-HERE.html** 阅读分步指南，Mac 应用版说明见 `macos-companion/START-HERE.html`。
 
-**直接使用应用**时可在 [v0.3.1 正式版发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.1) 下载对应芯片的 DMG 或完整应用 ZIP。Apple Silicon 选 `arm64`，Intel 选 `x64`，对照 `SHA256SUMS.txt` 校验后安装。无架构后缀的 `bjut-yanxiaobei-macos.zip` 是本源码包。
+**直接使用应用**时可在 [v0.3.2 正式版发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 下载对应芯片的 DMG 或完整应用 ZIP。Apple Silicon 选 `arm64`，Intel 选 `x64`，对照 `SHA256SUMS.txt` 校验后安装。无架构后缀的 `bjut-yanxiaobei-macos.zip` 是本源码包。
 
-已安装 0.3.0、beta.4、rc.1、rc.2 或 rc.3 的用户可右键选择“检查更新”，核对目标为 0.3.1 后点“立即更新”。没有提供应用内更新时，退出旧桌宠，保留原应用与设置，打开新 DMG 或完整解压的应用 ZIP 中的 `BJUT YanXiaoBei.app`，核对版本和安装位置后选“升级并启动”。
+已安装 0.3.0、0.3.1、beta.4、rc.1、rc.2 或 rc.3 的用户可右键选择“检查更新”，核对目标为 0.3.2 后点“立即更新”。没有提供应用内更新时，退出旧桌宠，保留原应用与设置，打开新 DMG 或完整解压的应用 ZIP 中的 `BJUT YanXiaoBei.app`，核对版本和安装位置后选“升级并启动”。
 
 个人制作，非官方产品。要求 macOS 13+ 和已登录的 Codex。默认使用本地临时签名，Developer ID 签名、Apple 公证、登录项实机验收待完成。遇到系统拦截时先核验来源，不要绕过 Gatekeeper。
 
@@ -16,7 +16,7 @@
 4. 从 `dist` 打开 DMG，双击完整的 **BJUT YanXiaoBei.app**，选择“安装并启动”安装到 `~/Applications`，或点“选择文件夹…”指定本机可写目录。若存在两份应用或同名应用不匹配，先备份并核对，避免直接覆盖。启动后核实面板、连接设置和登录项，再推出映像。以后更换位置请先退出，移动整个应用，再从新位置打开。跨卷迁移请按 `docs/MACOS.md` 核对位置。
 5. 连接失败可右键选择 Codex 应用和 CLI，或运行诊断。不要上传登录文件。
 
-从自行构建的 0.2.12 旧应用切换到新版时，请先关闭旧登录项并退出桌宠，将原应用移到上述两个目录之外备份，再按首次安装步骤操作。保留数据目录以沿用原设置。
+从自行构建的 0.2.12 旧应用切换到新版时，请先关闭旧登录项并退出桌宠，将原应用移到安装目录以外的备份文件夹，例如用户目录下的“燕小北旧版备份”，再按首次安装步骤操作。保留数据目录以沿用原设置。
 
 任务活动只跟踪 Codex，删除或归档的会话会从列表中移除。仅有周额度的 Pro 账号在 5H 行显示“∞ 无 5H 限制”，7D 行和菜单栏显示剩余周额度。新安装默认跟随 Codex 显示，打包应用首次运行会尝试设置登录项。观察到 Codex 退出后桌宠会退出。
 
