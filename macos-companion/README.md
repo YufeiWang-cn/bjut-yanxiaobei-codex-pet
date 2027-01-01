@@ -61,6 +61,8 @@ Apple Silicon 和 Intel 两种芯片分别验证从 beta.4、rc.1 至 rc.3、0.3
 
 ## English
 
+[Installation](../docs/MACOS.md#english) · [FAQ](../docs/FAQ.en.md) · [Architecture](../docs/ARCHITECTURE.en.md) · [Release checks](../docs/RELEASE.en.md)
+
 Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Open the menu bar icon to show the pet if it is hidden. Choose the installed Codex.app or ChatGPT.app and a trusted CLI executable. If no desktop client is selected, following an independent CLI shows the pet while that CLI runs and hides it on exit. The installed app can launch at login. Local settings are in mac-settings.json under ~/Library/Application Support/BJUT-YanXiaoBei. Quit before moving the complete app and reopen it in its new location to confirm the registration. Do not disable Gatekeeper.
 
 The pet targets macOS 13 or later. Check About This Mac and choose arm64 for Apple silicon or x64 for Intel. Check [current ChatGPT requirements](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app) separately. If no compatible desktop app is available, choose a working signed-in Codex CLI. Desktop links and app following require a compatible client. [Intel support dates](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex) apply to the host and CLI.

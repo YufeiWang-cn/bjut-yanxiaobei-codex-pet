@@ -4,6 +4,22 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const vm = require('node:vm');
+const {fixtureMain} = require('./main-fixture.cjs');
+
+function installationContext({app,dialog,maintenance,execute,savePosition,stopBridge},language='zh-CN'){
+  const {context}=fixtureMain({maintenance});
+  Object.assign(context,{hooks:{app,dialog,execute,savePosition,stopBridge,language}});
+  vm.runInContext(`
+    Object.assign(app,hooks.app);
+    Object.assign(dialog,hooks.dialog);
+    prefs.language=hooks.language;
+    if(hooks.execute)execute=hooks.execute;
+    if(hooks.savePosition)savePosition=hooks.savePosition;
+    if(hooks.stopBridge)stopBridge=hooks.stopBridge;
+  `,context);
+  return context;
+}
 const {
   filename, installed, identity, prepare, install, swap, cleanup, acknowledge, validRoot,
   uninstall, clearData, withDmg, findUpgrade, prepareUpgrade, handoff,locate,bound
@@ -178,12 +194,9 @@ test('default installation is recognized once and a portable app cannot register
 });
 
 test('native install dialog routes default, custom, cancellation, portable, and confirmed adoption separately',async()=>{
-  const main=await fs.readFile(path.join(__dirname,'..','main.cjs'),'utf8');
-  const source=main.slice(main.indexOf('function t(source,values)'),main.indexOf('async function uninstallApp()'));
   async function run(choice,{canceled=false,canAdopt,active,english=false}={}){
     const calls=[];
-    const ctx={
-      translate:require('../ui/locale.js').translate,prefs:{language:'zh-CN'},local:version,dataRoot:'preferences',packagedMac:true,process:{argv:[]},
+    const ctx=installationContext({
       app:{quit:()=>calls.push('quit'),releaseSingleInstanceLock:()=>calls.push('release')},
       dialog:{
         showMessageBox:async({buttons,message,detail})=>{
@@ -201,7 +214,7 @@ test('native install dialog routes default, custom, cancellation, portable, and 
         showErrorBox:assert.fail
       },
       maintenance:{
-        current:'bundle',personal:'default',findUpgrade:async()=>null,
+        defaultData:'preferences',current:'bundle',personal:'default',findUpgrade:async()=>null,
         locate:async(_target,_version,{adopt})=>{
           if(adopt){assert.equal(adopt,canAdopt);calls.push('adopt');return {active:{}};}
           return {active,canAdopt};
@@ -209,8 +222,8 @@ test('native install dialog routes default, custom, cancellation, portable, and 
         install:async(_target,_version,root)=>{calls.push(root);return 'target';}
       },
       execute:async(command,args)=>{assert.equal(command,'/usr/bin/open');assert.deepEqual([...args],['-n','target',...(english?['--args','--pet-language=en']:[])]);calls.push('open');}
-    };
-    const managed=await require('node:vm').runInNewContext(source+'\nofferInstall().then(installedBundle)',ctx);
+    });
+    const managed=await vm.runInContext('offerInstall().then(installedBundle)',ctx);
     return {calls,managed};
   }
   assert.deepEqual(await run('Install and open',{english:true}),{calls:['default','release','open','quit'],managed:false});
@@ -522,8 +535,6 @@ test('DMG attach failure never recursively removes a populated mount point', asy
 });
 
 test('localized macOS uninstall prompts retain the same keep, cancel and clear actions',async()=>{
-  const main=await fs.readFile(path.join(__dirname,'..','main.cjs'),'utf8');
-  const source=main.slice(main.indexOf('async function uninstallApp()'),main.indexOf('async function applyUpdate('));
   for(const language of ['zh-CN','en']){
     for(const [answers,expected] of [
       [[1],[]], [[2,0],[]],
@@ -531,9 +542,7 @@ test('localized macOS uninstall prompts retain the same keep, cancel and clear a
       [[2,1],['save','stop','trash','clear','quit']]
     ]){
       const calls=[],translate=require('../ui/locale.js').translate;
-      const ctx={
-        local:'0.3.3',dataRoot:'profile',activeInstallation:{},win:{},quitting:false,uninstalling:false,
-        installedBundle:()=>true,updateCheckPromise:null,t:key=>translate(language,key),
+      const ctx=installationContext({
         savePosition:()=>calls.push('save'),stopBridge:async()=>calls.push('stop'),
         app:{quit:()=>calls.push('quit')},
         dialog:{showMessageBox:async(_owner,options)=>{
@@ -545,11 +554,11 @@ test('localized macOS uninstall prompts retain the same keep, cancel and clear a
           return {response:answers.shift()};
         },showErrorBox:assert.fail},
         maintenance:{defaultData:'profile',current:'test.app',uninstall:async()=>{calls.push('trash');return {};},clearData:async()=>calls.push('clear')},
-      };
-      await require('node:vm').runInNewContext(source+'\nuninstallApp()',ctx);
+      },language);
+      await vm.runInContext('activeInstallation={};uninstallApp()',ctx);
       assert.deepEqual(calls,expected);
       assert.equal(answers.length,0);
-      assert.equal(ctx.uninstalling,false);
+      assert.equal(vm.runInContext('uninstalling',ctx),false);
     }
   }
 });

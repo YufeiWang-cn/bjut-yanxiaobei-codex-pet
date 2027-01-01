@@ -1,5 +1,7 @@
 # 更新记录
 
+**简体中文** · [English](docs/CHANGELOG.en.md)
+
 ## 0.3.3
 
 - 修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。将[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip)完整解压到旧目录外，保留内层 ZIP，关闭桌宠后运行 Repair.cmd。

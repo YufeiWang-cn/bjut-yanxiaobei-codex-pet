@@ -44,3 +44,5 @@
 Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Open Codex, install Node.js 22 or later, extract everything and start windows-companion/Start.vbs. Use Update.vbs for script updates or Uninstall.vbs to remove this copy. Keep settings when switching to the Windows EXE. See START-HERE.html for diagnostics, safe upgrades from 0.2.6 or 0.2.7 and removal.
 
 [View the English preview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/images/desktop-banner-en.png) or open `docs/images/desktop-banner-en.png` offline. Tasks and quota use sample data.
+
+For detailed instructions in this archive, open `docs/INSTALL.en.md`, `docs/FAQ.en.md` or `docs/CHANGELOG.en.md`. See the [English overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/README.en.md) for all downloads and previews. The MIT license covers the code. Character artwork is excluded.

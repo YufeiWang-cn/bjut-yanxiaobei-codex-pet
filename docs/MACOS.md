@@ -249,3 +249,163 @@ Open the DMG or extract the app ZIP. Open BJUT YanXiaoBei.app, select English in
 Drag the pet to move it. Right-click to show or hide quota and tasks, change scale, hide task titles or quit. Select a task to request its original conversation in a compatible desktop client. The 5H and 7D bars show remaining quota. For a weekly-only plan the 5H row says there is no separate five-hour limit. No quota data means the service has not provided a usable figure.
 
 Use Run diagnostics to check the data service, task signals, quota and updates. If data is missing, verify your Codex sign-in, CLI and permissions first. Retry after reconnecting. Check the network and proxy for a GitHub timeout. Review any copied report before sharing. Enable completion notifications only if you want them and allow them in system settings.
+
+[Home](README.en.md) · [FAQ](FAQ.en.md) · [Privacy](PRIVACY.md#english) · [Releases](RELEASE.en.md) · [简体中文](#macos-安装与使用)
+
+### 1. Check your Mac and host
+
+Choose the matching CPU in **About This Mac**. A complete app includes Electron and needs no separate Node.js, terminal or API key. See [Electron 44 requirements](https://www.electronjs.org/docs/latest/breaking-changes/#removed-macos-12-support). The pet requires macOS 13 or later. Check your host separately. The ChatGPT desktop app requires macOS 14 or later and OpenAI lists January 15, 2027 for Intel Mac desktop and CLI support. Use a compatible signed-in CLI if needed.
+
+Choose English or Simplified Chinese during installation or from **语言 / Language**. Simplified Chinese is the default. Switching preserves position, panels and tasks. Session titles, system messages and notes supplied in one language retain their original wording.
+
+### 2. Download, install or upgrade
+
+| Processor | Recommended | App ZIP | DMG verification |
+| --- | --- | --- | --- |
+| Apple Silicon | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.zip) | [arm64 checksum](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg.sha256) |
+| Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.zip) | [x64 checksum](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg.sha256) |
+
+Keep the DMG and its matching checksum together. Run the command for your processor. Expect `OK`. Download both files again if verification fails.
+
+```sh
+# Apple Silicon
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.3-arm64.dmg.sha256
+# Intel
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.3-x64.dmg.sha256
+```
+
+For a ZIP type `shasum -a 256 ` with a trailing space, drag the ZIP into Terminal and press Return. Compare the entire result with its entry in [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt), ignoring case. Checksums show file integrity only. The default build uses ad hoc signing without Developer ID or Apple notarization. If macOS blocks launch, check the source and processor, review and build the source locally or wait for a signed, notarized release. Keep Gatekeeper and quarantine protections enabled.
+
+1. Open the DMG or extract the entire ZIP. Drag **BJUT YanXiaoBei.app** to `/Applications` or `~/Applications` with its original name.
+2. Open it at the installed location. Alternatively, open the app inside the image or extracted folder and choose **Install and open** for `~/Applications`, **Choose folder…** for another writable location or the one-time run option to try it.
+3. Check the pet or menu bar icon, position, panels and connection. Eject the image after launching the installed app or quitting a trial. Login startup, in-app replacement and menu removal require an installed copy.
+
+| Previous installation | Upgrade path |
+| --- | --- |
+| 0.3.0–0.3.2 or rc.1–rc.3 | Check for updates, verify the stable target and choose **Update now**. Wait for verification, replacement and restart without uninstalling |
+| Installed beta.4 | Check directly for stable. If no update button appears or replacement fails, upgrade manually |
+| Self-built 0.2.12 | Disable the old login entry and quit. Back up the entire old app outside both Applications folders and install afresh |
+| Source or one-time run | Updates open Releases. Quit, retain preferences and install as above |
+
+For a manual upgrade quit and keep the original app and preferences in place. Verify the new download. Open the new bundle inside the image or extracted folder. Check the existing version, path and target before selecting **Upgrade and open**. Verify position, panels, connection and login item after launch. The installer checks registration, app identity, CPU, signing and version at standard locations. If multiple copies, mismatched names or permissions prevent the upgrade, back up and resolve the conflict first.
+
+From 0.3.1 the chosen directory receives a single `BJUT YanXiaoBei.app`. For example, choosing `/Volumes/Data` gives `/Volumes/Data/BJUT YanXiaoBei.app`. Avoid the filesystem root, links, Trash, read-only media, temporary app translocation locations and other bundles. To move, disable the login item, quit and move the intact app in Finder without renaming it. Reopen after a same-volume move and check login. For a different volume or file identity, confirm the old copy is gone and choose **Use current location**. A copy with an existing original or unconfirmed new location can run temporarily only. Updates and removal require a verified current app.
+
+### 3. Build from source
+
+The [stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) includes `bjut-yanxiaobei-macos.zip` for local builds. Installed users can skip source downloads. See [Release checks](RELEASE.en.md) for both architectures.
+
+In a full repository after modifying `shared/bridge/`, run `node scripts/Sync-Bridge.cjs` and `node macos-companion/scripts/prepare-assets.cjs` from the root. Skip that step in the standalone Mac archive. Install [Node.js 22.12+ and npm](https://nodejs.org/en/download). Initial setup contacts npm and Electron download services. Extract the archive. In Terminal type `cd `, drag in the `macos-companion` folder and press Return.
+
+```sh
+npm ci
+npm run prepare-assets
+npm test
+```
+
+| Output | Apple Silicon | Intel |
+| --- | --- | --- |
+| App only | `npm run pack:arm64` | `npm run pack:x64` |
+| DMG and ZIP | `npm run dist:arm64` | `npm run dist:x64` |
+
+Find the app under `macos-companion/dist`. Follow section 2. Local builds produce separate `.dmg.sha256` and `.zip.sha256` files. Published ZIP checksums are in `SHA256SUMS.txt`. Building does not publish to GitHub.
+
+Maintainers can specify a Developer ID Application identity in `YXB_MAC_IDENTITY`. Set `YXB_MAC_NOTARIZE=1` and configure local notarization credentials as required by electron-builder for notarization. The build checks team identity and, when enabled, the notarization ticket. The repository includes no certificates or keys. Verification with a real certificate remains pending.
+
+### 4. Run from source
+
+```sh
+# Foreground, live connection. Keep Terminal open.
+npm start
+
+# Demo without account access, opening real tasks or changing startup.
+npm run demo
+
+# Background launch after installing dependencies.
+chmod +x Start.command
+./Start.command
+```
+
+Quit an existing instance via the menu bar first. `Start.command` briefly opens Terminal. Close it after the startup message. The launcher leaves dependencies and system protections alone and writes `launcher.log` under local data. Use the packaged app for a terminal-free launch.
+
+### 5. Connect and configure paths
+
+1. Confirm Codex can run tasks while signed in. Choose the actual Codex.app or compatible app in the menu.
+2. Choose a trusted CLI executable supporting app-server. Avoid app folders, Windows EXEs and unfamiliar scripts.
+3. Locate the CLI with `command -v codex`. Use **Go to Folder** in the file picker. Finder may have a different PATH. Detection includes common Homebrew and user paths, but client layouts vary.
+4. Selecting a path reconnects automatically. You can also reconnect the data bridge manually.
+
+Diagnostics show installation, login, following, heartbeat, quota time, host, bridge, tasks, folder permissions and the latest update result. Run a fresh update check first if required. Select **Check again** after repairs and review copied reports.
+
+Source and app share preferences. Open the local configuration folder from the menu. Quit and back up `~/Library/Application Support/BJUT-YanXiaoBei/mac-settings.json` before editing. The following paths are examples.
+
+```json
+{
+  "quotaVisible": true,
+  "tasksVisible": false,
+  "followCodex": true,
+  "launchAtLogin": true,
+  "notify": false,
+  "codexApp": "/Applications/Codex.app",
+  "codexExecutable": "/opt/homebrew/bin/codex",
+  "codexHome": "/Users/your-name/.codex",
+  "logRoot": "/Users/your-name/Library/Logs/Codex"
+}
+```
+
+Use verified absolute paths. Settings do not expand `~`. Leave `codexHome` and `logRoot` blank for detection. Nonempty settings override `CODEX_APP_PATH`, `CODEX_EXE`, `CODEX_HOME` and `CODEX_LOG_DIR`. Keep `YANXIAOBEI_DATA_DIR` outside public repositories.
+
+Upgrades preserve position, switches, paths and unknown fields. `mac-settings.json.bak` retains the last valid settings. A failed read attempts backup recovery and preserves the damaged file. If both fail, writes pause. Quit and back up both files before repairs. `mac-installation.json` records the path, filesystem identity, version and signing team. Only grant access needed for Codex tasks and quota. Ordinary ChatGPT activity is excluded and needs no accessibility permission.
+
+### 6. Everyday controls
+
+The [preview](PREVIEW.en.md) uses sample data. Drag the pet or a panel header. Monitor changes clamp the window to the work area. Double-click activates the selected app. macOS chooses the window. Task rows need a compatible local protocol handler. Expand or collapse from the task summary. The quota × hides only that panel. The tray and context menus control visibility, refresh, alert clearing, diagnostics, paths, reconnection and exit. Closing the pet stops its bridge and leaves Codex running.
+
+Choose 80%, 100% (default) or 120% scale. Hiding titles replaces them with numbers and hides titles in new notifications. Notifications default off and require OS permission. In-app alerts remain available. On weekly-only Pro plans, check the 7D row and menu bar. Open the guide entry for offline help, also available at `macos-companion/START-HERE.html` in source.
+
+Logical sizes are 132 × 182 for the pet, 410 × 190 with quota, 410 × 256 with tasks and 410 × 382 with both. Hover over truncated titles and scroll tasks. Small work areas may require higher resolution. Fullscreen and Spaces behavior depends on macOS. Recover the window through the menu bar. No extra permanent Dock icon is needed.
+
+### 7. Two independent startup options
+
+- Visibility follows the selected app once per second by default. When enabled the pet waits hidden for Codex. Disabling it stops automatic hiding. Observing the selected desktop app exit ends the pet even with following disabled. The pet never starts Codex for you. CLI-only following hides the pet when the independent CLI exits.
+- Packaged apps try to enable launch at login on first use. Source and demo runs disable it. Keep the app in a permanent location and test the actual login item after signing in again. A checked menu item alone is inconclusive. See the [Electron login-item documentation](https://www.electronjs.org/docs/latest/api/app#appsetloginitemsettingssettings-macos-windows).
+- To wait for Codex after login, enable both. Existing choices persist. Add a trusted installed app manually in Login Items if needed. Avoid adding source launchers. Disable the old item before moving and restore it afterwards.
+
+### 8. Data and status limitations
+
+Shared lifecycle handling covers completion, aborts, late events, approvals and alert expiry. After 15 seconds without activity heartbeats the pet shows offline and stops thinking until reconnection. Reduce Motion stops frame animation while text stays current.
+
+Only Codex desktop events and recently discovered local top-level sessions are included. Deleted and archived tasks disappear. Without logs, sessions primarily identify starts, completions and aborts. Approvals, failures, remote tasks and missing local files may be incomplete. Counts can differ from the sidebar.
+
+Quota pushes apply immediately. Polling runs every 20 seconds during activity or 60 seconds when idle, with a combined check on task completion. Metadata refreshes every 20 seconds and status every second. Manual refresh shows progress. Failure keeps the previous reading with an error and timestamp. Reset `--` is unknown and `×0` is zero. Neither redeems a reset.
+
+### 9. Updates
+
+Startup and manual checks use the system proxy. From 0.3.1 stable builds query the latest stable release and try the list after 2.5 seconds. Candidates query the list directly and accept newer candidates or stable releases. Stable clients accept newer stable releases only. Branch commits and CI artifacts remain separate.
+
+From 0.3.3 summaries include up to five distinct highlights. The app verifies processor-specific assets. Slow or unavailable APIs trigger a feed fallback. Stable builds ask for manual review on feed-only evidence. Candidates may check the checksum and DMG headers. Installed apps download the matching `.dmg.sha256` and DMG after confirmation. Cancel from the menu while downloading. After verification the app replaces itself and restarts, retaining user data and the previous app until the new UI is ready. Failure triggers a rollback attempt.
+
+Source, one-time and 0.2.12 runs open [Releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). For failures check write access, architecture, complete release assets and diagnostics.
+
+### 10. Removal and preferences
+
+Choose uninstall from the pet or menu bar and keep settings by default. Removal disables login startup, moves only the current installed app to Trash and clears registration. After returning to a backup, recheck both switches. macOS does not automatically restore the earlier login item.
+
+With the default data folder, separate confirmation permanently removes known preferences, backups and caches shared with source runs. Unknown files remain. Keep settings when removing just an older source copy.
+
+For the standalone source archive quit and double-click `Uninstall.command` at the root. It targets `macos-companion` and matching launchers, keeping shared docs, other platforms and personal files. Handle installed apps separately. Git repositories and worktrees reject this action. Preview with `Uninstall.command --dry-run`. Leave Codex, `.codex`, accounts and tasks alone.
+
+### 11. Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| Missing node or npm | Version and PATH in a fresh terminal |
+| Failed downloads | Network, HTTPS source and disk space. Keep the lockfile |
+| Launch fails | macOS 13+, CPU, full app copy and system messages |
+| Connection fails | Sign-in, CLI path, app-server support and reconnection |
+| Task link fails | Protocol registration, client version and local access |
+| Missing pet | Menu bar recovery and visibility settings |
+| Terminal remains open | Use the app or background launcher instead of `npm start` |
+| No notifications or startup | Permissions, signing, location and actual login tests |
+
+Report the OS, processor, Codex version, reproduction steps and redacted errors. Omit raw sessions, caches, personal paths and tokens. See [Tests and previews](ARCHITECTURE.en.md#tests-and-previews).

@@ -1,5 +1,7 @@
 # 常见问题
 
+**简体中文** · [English](FAQ.en.md)
+
 [English guide](BEGINNER.md#english)
 
 [返回首页](../README.md) · [查看诊断、更新和卸载界面](PREVIEW.md)
@@ -20,7 +22,7 @@
 
 ### 为什么原生版没有额度？
 
-`pet.json` 和精灵图只定义外观，不能给官方宿主增加自定义额度面板。需要本项目的额度和任务增强功能，请按系统选择 Windows 或 macOS 增强版。
+`pet.json` 和精灵图只定义外观，不能给官方宿主增加自定义额度面板。需要本项目的额度和任务增强功能，请按系统选择 Windows、macOS 或 Linux 增强版。
 
 ### 适配 Mac 吗？
 

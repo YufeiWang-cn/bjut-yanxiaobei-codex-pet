@@ -1,5 +1,7 @@
 # 安装与使用
 
+**简体中文** · [English](INSTALL.en.md)
+
 [English guide](BEGINNER.md#english) · [中文界面](PREVIEW.md#切换语言) · [English screenshots](README.en.md#switch-languages)
 
 从 v0.3.3 起，增强版可切换语言。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。原生素材包没有独立菜单。

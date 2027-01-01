@@ -1,6 +1,6 @@
 # 隐私与本地数据
 
-[English guide](BEGINNER.md#english)
+[English privacy details](#english) · [English guide](BEGINNER.md#english)
 
 [返回首页](../README.md)
 
@@ -67,3 +67,53 @@ Mac 源码首次 npm 安装和 Electron 构建需要从软件分发服务下载�
 ## English
 
 YanXiaoBei reads local task metadata, session status and account quota through Codex. Titles and IDs may appear in the local state files. Hiding titles changes what is displayed. It does not erase the underlying data. Language changes are local. Update checks and some diagnostics contact GitHub. Review a copied report before sharing. Do not send login files, session logs, full paths or unredacted screenshots. Other copies under the same account may share preferences and cached data. Keep settings during removal if you still need them.
+
+[Home](README.en.md) · [Screenshots](PREVIEW.en.md) · [FAQ](FAQ.en.md) · [简体中文](#隐私与本地数据)
+
+### Before sharing diagnostics
+
+Since 0.3.2 you can replace conversation titles with numbers while retaining links. The original sessions and local state can still contain the titles. On Mac this also hides titles in new notifications. Windows EXE notifications show counts only. Both default off. Old system notifications remain in history. Check Notification Center before sharing your screen.
+
+Documentation screenshots use sample tasks, quota, paths and diagnostics. Review the report in **Run diagnostics** before copying. Conceal names, account details, paths and other windows in screenshots. Leave out account files, caches, registry exports and complete logs.
+
+### What the app reads
+
+This independent project uses one local bridge across Windows, Mac and Linux. From 0.3.3, the bridge sends error categories and retry information to the local UI to distinguish task, quota and connection failures. This requires no extra network request. Native artwork contains only `pet.json` and the transparent atlas.
+
+The enhanced app reads Codex quota, available reset counts where supplied, task metadata and status events from a limited range of desktop logs. Titles may come from app-server names or previews or a local `session_index.jsonl`. The app uses your existing signed-in Codex environment. It requires no copied access token and offers no login upload.
+
+- From 0.1.2, the bridge reads recent session files in `CODEX_HOME/sessions`, normally `.codex/sessions`. It initially reads at most 4 MiB from the tail, then processes new data for starts, completions and aborts.
+- From 0.2.2, up to 256 KiB of header metadata helps confirm top-level tasks and exclude subagents and temporary internal sessions. From 0.2.3, structured tool names, permission and input request markers and IDs support approval status.
+- Since 0.2.6, app-server `status`, `activeFlags`, notifications and returned `codexHome` take priority. Sessions and logs supply fallback. Without compatible logs, Windows and Mac can still discover recent local top-level CLI activity beyond the visible window. The release excludes ordinary ChatGPT window controls, titles and chat lifecycle and requests no accessibility access for detecting chats.
+- Read ranges can include conversation text and tool output. The bridge extracts classification and lifecycle information without persisting or sending complete headers, tool arguments, reasoning, conversation text or output. Previously completed history initializes silently.
+
+### Local storage
+
+Windows stores language in `ui-settings.json` and Mac in `mac-settings.json`. Linux uses `$XDG_CONFIG_HOME/BJUT-YanXiaoBei/linux.json`, normally `~/.config/BJUT-YanXiaoBei/linux.json`, retained by default on uninstall. Language selection stays local. Titles never go to a translation service.
+
+Since 0.2.12 confirmed deletion or archiving removes rows. To prevent replay after restart, `removedThreads` in `bridge-state.json` keeps at most 256 records containing a SHA-256 digest of the conversation ID, time and state, without the original ID or title. Markers expire after twelve hours during operation or on next startup. For visible tasks with verified local files, `rolloutParents` retains digests of IDs and parent paths to detect moved files after a restart. Task removal clears the mapping. The pet leaves Codex session files alone.
+
+- **Mac** — `~/Library/Application Support/BJUT-YanXiaoBei/` contains `mac-settings.json` for display, app paths, CLI and position. `mac-settings.json.bak` retains the last valid settings. Damaged originals may be saved separately. `bridge-state.json` holds state. The source launcher may create `launcher.log` and Electron may cache locally. Back up preferences before resetting. Keep these files private and leave the Codex account folder intact.
+- **Windows** — `%LOCALAPPDATA%\BJUT-YanXiaoBei` stores task titles and IDs, quota state, position and preferences. `bridge-state.json` also holds source health, recent errors, actual executable and configuration root. Protect this ordinary local directory through your account permissions. Keep `YANXIAOBEI_DATA_DIR` outside public repositories and shared folders.
+- **Installation records** — From 0.3.1, Mac `mac-installation.json` contains the absolute path, filesystem identity, version and signing team. Windows uses `.yanxiaobei-install` alongside the per-user uninstall record. Preserve these records when moving the app. Paths can contain your username. Removal clears registration and retains preferences unless you explicitly clear them, affecting other copies that share them. Account and task files are outside migration.
+- **Startup** — Windows Setup offers startup with Codex. Trying another EXE preserves a valid shortcut. From 0.3.1 successful reinstall or update clears legacy shortcut backups and no longer retains old path and binary digests for uninstall. Temporary backups still allow rollback after failure. Uninstall disables startup for the removed copy only and leaves other copies stopped or configured as chosen. Windows scripts create a per-user shortcut on first launch and retain startup flags. Turning it off removes that shortcut only. A packaged Mac app attempts login registration on first run and may need approval. Both switches remain local and can be disabled from the menu.
+
+### Network activity
+
+Startup and manual checks request GitHub version, release notes and asset metadata. GitHub may receive ordinary connection details such as IP addresses. These requests omit tasks, quota and sign-in data. Branch commits never trigger client updates. Ignored versions stay local.
+
+- From 0.3.1 stable builds request the latest stable release first. Candidates query the list. Slow or incomplete results may also trigger a release-list or Atom request. Windows scripts may check a redirect with HEAD against the feed.
+- After confirmation Windows scripts download the Windows ZIP and `SHA256SUMS.txt`. Windows EXE first verifies assets through the API. During an API failure candidates can read the manifest and check Setup headers. Setup content downloads only after confirmation. Installed and portable copies update their own folders.
+- Mac queries architecture-specific assets via the API. With Atom alone, stable builds request manual review. Candidates may read `.dmg.sha256` and request DMG headers. Only confirmed installed-app updates download and verify DMG contents. Source mode links to Releases.
+
+Mac source installation and packaging download npm and Electron dependencies from distribution services. They send no task cache. Electron displays local pages with sandboxing and restricted IPC. Source releases exclude `node_modules`, build caches, signing certificates and keys.
+
+The project has no telemetry service or cloud database and sends no state to the maintainer. The Node bridge uses local process pipes. Codex may still contact OpenAI for quota or other account operations. Quota labels are read-only. They never buy credits, redeem resets or submit tasks. Selecting a task opens the registered local `codex://` protocol.
+
+### Reporting an issue
+
+Windows diagnostics check the local runtime and writable folders and request the public GitHub release list. Mac shows the latest update result. Reports contain selected version and status fields, excluding titles, IDs, personal paths, quota numbers and raw errors. Only **Copy report** writes to the clipboard. Nothing sends automatically.
+
+- Share reproduction steps, OS, CPU architecture, Node, PowerShell on Windows, Codex version and redacted errors.
+- Keep `.codex`, `auth.json`, `.env`, sessions, databases, raw logs and `bridge-state.json` private.
+- Hide personal tasks and account details before sharing screenshots.

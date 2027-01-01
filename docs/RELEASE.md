@@ -1,5 +1,11 @@
 # 发布验收
 
+**简体中文** · [English](RELEASE.en.md)
+
+[下载最新正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest) · [Windows 构建和验证](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/windows-exe/README.md#构建和验证)
+
+> 如果你下载的是 v0.3.3 的原生素材包、Windows 脚本包或 Mac 源码包，包内旧版指南链接可能打不开。请使用上面的在线构建说明。
+
 正式版更新说明请将这一条放在所有变更之前，保留开头的“修复”二字。旧版会筛选变更摘要。后续条目建议以“修复”“新增”“优化”等动词开头。0.3.3 起，Windows 和 Mac 的弹窗优先展示这类条目，去重后最多列出五条，每条最多 90 个字符。
 
 - 修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。请从发布页下载修复包并运行 Repair.cmd。

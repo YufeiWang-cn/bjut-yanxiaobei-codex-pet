@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('fs'),path=require('path'),vm=require('vm'),crypto=require('crypto');
 const root=path.resolve(__dirname,'..');
+const {fixtureMain}=require('./main-fixture.cjs');
 const model=require('../lib/model.cjs');
 const {actionError,bridgeError,updateError,diagnosticReport}=require('../lib/diagnostics.cjs');
 const paths=require('../runtime/platform-paths.js');
@@ -51,10 +52,23 @@ test('missing quota is unknown, distinct from exhausted and full quota',()=>{
   assert.equal(model.remaining(null),null);assert.equal(model.remaining({usedPercent:0}),100);
   assert.equal(model.remaining({usedPercent:100}),0);assert.equal(model.remaining({usedPercent:103}),0);assert.equal(model.remaining({usedPercent:-2}),100);
 });
+function fixturePanel(getElementById,createElement){
+  const panel=vm.createContext({
+    petLocale:require('../ui/locale.js'),
+    document:{getElementById,createElement,querySelectorAll:()=>[],addEventListener(){},documentElement:{}},
+    matchMedia:()=>({matches:true,addEventListener(){}}),
+    // Keep the frame loader pending. Tests supply deterministic packets directly.
+    fetch:()=>new Promise(()=>{}),setInterval(){},clearTimeout(){}
+  });
+  vm.runInContext(fs.readFileSync(path.join(root,'ui','renderer.js'),'utf8'),panel);
+  return vm.runInContext(`({
+    get lastPacket(){return lastPacket;},
+    set lastPacket(packet){lastPacket=packet;},
+    quota,update
+  })`,panel);
+}
 test('quota panel shows Pro labels, preserves other plans and hides labels in demo mode',()=>{
-  const renderer=fs.readFileSync(path.join(root,'ui','renderer.js'),'utf8');
-  const controls={},panel={petLocale:require('../ui/locale.js'),$:id=>controls[id]??={}};
-  vm.runInNewContext(renderer.slice(renderer.indexOf('function t(source,values)'),renderer.indexOf('function renderTasks(')),panel);
+  const controls={},panel=fixturePanel(id=>controls[id]??={addEventListener(){}});
   for(const [planType,planLabel,expected] of [['prolite','Pro 100','Pro 100'],['pro','Pro 200','Pro 200'],['promax','Pro 500','Pro 500'],['plus',null,'PLUS']]){
     const weeklyOnly=planLabel!==null;
     panel.lastPacket={quota:{planType,planLabel,proWeeklyOnly:weeklyOnly,fetchedAt:Date.now()/1000,secondary:{usedPercent:77}}};
@@ -127,45 +141,6 @@ test('diagnostics only use fixed labels, verified version numbers and fresh sour
   assert.match(updateError(new Error('GitHub 返回 HTTP 429')),/稍后/);
 });
 
-// Load the production main-process handlers with all OS and network edges stubbed.
-function fixtureMain({showMessageBox,checkRelease,argv=[],net}={}){
-  const packets=[],tips=[],copies=[],commands=[],opened=[],writes=[],timers=new Set();
-  const notifications=[],visibility=[];
-  const electron={
-    net,Notification:class {
-      static isSupported(){return true;}
-      constructor(options){this.options=options;}
-      show(){notifications.push(this.options);}
-    },
-    app:{setPath(){},requestSingleInstanceLock:()=>false,quit(){}},protocol:{registerSchemesAsPrivileged(){}},
-    dialog:{showMessageBox},clipboard:{writeText:text=>copies.push(text)},shell:{openExternal:url=>opened.push(url)},
-  };
-  const files=new Map();
-  const fileSystem={constants:{W_OK:2},accessSync(){},existsSync:()=>true,mkdirSync(){},
-    writeFileSync(file,text){files.set(file,text);writes.push(text);},
-    readFileSync(file){return files.get(file);},
-    lstatSync(file){
-      if(files.has(file))return {isFile:()=>true,size:files.get(file).length};
-      throw Object.assign(new Error('missing'),{code:'ENOENT'});
-    },
-    openSync:file=>file,closeSync(){},fsyncSync(){},
-    renameSync(from,to){files.set(to,files.get(from));files.delete(from);}
-  };
-  const context=vm.createContext({__dirname:root,process:{argv,env:{},versions:{node:'22.19.0'}},
-    require:name=>{
-      if(name==='electron')return electron;
-      if(name==='fs')return fileSystem;
-      if(name==='os')return {homedir:()=>'/Users/private'};
-      if(name==='child_process')return {};
-      if(name==='./lib/releases.cjs')return {checkRelease,assetName:require('../lib/releases.cjs').assetName,RELEASES:'release-page',electronFetcher:()=>()=>{}};
-      return name.startsWith('./')?require(path.join(root,name)):require(name);
-    },setTimeout:fn=>{timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),
-    mockWindow:{hide:()=>visibility.push(false),showInactive:()=>visibility.push(true),isDestroyed:()=>false,webContents:{send:(_channel,value)=>packets.push(value)}},
-    mockTray:{setToolTip:value=>tips.push(value)},mockBridge:{postMessage:value=>commands.push(value)}});
-  vm.runInContext(fs.readFileSync(path.join(root,'main.cjs'),'utf8'),context);
-  vm.runInContext('win=mockWindow;tray=mockTray;bridge=mockBridge;',context);
-  return {context,packets,tips,copies,commands,opened,writes,timers,notifications,visibility};
-}
 test('unchanged bridge heartbeats skip IPC while deletion clears the completion toast and invalidates old links',async()=>{
   const {context,packets,tips,opened,writes}=fixtureMain();
   const task={id:'00000000-0000-4000-8000-000000000001',title:'任务一',label:'执行中',state:'active'};
@@ -426,13 +401,12 @@ test('a manual check during an offline startup preserves a missed check only for
   }
 });
 test('renderer removes deleted rows even when folded and skips writes to unchanged or hidden quota controls',()=>{
-  const renderer=fs.readFileSync(path.join(root,'ui','renderer.js'),'utf8');
   let writes=0;
   const controls={},element=()=>({children:[],dataset:{},style:{},classList:{toggle(){}},addEventListener(){},
     replaceChildren(){this.children=[];},append(...children){this.children.push(...children);}});
-  const panel={petLocale:require('../ui/locale.js'),$:id=>controls[id]??=new Proxy(element(),{set(target,key,value){writes++;target[key]=value;return true;}}),
-    document:{createElement:element},taskKey:'',foldedScroll:0,lastPacket:null,dragging:false,animate(){},colors:{}};
-  vm.runInNewContext(renderer.slice(renderer.indexOf('function t(source,values)'),renderer.indexOf('for(const [id,action]')),panel);
+  const panel=fixturePanel(id=>controls[id]??=new Proxy(element(),{
+    set(target,key,value){writes++;target[key]=value;return true;}
+  }),element);
   const task={id:'test',title:'任务一',state:'active',label:'执行中'};
   const update=(tasks,tasksVisible=true,quotaVisible=true)=>panel.update({preferences:{quotaVisible,tasksVisible},
     pet:{petState:'running',tasks,counts:{total:tasks.length}},quota:{fetchedAt:Date.now()/1000,primary:{usedPercent:50}}});

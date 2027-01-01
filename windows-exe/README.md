@@ -68,6 +68,8 @@ Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名�
 
 ## English
 
+[Installation](../docs/INSTALL.en.md#windows-exe) · [FAQ](../docs/FAQ.en.md) · [Architecture](../docs/ARCHITECTURE.en.md) · [Release checks](../docs/RELEASE.en.md)
+
 Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Use the language button in Setup or Uninstall. Check the selected path and shortcut options. To move an installed copy, close the pet and run Setup again with the new destination. Keep the installation separate from your source repository. Use a matching package and verify it against SHA256SUMS.txt. The app is unsigned.
 
 Use x64 on Windows 10 or 11 with an Intel or AMD processor. For Windows 11 on Arm choose the ARM64 package. Setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. Open the signed-in Codex desktop client and close any existing pet first.

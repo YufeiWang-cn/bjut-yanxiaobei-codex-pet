@@ -40,3 +40,5 @@
 ## English
 
 Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Use a compatible Mac with Node.js 22.12+ and npm. In macos-companion, run `npm ci`, then npm run prepare-assets, npm test and npm run dist:arm64 or npm run dist:x64. See START-HERE.html for app installation, updates and removal.
+
+For detailed instructions in this archive, open `docs/MACOS.md` (English section), `docs/FAQ.en.md` or `docs/CHANGELOG.en.md`. See the [English overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/README.en.md) for all downloads and previews. The MIT license covers the code. Character artwork is excluded.

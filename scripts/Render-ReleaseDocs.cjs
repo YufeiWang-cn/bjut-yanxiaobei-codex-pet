@@ -5,6 +5,7 @@ const guides = [
   'README.md', 'windows-exe/README.md', 'macos-companion/README.md',
   'windows-exe/START-HERE.html', 'macos-companion/START-HERE.html',
   'docs/ARCHITECTURE.md', 'docs/BEGINNER.md', 'docs/FAQ.md', 'docs/INSTALL.md',
+  'docs/ARCHITECTURE.en.md', 'docs/INSTALL.en.md', 'docs/FAQ.en.md',
   'docs/MACOS.md', 'docs/README.en.md', 'docs/releases/macos.md', 'docs/releases/windows.md', 'docs/releases/native.md'
 ];
 
@@ -48,12 +49,18 @@ function renderReleaseDocs(root, from, to) {
     if (patch) {
       for (const prefix of ['当前源码 **', '当前源码 ', '当前版本 **', '当前版本 ', '共享脚本版本 ',
         'Windows EXE 正式版 ', 'macOS 正式版 ', 'Windows EXE · ', 'macOS 使用说明 · ', 'macOS · ',
-        'WINDOWS x64 / ARM64　 /　', '应用版本为 ', '规范源同步为 ', '经校验的 ', '下面以 ', 'dist/', '.test-output/build/']) {
+        'WINDOWS x64 / ARM64　 /　', '应用版本为 ', '规范源同步为 ', '经校验的 ', '下面以 ', 'dist/', '.test-output/build/', 'The current source version is ']) {
         text = text.replaceAll(prefix + from, prefix + to);
       }
     }
     fs.writeFileSync(file, text);
   }
+  const englishFile = path.join(root, 'docs/CHANGELOG.en.md');
+  const english = fs.readFileSync(englishFile, 'utf8');
+  const englishHeader = '## ' + from + (patch ? '' : ' (in development)');
+  if (english.match(/^## (.+)$/m)?.[0] !== englishHeader) throw Error('Unexpected English changelog heading');
+  const englishNext = patch ? title + '\n\n- For isolated upgrade tests only. Never publish.\n\n' + englishHeader : title;
+  fs.writeFileSync(englishFile, english.replace(englishHeader, englishNext));
   fs.writeFileSync(changeFile, log.replace(header, next));
 }
 

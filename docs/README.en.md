@@ -10,7 +10,7 @@
 
 Track Codex tasks and remaining quota on your desktop. Right-click the pet and choose [语言 / Language](#switch-languages) to switch between English and Simplified Chinese. The app remembers your choice.
 
-[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [Diagnostics](#troubleshooting) · [Installation](#installation) · [Updates](#updates) · [Removal](#removal) · [FAQ (Chinese)](FAQ.md)
+[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [Diagnostics](#troubleshooting) · [Installation](#installation) · [Updates](#updates) · [Removal](#removal) · [FAQ](FAQ.en.md)
 
 ## Downloads
 
@@ -63,7 +63,7 @@ Drag the pet or the quota panel header to move it. Select the triangle next to t
   <a href="images/windows-pro-en.png"><img src="images/windows-pro-en.png" width="488" alt="Pro 100 with a weekly limit only, no separate 5H limit and 23% left for 7D"></a>
 </p>
 
-[More animations and the sprite atlas (Chinese captions)](PREVIEW.md#动画动作)
+[More animations and the sprite atlas](PREVIEW.en.md#animations)
 
 ## Switch languages
 
@@ -143,7 +143,7 @@ Keep Codex running. You can cancel the download. After verification, the pet res
 | :---: | :---: |
 | <a href="images/windows-update-en.png"><img src="images/windows-update-en.png" width="446" alt="Example update prompt showing the version, summary and Update now button"></a> | <a href="images/windows-download-en.png"><img src="images/windows-download-en.png" width="380" alt="Example download at 64% with a cancel button"></a> |
 
-Windows and Mac try a second query if GitHub has not responded after 2.5 seconds. For failures, check diagnostics or visit [Releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). [Earlier update flow (in Chinese)](PREVIEW.md#检查更新与下载) · [rc.2 release notes](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)
+Windows and Mac try a second query if GitHub has not responded after 2.5 seconds. For failures, check diagnostics or visit [Releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). [Update walkthrough](PREVIEW.en.md#checking-for-updates-and-downloading) · [rc.2 release notes](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)
 
 ## Removal
 
@@ -165,7 +165,9 @@ Opening another copy preserves the current startup entry. From 0.3.2, right-clic
 - **Linux** — Quit the pet and run `~/.local/share/BJUT-YanXiaoBei/uninstall.sh`. Personal settings are kept by default.
 - **Native artwork** — Switch pets in the host, then remove only `bjut-yanxiaobei` from its pets folder.
 
-[Getting started](BEGINNER.md#english) · [Installation guide (in Chinese)](INSTALL.md) · [Earlier uninstall behavior (in Chinese)](PREVIEW.md#windows-卸载) · [FAQ (in Chinese)](FAQ.md) · [Changelog (in Chinese)](../CHANGELOG.md)
+[Getting started](BEGINNER.md#english) · [Installation guide](INSTALL.en.md) · [Removal screens and history](PREVIEW.en.md#windows-removal) · [FAQ](FAQ.en.md) · [Changelog](CHANGELOG.en.md)
+
+[Architecture](ARCHITECTURE.en.md) · [Release checklist](RELEASE.en.md)
 
 ---
 

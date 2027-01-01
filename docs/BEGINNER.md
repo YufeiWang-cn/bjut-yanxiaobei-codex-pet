@@ -355,3 +355,51 @@ Use Run diagnostics to check the data service, task signals, quota and updates. 
 ### Native artwork only
 
 Copy the extracted codex-native/bjut-yanxiaobei folder into the pets folder under CODEX_HOME, normally `~/.codex/pets`. Refresh Pets in the compatible host and select BJUT YanXiaoBei. To remove it, switch pets first and delete only that folder. The host controls its language and menus.
+
+### Extract before opening a ZIP
+
+On Windows right-click the ZIP and choose Extract All. On Mac double-click the ZIP in Finder. Use a new folder you can keep. Open the extracted folder and locate VERSION.txt and START-HERE.html for script or source packages. Portable EXEs need their runtime folder. A DMG opens as a disk image. You can install directly from it.
+
+### Windows setup and script troubleshooting
+
+- Run a task in the signed-in Codex app first. Close the old pet from its menu. A second launch cannot create another pet. Verify the running version with Run diagnostics after installation.
+- In Setup, Browse to an empty folder on a local fixed drive. A full drive root such as D:\ becomes D:\BJUT-YanXiaoBei. A relative path such as D: is invalid. The full path can contain up to 172 characters. Check the desktop shortcut and startup choices. Choose Install, then Launch now.
+- Use Setup to move an existing installation. Keep 0.3.0 at its original path until it is moved by Setup. For 0.3.1 or later you may also disable startup, wait three seconds, quit, move the whole folder including .yanxiaobei-install and Uninstall.exe, then open YanXiaoBei.exe and check shortcuts. If both copies exist, verify their locations first. If the original or marker was lost, confirm reinstallation in an empty folder. Other files stay where they were.
+- For scripts only, download the matching Windows installer from [Node.js](https://nodejs.org/en/download). Node 24 LTS is recommended. Keep Add to PATH enabled. Extra native module build tools are unnecessary. Reopen Command Prompt and run `node --version`. If a version of at least 22 does not appear, check installation and PATH.
+- Keep Codex open. Double-click Start.vbs inside windows-companion. The normal launcher hides its terminal. For problems run Start-Debug.cmd and read the message. Keep the entire folder in place. If VBScript is restricted, see the PowerShell method in docs/INSTALL.en.md and follow local policy.
+- On first successful script launch a new user gets a login watcher. It waits for a Codex window. Disable startup in the pet menu if preferred. After manually closing the pet, use the launcher or wait for the next Codex session. If an old private copy returns, disable its own watcher or shortcut first. Leave unrelated Node and PowerShell processes running.
+
+### Native artwork step by step
+
+Find the inner bjut-yanxiaobei folder containing pet.json and spritesheet.webp. On Windows paste `%USERPROFILE%\.codex\pets` into the File Explorer address bar. On Mac use Finder → Go → Go to Folder and enter `~/.codex/pets`. If CODEX_HOME is set, use its pets subfolder. Create the pets folder if necessary, back up an existing copy, then copy the inner folder once. Refresh Pets, select BJUT 燕小北 and use the pet menu or /pet. A host without v2 pet support cannot load these assets. Physical Mac host testing is still pending. No Node.js, npm or PowerShell is needed for manual artwork installation.
+
+### Mac source build step by step
+
+A downloaded app already includes its runtime. Only use these steps for the source archive bjut-yanxiaobei-macos.zip.
+
+1. Install [Node.js and npm](https://nodejs.org/en/download), then extract the archive. Press Command + Space and open Terminal.
+2. Type cd followed by a space. Drag the extracted macos-companion folder into Terminal and press Return. Run `node --version`. Expect v22.12.0 or later. If the command is missing, complete installation and reopen Terminal first.
+3. Run `npm ci` to download dependencies. Warnings can be harmless. Stop on npm errors or download failures and keep a redacted error message.
+4. Run `npm run prepare-assets` and then `npm test`. When both succeed, choose one build command. Use `npm run pack:arm64` on Apple Silicon or `npm run pack:x64` on Intel.
+5. Find the complete BJUT YanXiaoBei.app under macos-companion/dist and copy it to Applications or your personal Applications folder. Open it there and check for the pet or menu bar icon before closing Terminal. Future launches need only the app. Keep the source for troubleshooting. The foreground development command npm start depends on Terminal. Start.command runs source in the background after dependency installation.
+6. If connection fails, choose the actual Codex app and a working CLI from the menu. Run `command -v codex` to locate the CLI. Finder may use a different PATH. Choose the executable, then reconnect the bridge and run diagnostics.
+
+### Everyday controls, updates and removal
+
+Drag the pet or panel header. Select the triangle beside the task counts to expand or collapse tasks. On Mac you can also select the summary. The quota × hides that panel only. Restore panels or clear alerts from the context menu. Mac's menu bar icon can recover the pet. Double-clicking brings a supported Codex desktop client forward. Only recent local Codex activity appears. Ordinary ChatGPT conversations are excluded.
+
+The reset label reports a count without redeeming it. A dash means unknown and ×0 means none remain. Completion or failure alerts expire after about ten minutes. Manual refresh cannot force Codex to change quota early. A list timeout may leave a valid quota reading visible.
+
+Windows EXE 0.3.2 and later offer Start this copy with Codex when another valid copy owns startup. Mac login startup and visibility while Codex runs are independent. Verify Login Items after moving or upgrading. Turn off startup and quit before moving the entire app. On a new volume confirm the original is gone before choosing Use current location.
+
+A stable build offers newer stable releases. Candidates can also offer later candidates. Skipping for now may show the prompt at the next launch. Ignoring a version waits for a newer release. Only a standalone Windows script package updates its scripts in place. From Git or a full source tree, use Git or extract a new standalone package separately. If an older updater fails and repair is unavailable, keep the old folder, extract into a new one and run the new Start.vbs. Preserve backups until the new window is confirmed.
+
+A Windows script uninstall starts only through Uninstall.vbs. Keeping settings retains shared preferences and caches. Clearing them affects other copies. Mac source removal through Uninstall.command leaves installed apps in place. Keep preferences when continuing with the app. Leave your Codex account and sessions intact.
+
+### Detailed guides in this archive
+
+- For Windows, native artwork and Linux, open docs/INSTALL.en.md.
+- For Mac setup, signing and troubleshooting, open the English section of docs/MACOS.md.
+- For interface examples and troubleshooting, see docs/PREVIEW.en.md and docs/FAQ.en.md.
+- For local data and sharing diagnostics, see the English section of docs/PRIVACY.md.
+- For testing and maintenance, see docs/ARCHITECTURE.en.md and docs/RELEASE.en.md. See docs/CHANGELOG.en.md for version history.

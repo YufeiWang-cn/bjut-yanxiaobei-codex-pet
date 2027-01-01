@@ -31,3 +31,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 ## English
 
 Copy the extracted codex-native/bjut-yanxiaobei folder into the pets folder under CODEX_HOME, normally `~/.codex/pets`. Refresh Pets in the compatible host and select BJUT YanXiaoBei. To remove it, switch pets first and delete only that folder. The host controls its language and menus.
+
+For detailed instructions in this archive, open `docs/INSTALL.en.md`, `docs/FAQ.en.md` or `docs/CHANGELOG.en.md`. See the [English overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/README.en.md) for all downloads and previews. The MIT license covers the code. Character artwork is excluded.

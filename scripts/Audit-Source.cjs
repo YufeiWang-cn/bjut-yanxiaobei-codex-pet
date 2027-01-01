@@ -164,16 +164,28 @@ function audit(root, { syntax = true, complete = true } = {}) {
     } catch { fail('CHANGELOG.md','invalid published version for download links'); }
     for (const [file, text] of texts) {
       if (!/\.(md|html)$/.test(file) || file === 'CHANGELOG.md') continue;
+      // Historical links must match the Chinese release record, including old repair kits.
+      if (file === 'docs/CHANGELOG.en.md') {
+        const links = value => Array.from(value.matchAll(/\]\((https:\/\/[^)]+)\)/g), match => match[1]).sort();
+        if (JSON.stringify(links(text)) !== JSON.stringify(links(texts.get('CHANGELOG.md') || ''))) {
+          fail(file,'historical links differ from CHANGELOG.md');
+        }
+        continue;
+      }
       for (const [,url] of text.matchAll(/(https:\/\/[^\s)"<>]+\/releases\/(?:latest\/)?download\/[^\s)"<>]+)/g)) {
         if (!url.startsWith(releases) || !downloads.has(url.slice(releases.length))) fail(file,'download link differs from published assets');
       }
     }
-    for (const file of ['README.md','docs/INSTALL.md','docs/BEGINNER.md','docs/FAQ.md']) {
+    for (const file of ['README.md','docs/INSTALL.md','docs/INSTALL.en.md','docs/BEGINNER.md','docs/FAQ.md','docs/FAQ.en.md']) {
       if (!texts.get(file)?.includes(repairLink) && !(development && texts.get(file)?.includes(releases+'latest/download/'+repairName))) fail(file,'legacy repair download link is stale');
     }
     if (!texts.get('windows-companion/Updater.ps1')?.includes("$TargetVersion -ne '"+version+"'")) fail('windows-companion/Updater.ps1','legacy repair target is stale');
     const latest = texts.get('CHANGELOG.md')?.match(/^## (\d+\.\d+\.\d+)\b/m)?.[1];
     if (latest !== version) fail('CHANGELOG.md', 'latest release differs from VERSION.txt');
+    const versions = file => Array.from((texts.get(file) || '').matchAll(/^## [^\r\n]*?(\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?)/gm), match => match[1]);
+    if (versions('docs/CHANGELOG.en.md').join() !== versions('CHANGELOG.md').join()) {
+      fail('docs/CHANGELOG.en.md','release history differs from CHANGELOG.md');
+    }
   }
   if (complete && texts.has('docs/BEGINNER.md') && texts.has('START-HERE.html')) {
     const { render } = require('./Render-StartHere.cjs');

@@ -66,6 +66,7 @@ test('stable rehearsal updates every channel together, preserves layout and hist
   prepare(copy, stable, '--release');
   assert.equal(read('CHANGELOG.md'), oldLog.replace('## ' + stable + '（开发中）', '## ' + stable));
   const history = read('CHANGELOG.md');
+  const english = read('docs/CHANGELOG.en.md');
   for (const version of [stable, next]) {
     if (version === next) prepare(copy, next, '--next-patch');
     const staged = inspect(copy);
@@ -74,6 +75,9 @@ test('stable rehearsal updates every channel together, preserves layout and hist
     assert.match(read('windows-companion/Updater.ps1'), /\$expectedVersion -ge \[version\]'0\.2\.12'/);
     assert(read('scripts/Repair-Legacy.ps1').includes('/releases/download/v' + version + '/bjut-yanxiaobei-windows.zip'));
     assert(read('CHANGELOG.md').endsWith(history.slice(history.indexOf('## '))));
+    assert(read('docs/CHANGELOG.en.md').endsWith(english.slice(english.indexOf('## '))));
+    assert(read('docs/FAQ.en.md').includes('/releases/download/v' + version + '/bjut-yanxiaobei-repair-'));
+    assert(read('docs/ARCHITECTURE.en.md').includes('The current source version is ' + version + '.'));
     assert.match(read('README.md'), /\/releases\/tag\/v0\.3\.0-rc\.2\)/);
     assert.match(read('windows-exe/README.md'), /dist\/0\.3\.0-rc\.1\//);
     assert(read('windows-exe/START-HERE.html').includes('YanXiaoBei-' + version + '-win-x64-Setup.exe'));
@@ -81,7 +85,7 @@ test('stable rehearsal updates every channel together, preserves layout and hist
     for (const guide of ['START-HERE.html', 'windows-exe/START-HERE.html', 'macos-companion/START-HERE.html']) {
       assert(read(guide).includes('href="#english"') && read(guide).includes('id="english"'), guide);
     }
-    for (const file of ['README.md', 'docs/README.en.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/MACOS.md']) {
+    for (const file of ['README.md', 'docs/README.en.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/INSTALL.en.md', 'docs/MACOS.md']) {
       const current = read(file);
       assert.doesNotMatch(current, /尚未发布|（开发中）|下载链接指向|development build|开发版|blob\/develop\/v/);
       assert(current.includes('/releases/download/v' + version + '/'), file);
@@ -197,4 +201,42 @@ test('the Windows package guide and gallery resolve to current localized assets'
   for (const name of fs.readdirSync(images).filter(name => name.endsWith('.png'))) {
     assert(links.has(path.join(images, name)), 'unused gallery image: ' + name);
   }
+});
+
+test('English guides keep the same sections, commands, release history and preview scenes', () => {
+  const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+  const overview = read('docs/README.en.md');
+  for (const name of ['FAQ','INSTALL','ARCHITECTURE','PREVIEW','RELEASE','CHANGELOG']) {
+    const source = name === 'CHANGELOG' ? 'CHANGELOG.md' : 'docs/' + name + '.md';
+    const target = 'docs/' + name + '.en.md';
+    const zh = read(source), en = read(target);
+    assert(zh.includes('](' + path.posix.relative(path.posix.dirname(source),target) + ')'), source);
+    assert(en.includes('](' + path.posix.relative('docs',source) + ')'), target);
+    assert(overview.includes('](' + name + '.en.md'), 'Missing English overview link for ' + target);
+    if (name === 'CHANGELOG') {
+      const entries = text => text.split(/^## /m).slice(1).map(block => ({
+        version:block.match(/\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?/)[0],
+        changes:block.split(/^### English$/m)[0].match(/^- /gm)?.length ?? 0,
+      }));
+      assert.deepEqual(entries(en),entries(zh),target);
+    } else {
+      const sections = text => Array.from(text.matchAll(/^(##+)\s/gm), m => m[1]);
+      assert.deepEqual(sections(en),sections(zh),target);
+    }
+    const commands = text => Array.from(text.matchAll(/```(?:sh|bash|powershell)\n([^]*?)```/g),
+      m => m[1].split('\n').map(line => line.replace(/ *#.*/, '')).filter(Boolean));
+    assert.deepEqual(commands(en),commands(zh),target);
+  }
+  const gallery = read('docs/PREVIEW.en.md');
+  assert.doesNotMatch(gallery, /-zh\.png/);
+  const inline = text => Array.from(text.matchAll(/<img\b[^>]*\bsrc="([^"]+)"|!\[[^\]]*\]\(([^)]+)\)/g),
+    m => m[1] || m[2]);
+  const shown = new Set(inline(gallery));
+  for (const image of inline(read('docs/PREVIEW.md'))) {
+    const current = image.replace('-zh.png','-en.png')
+      .replace(/windows-(install|installed|update|download|uninstall)\.png$/, 'windows-$1-en.png')
+      .replace('windows-restored.png','windows-removed-en.png');
+    assert(shown.has(current), 'Missing English preview: ' + current);
+  }
+  assert(shown.has('images/windows-migrate-en.png'));
 });

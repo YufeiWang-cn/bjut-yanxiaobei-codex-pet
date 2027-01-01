@@ -1,5 +1,7 @@
 # 效果展示
 
+**简体中文** · [English](PREVIEW.en.md)
+
 [返回首页](../README.md) · [安装与迁移](INSTALL.md) · [常见问题](FAQ.md)
 
 <a name="language"></a>
