@@ -1,0 +1,17 @@
+name: Verify published Windows 0.3.2 to 0.3.3
+on:
+  push:
+    branches: ['test/live-v032-to-v033']
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: windows-2025
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Download original binaries and follow the in-app update
+        shell: powershell
+        run: .\tests\Test-LiveUpgrade033.ps1
