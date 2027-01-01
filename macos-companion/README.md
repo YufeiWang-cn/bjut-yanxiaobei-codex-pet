@@ -1,6 +1,8 @@
 # BJUT 燕小北 · macOS 增强版
 
-当前源码 0.3.2。
+本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
+
+当前源码 0.3.3。
 
 在菜单中选择“隐藏任务标题”或“桌宠缩放”。默认显示标题，缩放为 100%，另可选 80% 或 120%。隐藏后面板显示任务编号，新的完成通知不显示标题。开启“跟随 Codex 显示”后，桌宠会立即按所选应用的运行状态显示或隐藏。
 
@@ -24,7 +26,7 @@
 
 既有设置保存在 `~/Library/Application Support/BJUT-YanXiaoBei/`。保存时会备份上次有效的 `mac-settings.json`。若主文件和备份都无法恢复，请先退出应用并备份原件，再修复设置。
 
-任务活动优先读取 Codex App Server 运行时状态，只跟踪 Codex。删除或归档的会话会从列表移除。数据桥异常退出后自动重连。仅有周额度的 Pro 账号在 5H 行显示“无 5H 限制”，7D 行和菜单栏显示剩余比例。“重置 ×N”只显示次数。观察到 Codex 退出后桌宠会退出。
+任务活动优先读取 Codex App Server 运行时状态，只跟踪 Codex。删除或归档的会话会从列表移除。会话查询超时会自动重试，额度栏保留最近的结果。数据桥异常退出后自动重连。仅有周额度的 Pro 账号在 5H 行显示“无 5H 限制”，7D 行和菜单栏显示剩余比例。“重置 ×N”只显示次数。观察到 Codex 退出后桌宠会退出。
 
 ## 更新与卸载
 
@@ -49,6 +51,6 @@ npm run dist:arm64
 
 [隐私](../docs/PRIVACY.md) · [代码许可](assets/LICENSE.md) · [常见问题与角色使用限制](../docs/FAQ.md)
 
-安装包验证覆盖 Apple Silicon 和 Intel 两种芯片。详见[发布验收](../docs/RELEASE.md)。
+Apple Silicon 和 Intel 两种芯片分别验证从 beta.4、rc.1 至 rc.3、0.3.0、0.3.1 和 0.3.2 升级的流程。0.3.1 和 0.3.2 还要核对升级前后的安装路径与应用登记。详见[发布验收](../docs/RELEASE.md)。
 
-维护时 runtime/assets 从 windows-companion 规范源同步，不单独修改副本。独立 Mac 包已携带所需资源。
+在完整仓库维护数据桥时，修改 `shared/bridge/` 下的源文件，在仓库根目录先运行 `node scripts/Sync-Bridge.cjs` 生成 `windows-companion/quota-bridge.js`，再运行 `node macos-companion/scripts/prepare-assets.cjs` 同步 Mac 运行文件和资源清单。独立 Mac 源码包已带齐所需资源，请勿直接改写 `runtime` 或 `assets` 中的同步副本。

@@ -20,13 +20,23 @@ $setupDir = Join-Path $root 'windows-exe\setup'
 $setup = Join-Path $Work "YanXiaoBei-$version-win-x64-Setup.exe"
 $remove = Join-Path $Work 'Uninstall.exe'
 $meta = Join-Path $Work 'Build.cs'
+$manifest = Join-Path $Work 'Setup.manifest'
+. (Join-Path $PSScriptRoot 'Build-Output.ps1')
+$workspace = (Resolve-Path -LiteralPath $Work).ProviderPath
+Assert-YxbBuildPath $workspace
+$releaseRoot = Join-Path $root 'dist'
+if ($workspace -eq $releaseRoot -or $workspace.StartsWith("$releaseRoot\",[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Do not compile the installer in dist.'
+}
+foreach ($output in $setup, $remove, $meta, $manifest) {
+    if (Test-Path -LiteralPath $output) { throw "Setup output already exists: $output" }
+}
 $sdk = & $Dotnet --version
 # Resolve the executable directly. The redirected SDK listing can lose non-ASCII paths.
 $sdkHome = Split-Path -Parent (Get-Command $Dotnet -CommandType Application | Select-Object -First 1).Source
 $csc = Join-Path $sdkHome "sdk\$sdk\Roslyn\bincore\csc.dll"
 if (!(Test-Path -LiteralPath $csc)) { throw 'Cannot find the selected .NET SDK. Use -Dotnet with its full path.' }
 $fx = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
-$manifest = Join-Path $Work 'Setup.manifest'
 @'
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
@@ -82,4 +92,4 @@ internal static class Build
         Set-WindowsReleaseSignature $image $signing
     }
 }
-& (Join-Path $root 'tests\Test-WindowsSetup.ps1') -Setup $setup
+& (Join-Path $root 'tests\Test-WindowsSetup.ps1') -Setup $setup -ExtractDirectory (Join-Path $Work 'extract')

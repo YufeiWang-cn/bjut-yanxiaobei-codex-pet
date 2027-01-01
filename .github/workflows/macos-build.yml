@@ -28,6 +28,7 @@ jobs:
             rc3_sha256: ac1d50569f476d797967ad2dfd84c5a410dc6c61be62b233c62df5f25f6f7be6
             stable_sha256: 9526c4b49d75a8f82a5985f334452aedd051467238918559e8aa0d069a3f7e88
             stable031_sha256: 2c947bad9db573c9d9effa56ebac5e7cbbabf7dea16f0e6dce98bf24b48b9a68
+            stable032_sha256: 0ea4b7b2619a6d53ef50b98f21c7ad3214f240f0487bc94bc019437f0c4684ae
           - runner: macos-15-intel
             arch: x64
             rc1_sha256: 4a8c9a46e5aa1f098eac6664841403f7b5a72edd6e01470b3cc8b5962ae2dca0
@@ -35,6 +36,7 @@ jobs:
             rc3_sha256: a86f9872c86b7480dcb06ed0804e37dabc45c25346584eb0e3c637045b993e33
             stable_sha256: fba6fe2b3f84f36c16df326582b034f3a82768a8527b9d44b46e8fedf836ab8a
             stable031_sha256: 0eee6b85aa20eb5770540870fa9a1a837c0f4d745a6d9b0ff41547db11220028
+            stable032_sha256: 50c049b3ab33e57d67c5c0c132d2c6c34cf7784a1ad5cd2f056d9adbd3ee3331
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     defaults:
@@ -72,7 +74,7 @@ jobs:
           node ../tests/test-activity-state.js
           node ../tests/test-task-scope.js
           node ../tests/test-pet-bridge.js
-          node --test ../tests/test-source-audit.cjs ../tests/test-release-assets.cjs ../tests/test-release-version.cjs
+          node --test ../tests/test-bridge-modules.cjs ../tests/test-source-audit.cjs ../tests/test-release-assets.cjs ../tests/test-release-version.cjs
           node ../scripts/Audit-Source.cjs
       - name: Syntax-check source commands
         run: |
@@ -84,7 +86,7 @@ jobs:
           YANXIAOBEI_DATA_DIR: ${{ runner.temp }}/yanxiaobei-smoke
       - name: Build DMG and ZIP, verify signatures and run the unpacked application
         run: npm run dist:${{ matrix.arch }}
-      - name: Download and verify the published rc.1, rc.2, rc.3, 0.3.0 and 0.3.1 DMGs
+      - name: Download and verify the published rc.1, rc.2, rc.3, 0.3.0, 0.3.1 and 0.3.2 DMGs
         run: |
           set -euo pipefail
           mkdir -p ../.test-output/published
@@ -101,6 +103,7 @@ jobs:
           verify_baseline 0.3.0-rc.3 '${{ matrix.rc3_sha256 }}'
           verify_baseline 0.3.0 '${{ matrix.stable_sha256 }}'
           verify_baseline 0.3.1 '${{ matrix.stable031_sha256 }}'
+          verify_baseline 0.3.2 '${{ matrix.stable032_sha256 }}'
       - name: Check out the unmodified beta.4 upgrade baseline
         uses: actions/checkout@v7
         with:
@@ -126,7 +129,7 @@ jobs:
           npm version '${{ steps.versions.outputs.next }}' --no-git-tag-version --ignore-scripts
           npm ci
           npm run dist:${{ matrix.arch }}
-      - name: Verify beta.4, three RCs, 0.3.0, 0.3.1, moved custom installation, next patch, rollback and uninstall
+      - name: Verify beta.4, three RCs, 0.3.0, 0.3.1, 0.3.2, moved custom installation, next patch, rollback and uninstall
         run: |
           node scripts/test-installed.cjs ${{ matrix.arch }} \
             ../.test-output/previous/macos-companion/dist ../.test-output/next/macos-companion/dist ../.test-output/published

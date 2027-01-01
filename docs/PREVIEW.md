@@ -50,7 +50,7 @@
 | :---: | :---: |
 | ![确认目标版本和更新摘要](images/windows-update.png) | ![正在下载，可在此阶段取消](images/windows-download.png) |
 
-图中展示的是 Windows EXE 的更新流程，摘要来自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，进度为示例。确认版本后点“立即更新”，下载并校验成功后桌宠会自动重启。正式版只提示后续正式版更新。
+从 0.3.3 起，Windows 和 Mac 会优先显示修复、新增和优化内容，最多列出五条去重后的摘要。图中展示的是 Windows EXE 的更新流程，摘要来自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)，进度为示例。确认版本后点“立即更新”，下载并校验成功后桌宠会自动重启。正式版只提示后续正式版更新。
 
 0.3.2 新增的显示选项、数据重连和跟随切换请看[操作说明](FAQ.md)。截图沿用原版界面。
 

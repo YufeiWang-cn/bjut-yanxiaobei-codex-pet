@@ -4,9 +4,15 @@ Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 $repo = Split-Path -Parent $PSScriptRoot
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
 $version = [IO.File]::ReadAllText((Join-Path $repo 'VERSION.txt')).Trim()
-$work = Join-Path $repo ('.test-output\旧版修复 (1) ' + [Guid]::NewGuid().ToString('N'))
+. (Join-Path $repo 'scripts\Build-Output.ps1')
+$parent = Join-Path $repo '.test-output'
+Assert-YxbBuildPath $parent
+$id = [Guid]::NewGuid().ToString('N')
+$work = Join-Path $parent ".yxb-build-$id"
+$null = New-Item -ItemType Directory -Path $work
+$sample = Join-Path $work '旧版修复 (1)'
 $name = "bjut-yanxiaobei-repair-0.2.6-0.2.7-to-$version"
-$kit = Join-Path $work $name
+$kit = Join-Path $sample $name
 $entry = Join-Path $kit 'Repair-Legacy.ps1'
 $windows = 'bjut-yanxiaobei-windows.zip'
 $sums = Get-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt')
@@ -14,7 +20,7 @@ foreach ($file in @("$name.zip",$windows)) {
     $sha = (Get-FileHash -LiteralPath (Join-Path $release $file)).Hash
     if ($sums -notcontains "$sha  $file") { throw "Release checksum mismatch for $file" }
 }
-[IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $release "$name.zip"),$work)
+[IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $release "$name.zip"),$sample)
 $inner = Join-Path $kit $windows
 if ((Get-FileHash -LiteralPath $inner).Hash -ne (Get-FileHash -LiteralPath (Join-Path $release $windows)).Hash) { throw 'Wrong nested Windows ZIP' }
 
@@ -30,13 +36,13 @@ if ($LegacyDirectory) {
         '0.2.6'='71043F2F6BC1E307F078BB7FD923D9438FA3449F1EA5A1079783B1F82A8CE6F9'
         '0.2.7'='E52B6D929CDB8177F28F52138B88E92F7DBC5AC0886DB2337BB715CC76AD2735'
     }
-    $expectedRoot = Join-Path $work 'expected'
+    $expectedRoot = Join-Path $sample 'expected'
     [IO.Compression.ZipFile]::ExtractToDirectory($inner,$expectedRoot)
     $expected = Join-Path $expectedRoot 'bjut-yanxiaobei-windows'
     foreach ($old in $oldHashes.Keys) {
         $archive = (Resolve-Path -LiteralPath (Join-Path $LegacyDirectory "windows-$old.zip")).Path
         if ((Get-FileHash -LiteralPath $archive).Hash -ne $oldHashes[$old]) { throw "Unexpected original ZIP for $old" }
-        $folder = Join-Path $work $old
+        $folder = Join-Path $sample $old
         [IO.Compression.ZipFile]::ExtractToDirectory($archive,$folder)
         $intact = Join-Path $folder 'bjut-yanxiaobei-windows'
         $damaged = Join-Path $folder 'missing-core'
@@ -70,7 +76,7 @@ foreach ($file in @('Update.vbs','Uninstall.vbs')) {
 }
 # Tampering must be last. Only change the extracted test copy of the kit.
 foreach ($case in @('wrong-root','wrong-version','modified','git','multi','tampered')) {
-    $target = Join-Path $work $case
+    $target = Join-Path $sample $case
     $null = New-Item -ItemType Directory -Path $target
     foreach ($file in $markers.Keys) { [IO.File]::WriteAllText((Join-Path $target $file),$markers[$file]) }
     $marker = Join-Path $target 'VERSION.txt'
@@ -95,3 +101,4 @@ foreach ($case in @('wrong-root','wrong-version','modified','git','multi','tampe
     if ($failure -notmatch $reason -or (Get-TestSnapshot $target) -ne $before) { throw "Unexpected result for $case - $failure" }
     "PASS: rejected $case without changing target"
 }
+Remove-YxbBuildWork $parent $work $id

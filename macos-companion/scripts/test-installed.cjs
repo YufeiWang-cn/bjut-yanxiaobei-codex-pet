@@ -11,10 +11,17 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { version } = require('../package.json');
 const { assetName,checkRelease,downloadDmg,RELEASES } = require('../lib/releases.cjs');
 const { Readable } = require('node:stream');
-const { parse,upgrade } = require('../lib/version.cjs');
+const { parse,compare,upgrade } = require('../lib/version.cjs');
 const preview = '0.3.0-beta.4';
-const releasedVersions = ['0.3.0-rc.1','0.3.0-rc.2','0.3.0-rc.3','0.3.0','0.3.1'];
+const releasedVersions = ['0.3.0-rc.1','0.3.0-rc.2','0.3.0-rc.3','0.3.0','0.3.1','0.3.2'];
 const mac = require('../lib/maintenance.cjs');
+
+// Starting with 0.3.1 both installation and handoff must use the recorded bundle identity.
+function requiresRegistration(local) {
+  const order=compare(local,'0.3.1');
+  assert.notEqual(order,null,'Invalid upgrade baseline');
+  return order>=0;
+}
 
 function rehearsalVersion(current) {
   assert(parse(current),'Invalid version');
@@ -173,9 +180,13 @@ async function automaticUpdate(target,work,arch,nextDir,data,local,goal){
   const folder=await fs.mkdtemp(path.join(work,'download-'));
   const dmg=await downloadDmg({local,version:result.latest,folder,arch,fetcher});
   const roots=[path.dirname(target)];
-  const registrationRequired=local===version||local==='0.3.1';
+  const registrationRequired=requiresRegistration(local);
   const registered=registrationRequired && await mac.findUpgrade(goal,{data});
-  if(registrationRequired)assert.equal(registered.target,target);
+  if(registrationRequired){
+    assert.equal(registered.target,target);
+    assert.equal(registered.local,local);
+    assert.equal(registered.prior.id,registered.oldID);
+  }
   const tx=await mac.withDmg(dmg,src=>registered?mac.prepareUpgrade(src,registered,goal):mac.prepare(src,target,goal,{roots}));
   await fs.unlink(dmg);
   await fs.rmdir(folder);
@@ -248,9 +259,7 @@ async function exerciseReleased(work,arch,baselineDir,dist,released) {
   const dmg = path.resolve(baselineDir,assetName(released,arch));
   const applications=path.join(work,'Applications');
   await fs.mkdir(applications);
-  // 0.3.1's detached updater requires a real registration for this exact
-  // bundle. Older baselines predate it and must still run without one.
-  const registered=released==='0.3.1';
+  const registered=requiresRegistration(released);
   const target = await mac.withDmg(dmg,source=>mac.install(source,released,applications,registered?{data}:{}));
   const oldID = await mac.identity(target);
   // Both the baseline renderer and the update helper below run from the published app.
@@ -260,8 +269,13 @@ async function exerciseReleased(work,arch,baselineDir,dist,released) {
   await confirmMigration(data,released);
   await automaticUpdate(target,work,arch,dist,data,released,version);
   await confirmMigration(data,version);
-  if(registered)assert.equal((await mac.bound(target,version,data)).target,target);
-  assert.notEqual(await mac.identity(target),oldID);
+  const newID=await mac.identity(target);
+  assert.notEqual(newID,oldID);
+  if(registered){
+    const active=await mac.bound(target,version,data);
+    assert.equal(active.target,target);
+    assert.equal(active.id,newID);
+  }
   assert.equal(await fs.readFile(settings,'utf8'),prefs);
   assert.equal(JSON.parse(await fs.readFile(ignored,'utf8')).ignoredVersion,released);
 }
@@ -292,7 +306,7 @@ async function testInstalled(arch,previousDir,nextDir,baselineDir) {
   console.log('PASS macOS ' + arch + ' ' + version);
 }
 
-module.exports={rehearsalVersion};
+module.exports={rehearsalVersion,releasedVersions,requiresRegistration};
 if(require.main===module)testInstalled(...process.argv.slice(2)).catch(error => {
   console.error(error);
   process.exitCode = 1;

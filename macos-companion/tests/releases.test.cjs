@@ -268,6 +268,32 @@ test('release selection filters architecture, incomplete assets, drafts, unrelat
   assert.equal((await query('0.2.12',arch,[entry(version),{...entry('1.0.0'),prerelease:true}])).status,'no-release');
 });
 
+test('Windows and macOS show the same five changes and the complete repair warning via API and Atom',async()=>{
+  for (const {markdown,html,expected} of require('./release-summary.json')) {
+    const encoded = html.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+    const xml = feed(version).replace(/(<content type="html">).*?(<\/content>)/, (_,open,close)=>open+encoded+close);
+    const stableResult = await checkRelease('0.3.1',async address=>{
+      assert.equal(address,latest);
+      return Response.json({...entry('0.3.2'),body:markdown});
+    },arch);
+    const previewResult = await checkRelease(local,async address=>{
+      assert.equal(address,listAPI);
+      return Response.json([{...entry(version),body:markdown}]);
+    },arch);
+    const atomResult = await checkRelease(local,async address=>{
+      if(address===latest || address===listAPI)return denied();
+      if(address===RELEASES+'.atom')return new Response(xml);
+      if(address===url+'.sha256')return new Response(sum);
+      assert.equal(address,url);
+      return image();
+    },arch);
+    for(const result of [stableResult,previewResult,atomResult]){
+      assert.equal(result.status,'update');
+      assert.deepEqual(result.summary.split('\n'),expected);
+    }
+  }
+});
+
 test('rate-limited API uses Atom only after confirming the matching checksum and DMG',async()=>{
   const calls=[];
   const fallback=(v,probe)=>(address,params)=>{

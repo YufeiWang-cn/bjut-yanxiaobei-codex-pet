@@ -153,6 +153,14 @@ internal sealed partial class PetWindow
         Expect(status.Text.StartsWith("Pro 100 额度", StringComparison.Ordinal) && status.ToolTip == null &&
             trayCount.Text == "2 项" && trayCount.ToolTip is string hint && hint.Contains("会话列表") &&
             !hint.Contains("网络") && !hint.Contains("代理") && panel.Children.Count == 2, "thread timeout obscured quota or tasks");
+        var reconnect = new { type = "error", scope = "bridge", code = "THREAD_LIST_TIMEOUT", retryable = true, message = "network PRIVATE" };
+        Feed(new { pet = delayed, quota = pro, error = reconnect });
+        Expect(status.ToolTip == null && status.Text.StartsWith("Pro 100", StringComparison.Ordinal) &&
+            trayCount.ToolTip is string reconnectHint && reconnectHint == "会话列表更新较慢，正在重试" &&
+            Value("WeeklyValue") == "23% 剩余", "coded thread reconnect affected quota");
+        Feed(new { type = "error", scope = "threads", code = "THREAD_LIST_FAILED", message = "timeout PRIVATE" });
+        Expect(trayCount.ToolTip is string failureHint && failureHint.Contains("任务读取失败"), "thread failure parsed from message");
+        Feed(reconnect);
         Feed(new { type = "pet-state", fetchedAt = now, threadsError = true });
         UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 23));
         Expect(Value("TaskTrayEmpty").Contains("会话列表") && status.Text.Contains("23 秒前更新"),
@@ -163,6 +171,8 @@ internal sealed partial class PetWindow
         Feed(new { pet = delayed, quota = pro, error = slowThreads });
         Feed(new { type = "error", scope = "bridge", message = "Codex 会话列表持续超时，正在自动重连" });
         Expect(status.Text.Contains("重新登录") && trayCount.ToolTip != null, "thread error displaced unresolved quota failure");
+        Feed(reconnect);
+        Expect(status.Text.Contains("重新登录") && trayCount.ToolTip != null, "coded reconnect cleared unresolved quota failure");
         Feed(new { pet, quota = pro });
         Feed(pet);
         Expect(status.Text.Contains("重新登录") && trayCount.ToolTip == null &&
@@ -177,6 +187,8 @@ internal sealed partial class PetWindow
             !taskError.Contains("do-not-display") && status.ToolTip == null, "thread error persists during heartbeat");
         Feed(new { type = "error", scope = "quota", message = "Codex 额度查询超时，正在重试" });
         Expect(status.Text == "额度查询超时，请稍后刷新" && trayCount.ToolTip != null, "quota timeout mistaken for network failure");
+        Feed(new { type = "error", scope = "quota", code = "QUOTA_TIMEOUT", message = "connection timeout PRIVATE" });
+        Expect(status.Text == "额度查询超时，请稍后刷新", "coded quota timeout parsed from message");
         Feed(new { pet = delayed, quota = plus });
         Expect(status.Text.StartsWith("PLUS", StringComparison.Ordinal) && status.ToolTip == null &&
             trayCount.ToolTip != null, "new quota did not recover independently");
@@ -188,6 +200,10 @@ internal sealed partial class PetWindow
             Feed(new { type = "error", scope = "quota", message });
             Expect(status.Text == "请检查网络或代理后刷新", "missing network guidance");
         }
+        Feed(new { type = "error", scope = "bridge", code = "BRIDGE_DISCONNECTED", message = "read ECONNRESET PRIVATE" });
+        Expect(status.Text == "数据服务中断，正在自动重连…", "local pipe failure mistaken for a network failure");
+        Feed(new { type = "error", scope = "bridge", code = "BRIDGE_INIT_TIMEOUT", message = "会话列表持续超时 network PRIVATE" });
+        Expect(status.Text == "数据服务中断，正在自动重连…" && trayCount.ToolTip == null, "legacy words overrode bridge error code");
         Feed(new { type = "error", scope = "bridge", message = "Codex 数据服务初始化超时，正在自动重连" });
         Expect(status.Text.Contains("自动重连") && !status.Text.Contains("网络"), "bridge timeout mistaken for network failure");
         Feed(new { type = "pet-state", fetchedAt = now, bridgeConnected = true });

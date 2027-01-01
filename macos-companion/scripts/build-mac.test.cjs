@@ -6,7 +6,15 @@ const path = require('node:path');
 const pkg = require('../package.json');
 const { assetName } = require('../lib/releases.cjs');
 const { buildOnRunner, writeChecksum, stampBridge, signingOptions } = require('./build-mac.cjs');
-const { rehearsalVersion } = require('./test-installed.cjs');
+const { rehearsalVersion, releasedVersions, requiresRegistration } = require('./test-installed.cjs');
+
+test('published upgrade baselines keep legacy and registered installation paths',()=>{
+  assert.deepEqual(releasedVersions,['0.3.0-rc.1','0.3.0-rc.2','0.3.0-rc.3','0.3.0','0.3.1','0.3.2']);
+  assert.deepEqual(releasedVersions.filter(requiresRegistration),['0.3.1','0.3.2']);
+  assert.equal(requiresRegistration('0.3.0-beta.4'),false);
+  assert.equal(requiresRegistration(pkg.version),true);
+  assert.throws(()=>requiresRegistration('invalid'),/Invalid upgrade baseline/);
+});
 
 test('isolated upgrade fixture follows the checked-out patch or the final preview target',()=>{
   assert.equal(rehearsalVersion('0.3.9'),'0.3.10');

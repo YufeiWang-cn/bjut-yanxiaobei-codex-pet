@@ -1,0 +1,28 @@
+[
+  {
+    "markdown": "## 更新内容\n- 修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。请从发布页下载修复包并运行 Repair.cmd。\n- **新增** [通知](https://example.invalid/)\n- 修复刷新 & 重连\n- 修复刷新 & 重连\n- 优化动画\n- 支持 `Pro` 用户\n- 新增第六项\n## 下载\nhttps://example.invalid",
+    "html": "<h2>更新内容</h2><ul><li>修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。请从发布页下载修复包并运行 Repair.cmd。</li><li><strong>新增</strong> <a href=\"https://example.invalid/\">通知</a></li><li>修复刷新 &amp; 重连</li><li>修复刷新 &amp; 重连</li><li>优化动画</li><li>支持 <code>Pro</code> 用户</li><li>新增第六项</li></ul><h2>下载</h2><p>https://example.invalid</p>",
+    "expected": [
+      "修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。请从发布页下载修复包并运行 Repair.cmd。",
+      "新增 通知",
+      "修复刷新 & 重连",
+      "优化动画",
+      "支持 Pro 用户"
+    ]
+  },
+  {
+    "markdown": "## 更新日志：\n1. 0.3.2 使用说明\n2、保留 hello_world\n\n## Assets\nhttp://example.invalid",
+    "html": "<h2>更新日志：</h2><ol><li>0.3.2 使用说明</li><li>保留 hello_world</li></ol><h2>Assets</h2><p>http://example.invalid</p>",
+    "expected": [
+      "0.3.2 使用说明",
+      "保留 hello_world"
+    ]
+  },
+  {
+    "markdown": "## Changelog\n## 附件\nhttps://example.invalid",
+    "html": "<h2>Changelog</h2><h2>附件</h2><p>https://example.invalid</p>",
+    "expected": [
+      "此版本没有填写更新说明。"
+    ]
+  }
+]

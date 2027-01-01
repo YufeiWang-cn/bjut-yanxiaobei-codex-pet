@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const { ActivityLedger, SessionActivityReader, threadScope } = require('../windows-companion/activity-state');
 const appRoot = path.resolve(__dirname, '../windows-companion');
-const source = fs.readFileSync(path.join(appRoot, 'quota-bridge.js'), 'utf8').split("process.stdin.setEncoding('utf8');")[0];
+const source = fs.readFileSync(path.join(appRoot, 'quota-bridge.js'), 'utf8');
 let cases = 0;
 function test(name, fn) { fn(); cases++; console.log('PASS: ' + name); }
 function bridge(platform = 'win32') {
@@ -321,6 +321,15 @@ try {
     fs.writeFileSync(moved,header(root)+event('task_started',now()+1000,'new-turn'));
     tick(3000);
     assert.equal(run('combinedState.pet.counts.running'),1);
+  });
+  test('a discovery sweep reuses the active session stat only within its poll', () => {
+    const { home } = fixture();
+    const { tick, counters } = monitor(home);
+    counters.stats = 0;
+    tick(3000);
+    assert.equal(counters.stats, 1);
+    tick(200);
+    assert.equal(counters.stats, 2);
   });
   test('unchanged active task costs one stat per hot poll; idle skips historical tails and preserves heartbeat', () => {
     const { home, file } = fixture();

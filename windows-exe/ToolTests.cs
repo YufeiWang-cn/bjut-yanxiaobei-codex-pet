@@ -26,13 +26,13 @@ internal static class ToolTests
     private static string Entry(string version, string summary = "新增版本检查") =>
         $"<entry><link href=\"{Updates.Releases}/tag/v{version}\"/><content type=\"html\">{summary}</content></entry>";
 
-    private static string ApiBody(string version, bool draft = false, bool beta = false) =>
+    private static string ApiBody(string version, bool draft = false, bool beta = false, string? notes = null) =>
         JsonSerializer.Serialize(new[] { new
         {
             draft, prerelease = beta, tag_name = "v" + version, html_url = Updates.Releases + "/tag/v" + version,
             assets = new[] { UpdateDownload.SetupName(version), "SHA256SUMS.txt" }.Select(name => new {
                 name, state = "uploaded", browser_download_url = $"{Updates.Releases}/download/v{version}/{name}" }),
-            body = "## 更新内容\n- 新增 [版本检查](https://example.invalid/)\n- 修复显示问题"
+            body = notes ?? "## 更新内容\n- 新增 [版本检查](https://example.invalid/)\n- 修复显示问题"
         }});
 
     private sealed class Handler(Func<string, HttpResponseMessage> respond) : HttpMessageHandler
@@ -283,6 +283,20 @@ internal static class ToolTests
         }) Require(Updates.Select(body, false, local) == null, "unavailable or mismatched assets");
         var text = Updates.Select(ApiBody("0.3.1"), false, local)?.Summary;
         Require(text == "新增 版本检查\n修复显示问题", "Markdown summary");
+
+        // Keep the installed self-test independent from the source tree's release-summary.json.
+        const string repair = "修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。请从发布页下载修复包并运行 Repair.cmd。";
+        string changes = "## 更新内容\n- " + repair + "\n- **新增** [通知](https://example.invalid/)\n" +
+            "- 修复刷新 & 重连\n- 修复刷新 & 重连\n- 优化动画\n- 支持 `Pro` 用户\n- 新增第六项";
+        string html = "<h2>更新内容</h2><ul><li>" + repair + "</li><li>新增 通知</li><li>修复刷新 &amp; 重连</li>" +
+            "<li>修复刷新 &amp; 重连</li><li>优化动画</li><li>支持 Pro 用户</li><li>新增第六项</li></ul>";
+        const string expectedNotes = repair + "\n新增 通知\n修复刷新 & 重连\n优化动画\n支持 Pro 用户";
+        Require(Updates.Select(ApiBody("0.3.2", notes: changes), false, stable)?.Summary == expectedNotes &&
+            Updates.Select(FeedHeader + Entry("0.3.2", WebUtility.HtmlEncode(html)) + "</feed>", true, stable)?.Summary ==
+                expectedNotes, "five changes and complete legacy repair warning via API and Atom");
+        var longChange = "修复" + new string('长', 86);
+        Require(Updates.Select(ApiBody("0.3.2", notes: longChange + "🐦新提示"), false, stable)?.Summary ==
+            longChange + "…", "truncation preserves valid UTF-16");
 
         TestReleaseQueries(stable, candidate);
         int requests = 0;

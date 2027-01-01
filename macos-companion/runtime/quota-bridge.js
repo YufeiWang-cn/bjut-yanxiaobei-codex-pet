@@ -1,9 +1,304 @@
+// Generated from shared/bridge by scripts/Sync-Bridge.cjs. Edit the sources there.
+'use strict';
+
 const { spawn } = require('child_process');
 const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { ActivityLedger, SessionActivityReader, SessionIndexReader } = require(path.join(__dirname, 'activity-state.js'));
 const { dataDirectory, codexProfileRoots, macCodexCandidates, desktopLogDirectories } = require(path.join(__dirname, 'platform-paths.js'));
+
+const { codexBucket, normalizeQuota, normalizeQuotaUpdate } = (() => {
+  const module = { exports: {} };
+  'use strict';
+
+  // The server's primary slot may be weekly. Keep wire order in memory for
+  // partial notifications without exposing it in the UI cache or IPC messages.
+  const quotaSources = new WeakMap();
+  const quotaSlots = ['primary', 'secondary'];
+  function codexBucket(result) {
+    const bucket = result?.rateLimitsByLimitId?.codex ?? result?.rateLimits;
+    return bucket && (!bucket.limitId || bucket.limitId === 'codex') ? bucket : null;
+  }
+  function quotaSlot(window, fallback) {
+    if (window.windowDurationMins == null) return fallback; // Legacy clients.
+    switch (Number(window.windowDurationMins)) {
+      case 300: return 'primary';
+      case 10080: return 'secondary';
+      default: return null;
+    }
+  }
+  function quotaWindows(bucket, previous) {
+    const old = quotaSources.get(previous) || previous || {};
+    const sources = {};
+    const windows = { primary: null, secondary: null };
+    let windowCount = 0;
+    // Match by duration before merging, so a reordered window cannot inherit
+    // the other window's percentage or reset time.
+    for (const key of quotaSlots) {
+      const next = bucket[key];
+      // Count before discarding unknown or duplicate periods. A missing 5H
+      // display slot alone does not establish a weekly-only subscription.
+      if ((next === undefined ? old[key] : next) != null) windowCount++;
+      if (next === undefined) { sources[key] = old[key] || null; continue; }
+      if (!next || typeof next !== 'object') { sources[key] = null; continue; }
+      const target = quotaSlot(next, null);
+      const base = next.windowDurationMins == null ? old[key] : target && previous?.[target];
+      sources[key] = { ...base, ...next };
+      if (next.windowDurationMins == null && base?.windowDurationMins != null) {
+        sources[key].windowDurationMins = base.windowDurationMins;
+      }
+    }
+    // An explicit duration wins over a positional guess. On a partial update
+    // prefer the changed slot if both slots now point at the same duration.
+    const owners = {};
+    for (const key of quotaSlots) {
+      const window = sources[key];
+      if (!window) continue;
+      const target = quotaSlot(window, key);
+      if (!target) continue;
+      const owner = owners[target];
+      if (owner) {
+        const preferNew = (window.windowDurationMins != null) !== (sources[owner].windowDurationMins != null)
+          ? window.windowDurationMins != null : bucket[owner] === undefined && bucket[key] !== undefined;
+        if (!preferNew) { sources[key] = null; continue; }
+        sources[owner] = null;
+      }
+      owners[target] = key;
+      windows[target] = {
+        ...window,
+        usedPercent: Number.isFinite(window.usedPercent) ? window.usedPercent : null,
+        resetsAt: Number.isSafeInteger(window.resetsAt) && window.resetsAt > 0 && window.resetsAt <= 253402300799
+          ? window.resetsAt : null,
+      };
+    }
+    return { sources, windows, windowCount };
+  }
+  // Match Codex's public subscription labels without changing the plan ID used for resets.
+  function proPlanLabel(planType) {
+    switch (String(planType || '').trim().toLowerCase()) {
+      case 'prolite': return 'Pro 100';
+      case 'pro': return 'Pro 200';
+      case 'promax': return 'Pro 500';
+      default: return null;
+    }
+  }
+  function normalizeQuota(result, previous = null, isUpdate = false) {
+    const bucket = codexBucket(result) || {};
+    if (bucket.planType && previous?.planType && bucket.planType !== previous.planType) previous = null;
+    // Partial pushes may omit the plan. Keep the ID and label in sync until a real switch.
+    const planType = bucket.planType || previous?.planType || null;
+    const planLabel = proPlanLabel(planType);
+    const { sources, windows, windowCount } = quotaWindows(bucket, previous);
+    const week = windows.secondary;
+    // Only a complete read can establish this mode. Partial events can retain
+    // it while the same plan still has exactly one valid, explicit week.
+    const proWeeklyOnly = planLabel !== null && (!isUpdate || previous?.proWeeklyOnly === true)
+      && windowCount === 1 && [10080, '10080'].includes(week?.windowDurationMins)
+      && Number.isFinite(week.usedPercent) && week.usedPercent >= 0 && week.usedPercent <= 100;
+    const resetSummary = result.rateLimitResetCredits || null;
+    const credits = Array.isArray(resetSummary && resetSummary.credits) ? resetSummary.credits : [];
+    const availableCredits = credits.filter((credit) => credit.status === 'available');
+    const expirations = availableCredits.map((credit) => credit.expiresAt).filter(Number.isFinite);
+    const snapshot = {
+      type: 'snapshot',
+      windowLayout: '5h-7d',
+      fetchedAt: Math.floor(Date.now() / 1000),
+      fetchedAtMs: Date.now(),
+      planType,
+      planLabel,
+      proWeeklyOnly,
+      ...windows,
+      resetCredits: resetSummary ? {
+        availableCount: resetSummary && Number.isFinite(resetSummary.availableCount)
+          ? resetSummary.availableCount : availableCredits.length,
+        expiresAt: expirations.length ? Math.min(...expirations) : null,
+        titles: availableCredits.map((credit) => credit.title).filter(Boolean),
+      } : result.rateLimitResetCredits === undefined ? previous?.resetCredits || null : null,
+    };
+    quotaSources.set(snapshot, sources);
+    return snapshot;
+  }
+  function normalizeQuotaUpdate(params, previous) {
+    return codexBucket(params) ? normalizeQuota(params, previous, true) : null;
+  }
+
+  module.exports = { codexBucket, normalizeQuota, normalizeQuotaUpdate };
+  return module.exports;
+})();
+const { createLogReader, latestLog } = (() => {
+  const module = { exports: {} };
+  'use strict';
+
+  const path = require('path');
+  const { StringDecoder } = require('string_decoder');
+
+  function latestLog(io, directories) {
+    let preferred = null;
+    let fallback = null;
+    for (const directory of directories) {
+      let entries;
+      try { entries = io.readdirSync(directory); } catch { continue; }
+      for (const name of entries) {
+        if (!/^(?:codex-desktop-.*|main)\.log$/i.test(name)) continue;
+        const primary = /^(?:codex-desktop-.*-t0-.*|main)\.log$/i.test(name);
+        if (preferred && !primary) continue;
+        const filePath = path.join(directory, name);
+        try {
+          const mtime = io.statSync(filePath).mtimeMs;
+          if (primary && (!preferred || preferred.mtime < mtime)) preferred = { filePath, mtime };
+          if (!primary && (!fallback || fallback.mtime < mtime)) fallback = { filePath, mtime };
+        } catch {} // A rotated file must not hide the rest of the directory.
+      }
+    }
+    return preferred?.filePath || fallback?.filePath || null;
+  }
+
+  // Bound each poll and advance by bytes actually read. Keep UTF-8 fragments
+  // and incomplete lines between reads, never between files or truncations.
+  function createLogReader(io, limit, consume) {
+    let offset = 0;
+    let decoder;
+    let carry;
+    let discard;
+    let inode;
+    function read(file, reset = false) {
+      const stat = io.statSync(file);
+      if (reset || !decoder || stat.size < offset || inode !== stat.ino) {
+        inode = stat.ino;
+        offset = Math.max(0, stat.size - limit);
+        decoder = new StringDecoder('utf8');
+        carry = '';
+        discard = offset > 0;
+      }
+      const length = Math.min(limit, stat.size - offset);
+      if (!length) return;
+      const buffer = Buffer.allocUnsafe(length);
+      const fd = io.openSync(file, 'r');
+      let bytes;
+      try { bytes = io.readSync(fd, buffer, 0, length, offset); } finally { io.closeSync(fd); }
+      offset += bytes;
+      const lines = (carry + decoder.write(buffer.subarray(0, bytes))).split(/\r?\n/);
+      carry = lines.pop();
+      for (const line of lines) {
+        if (!discard) consume(line);
+        discard = false;
+      }
+      if (discard || carry.length > limit) { discard = true; carry = ''; }
+    }
+    return { read };
+  }
+
+  module.exports = { latestLog, createLogReader };
+  return module.exports;
+})();
+const { createTaskProjection } = (() => {
+  const module = { exports: {} };
+  'use strict';
+
+  const priorities = { waiting: 0, failed: 1, ready: 2, active: 3 };
+  const labels = { waiting: '需要确认', failed: '出错', ready: '已完成', active: '执行中' };
+
+  // Cache only visible data. A delayed approval, a title change or a source
+  // transition must still be observable even without a new ledger event.
+  function createTaskProjection() {
+    let rows = new Map();
+    let view = null;
+    let revision = 0;
+    let emitted = -1;
+    function collect(activity, reader, metadata, now, previousStates, onFinished) {
+      let index = 0;
+      let changed = !view;
+      for (const [id, item] of activity) {
+        if (!reader.isRoot(id)) continue;
+        const before = previousStates.get(id);
+        if ((before === 'active' || before === 'waiting') && (item.state === 'ready' || item.state === 'failed')) onFinished();
+        if (before !== item.state) previousStates.set(id, item.state);
+        const state = item.state === 'waiting' && now - (item.waitingSince || item.lastEventAt) < 1200 ? 'active' : item.state;
+        const updatedAt = Math.floor(item.lastEventAt / 1000);
+        const title = metadata.get(id)?.title;
+        const prior = rows.get(id);
+        if (!prior || prior.title !== title || prior.state !== state || prior.updatedAt !== updatedAt || prior.index !== index) {
+          rows.set(id, { id, title, state, updatedAt, index });
+          changed = true;
+        }
+        index++;
+      }
+      if (rows.size !== index) {
+        for (const id of rows.keys()) {
+          if (activity.has(id) && reader.isRoot(id)) continue;
+          rows.delete(id);
+          previousStates.delete(id);
+        }
+        changed = true;
+      }
+      if (!changed) return view;
+      revision++;
+      const counts = { total: index, active: 0, running: 0, waiting: 0, ready: 0, failed: 0 };
+      const tasks = Array.from(rows.values()).sort((a, b) =>
+        (priorities[a.state] ?? 9) - (priorities[b.state] ?? 9) || b.updatedAt - a.updatedAt || a.index - b.index
+      ).map(({ id, title, state, updatedAt }) => {
+        if (state === 'active') counts.running++;
+        else if (state === 'waiting') counts.waiting++;
+        else if (state === 'ready') counts.ready++;
+        else if (state === 'failed') counts.failed++;
+        return {
+          id, title: title ?? ('任务 ' + String(id).slice(-6)), state,
+          label: labels[state] || '进行中', kind: 'codex', kindLabel: 'Codex', updatedAt,
+        };
+      });
+      counts.active = counts.running + counts.waiting;
+      const [petState, label] = counts.waiting ? ['waiting', '需要确认'] : counts.failed ? ['failed', '任务出错']
+        : counts.ready ? ['review', '任务完成'] : counts.running ? ['running', '思考中'] : ['idle', '空闲中'];
+      view = { petState, label, counts, tasks };
+      return view;
+    }
+    return {
+      collect,
+      invalidate() { emitted = -1; },
+      shouldEmit() { return emitted !== revision; },
+      emitted() { emitted = revision; },
+    };
+  }
+
+  module.exports = { createTaskProjection };
+  return module.exports;
+})();
+const { timeoutCode, bridgeError, commandReader } = (() => {
+  const module = { exports: {} };
+  'use strict';
+
+  const failures = {
+    threads: 'THREAD_LIST_FAILED', quota: 'QUOTA_FAILED',
+    activity: 'ACTIVITY_FAILED', bridge: 'BRIDGE_DISCONNECTED',
+  };
+
+  function timeoutCode(scope) {
+    return scope === 'threads' ? 'THREAD_LIST_TIMEOUT' : 'QUOTA_TIMEOUT';
+  }
+
+  function bridgeError(scope, message, code = failures[scope]) {
+    // All current errors are covered by polling, a manual retry or reconnection.
+    return { type: 'error', scope, message, code, retryable: true };
+  }
+
+  function commandReader(handle) {
+    let carry = '';
+    let discard = false;
+    return chunk => {
+      const commands = (carry + chunk).split('\n');
+      carry = commands.pop();
+      for (const command of commands) {
+        if (!discard && command.length <= 64) handle(command.trim().toLowerCase());
+        discard = false;
+      }
+      if (discard || carry.length > 64) { carry = ''; discard = true; }
+    };
+  }
+
+  module.exports = { timeoutCode, bridgeError, commandReader };
+  return module.exports;
+})();
 
 let nextId = 10;
 let initialized = false;
@@ -20,13 +315,10 @@ let quotaEventRevision = 0;
 let initialQuotaRetryAvailable = true;
 let lastQuotaRequestAt = 0;
 let quotaAfterTurnTimer = null;
-let quotaTaskStatesInitialized = false;
 let threadsInFlight = false;
 let threadsError = null;
-let lastStatePayload = '';
+const projection = createTaskProjection();
 let currentLogPath = null;
-let currentLogOffset = 0;
-let logCarry = '';
 let lastLogDiscoveryAt = 0;
 let cachedLogDirectories = [];
 let logDirectoriesExpireAt = 0;
@@ -54,7 +346,7 @@ const interruptedRuntimeTasks = new WeakSet();
 const observedThreads = new Set();
 const monitorStartedAt = Date.now();
 const threadMetadata = new Map();
-const BRIDGE_VERSION = '0.3.2';
+const BRIDGE_VERSION = '0.3.3';
 const READY_TTL_MS = 10 * 60 * 1000;
 const ACTIVE_STALE_MS = 12 * 60 * 60 * 1000;
 const MAX_REMOVED_THREADS = 256;
@@ -140,7 +432,7 @@ function changeThreadVisibility(id, state, at = Date.now()) {
   removedThreads.delete(key);
   removedThreads.set(key, { key, state, at });
   if (removedThreads.size > MAX_REMOVED_THREADS) removedThreads.delete(removedThreads.keys().next().value);
-  lastStatePayload = '';
+  projection.invalidate();
   if (state === 'restored') return;
   forgetApprovals(id);
   for (const cache of [activity, ledger.latest, threadMetadata, observedThreads, runtimeStatusByThread,
@@ -287,116 +579,6 @@ function readThreads() {
   }, 'threads');
 }
 
-// The server's primary slot may be weekly. Keep wire order in memory for
-// partial notifications without exposing it in the UI cache or IPC messages.
-const quotaSources = new WeakMap();
-const quotaSlots = ['primary', 'secondary'];
-function codexBucket(result) {
-  const bucket = result?.rateLimitsByLimitId?.codex ?? result?.rateLimits;
-  return bucket && (!bucket.limitId || bucket.limitId === 'codex') ? bucket : null;
-}
-function quotaSlot(window, fallback) {
-  if (window.windowDurationMins == null) return fallback; // Legacy clients.
-  switch (Number(window.windowDurationMins)) {
-    case 300: return 'primary';
-    case 10080: return 'secondary';
-    default: return null;
-  }
-}
-function quotaWindows(bucket, previous) {
-  const old = quotaSources.get(previous) || previous || {};
-  const sources = {};
-  const windows = { primary: null, secondary: null };
-  let windowCount = 0;
-  // Match by duration before merging, so a reordered window cannot inherit
-  // the other window's percentage or reset time.
-  for (const key of quotaSlots) {
-    const next = bucket[key];
-    // Count before discarding unknown or duplicate periods. A missing 5H
-    // display slot alone does not establish a weekly-only subscription.
-    if ((next === undefined ? old[key] : next) != null) windowCount++;
-    if (next === undefined) { sources[key] = old[key] || null; continue; }
-    if (!next || typeof next !== 'object') { sources[key] = null; continue; }
-    const target = quotaSlot(next, null);
-    const base = next.windowDurationMins == null ? old[key] : target && previous?.[target];
-    sources[key] = { ...base, ...next };
-    if (next.windowDurationMins == null && base?.windowDurationMins != null) {
-      sources[key].windowDurationMins = base.windowDurationMins;
-    }
-  }
-  // An explicit duration wins over a positional guess. On a partial update
-  // prefer the changed slot if both slots now point at the same duration.
-  const owners = {};
-  for (const key of quotaSlots) {
-    const window = sources[key];
-    if (!window) continue;
-    const target = quotaSlot(window, key);
-    if (!target) continue;
-    const owner = owners[target];
-    if (owner) {
-      const preferNew = (window.windowDurationMins != null) !== (sources[owner].windowDurationMins != null)
-        ? window.windowDurationMins != null : bucket[owner] === undefined && bucket[key] !== undefined;
-      if (!preferNew) { sources[key] = null; continue; }
-      sources[owner] = null;
-    }
-    owners[target] = key;
-    windows[target] = {
-      ...window,
-      usedPercent: Number.isFinite(window.usedPercent) ? window.usedPercent : null,
-      resetsAt: Number.isSafeInteger(window.resetsAt) && window.resetsAt > 0 && window.resetsAt <= 253402300799
-        ? window.resetsAt : null,
-    };
-  }
-  return { sources, windows, windowCount };
-}
-// Match Codex's public subscription labels without changing the plan ID used for resets.
-function proPlanLabel(planType) {
-  switch (String(planType || '').trim().toLowerCase()) {
-    case 'prolite': return 'Pro 100';
-    case 'pro': return 'Pro 200';
-    case 'promax': return 'Pro 500';
-    default: return null;
-  }
-}
-function normalizeQuota(result, previous = null, isUpdate = false) {
-  const bucket = codexBucket(result) || {};
-  if (bucket.planType && previous?.planType && bucket.planType !== previous.planType) previous = null;
-  // Partial pushes may omit the plan. Keep the ID and label in sync until a real switch.
-  const planType = bucket.planType || previous?.planType || null;
-  const planLabel = proPlanLabel(planType);
-  const { sources, windows, windowCount } = quotaWindows(bucket, previous);
-  const week = windows.secondary;
-  // Only a complete read can establish this mode. Partial events can retain
-  // it while the same plan still has exactly one valid, explicit week.
-  const proWeeklyOnly = planLabel !== null && (!isUpdate || previous?.proWeeklyOnly === true)
-    && windowCount === 1 && [10080, '10080'].includes(week?.windowDurationMins)
-    && Number.isFinite(week.usedPercent) && week.usedPercent >= 0 && week.usedPercent <= 100;
-  const resetSummary = result.rateLimitResetCredits || null;
-  const credits = Array.isArray(resetSummary && resetSummary.credits) ? resetSummary.credits : [];
-  const availableCredits = credits.filter((credit) => credit.status === 'available');
-  const expirations = availableCredits.map((credit) => credit.expiresAt).filter(Number.isFinite);
-  const snapshot = {
-    type: 'snapshot',
-    windowLayout: '5h-7d',
-    fetchedAt: Math.floor(Date.now() / 1000),
-    fetchedAtMs: Date.now(),
-    planType,
-    planLabel,
-    proWeeklyOnly,
-    ...windows,
-    resetCredits: resetSummary ? {
-      availableCount: resetSummary && Number.isFinite(resetSummary.availableCount)
-        ? resetSummary.availableCount : availableCredits.length,
-      expiresAt: expirations.length ? Math.min(...expirations) : null,
-      titles: availableCredits.map((credit) => credit.title).filter(Boolean),
-    } : result.rateLimitResetCredits === undefined ? previous?.resetCredits || null : null,
-  };
-  quotaSources.set(snapshot, sources);
-  return snapshot;
-}
-function normalizeQuotaUpdate(params, previous) {
-  return codexBucket(params) ? normalizeQuota(params, previous, true) : null;
-}
 function scheduleQuotaAfterTurn() {
   if (shuttingDown || quotaAfterTurnTimer) return;
   const delay = Math.max(1200, 5000 - (Date.now() - lastQuotaRequestAt));
@@ -614,63 +796,9 @@ function logDirectories(now = Date.now()) {
   }
   return cachedLogDirectories;
 }
+const logReader = createLogReader(fs, LOG_SCAN_BYTES, processLogLine);
 function latestDesktopLog() {
-  const preferred = [];
-  const fallback = [];
-  for (const directory of logDirectories()) {
-    try {
-      for (const name of fs.readdirSync(directory)) {
-        if (!/^(?:codex-desktop-.*|main)\.log$/i.test(name)) continue;
-        const filePath = path.join(directory, name);
-        const stat = fs.statSync(filePath);
-        const candidate = { filePath, mtime: stat.mtimeMs };
-        if (/^(?:codex-desktop-.*-t0-.*|main)\.log$/i.test(name)) preferred.push(candidate);
-        else fallback.push(candidate);
-      }
-    } catch {}
-  }
-  preferred.sort((a, b) => b.mtime - a.mtime);
-  fallback.sort((a, b) => b.mtime - a.mtime);
-  return preferred[0]?.filePath || fallback[0]?.filePath || null;
-}
-function parseText(text, discardFirstPartial) {
-  let content = text;
-  if (discardFirstPartial) {
-    const firstNewline = content.indexOf('\n');
-    content = firstNewline >= 0 ? content.slice(firstNewline + 1) : '';
-  }
-  const lines = content.split(/\r?\n/);
-  logCarry = lines.pop() || '';
-  for (const line of lines) processLogLine(line);
-}
-function loadLog(filePath) {
-  const stat = fs.statSync(filePath);
-  const start = Math.max(0, stat.size - LOG_SCAN_BYTES);
-  const length = stat.size - start;
-  const buffer = Buffer.alloc(length);
-  const fd = fs.openSync(filePath, 'r');
-  try { fs.readSync(fd, buffer, 0, length, start); } finally { fs.closeSync(fd); }
-  // Keep per-turn watermarks across log rotation/replay.
-  logCarry = '';
-  parseText(buffer.toString('utf8'), start > 0);
-  currentLogPath = filePath;
-  currentLogOffset = stat.size;
-}
-function readLogAppend(filePath) {
-  const stat = fs.statSync(filePath);
-  if (stat.size < currentLogOffset) {
-    loadLog(filePath);
-    return;
-  }
-  const length = stat.size - currentLogOffset;
-  if (length <= 0) return;
-  const buffer = Buffer.alloc(length);
-  const fd = fs.openSync(filePath, 'r');
-  try { fs.readSync(fd, buffer, 0, length, currentLogOffset); } finally { fs.closeSync(fd); }
-  currentLogOffset = stat.size;
-  const text = logCarry + buffer.toString('utf8');
-  logCarry = '';
-  parseText(text, false);
+  return latestLog(fs, logDirectories());
 }
 
 function pruneActivity() {
@@ -682,73 +810,21 @@ function pruneActivity() {
 }
 function emitPetState() {
   pruneActivity();
-  let active = 0;
-  let waiting = 0;
-  let ready = 0;
-  let failed = 0;
-  // Log "unknown conversation" events also belong to title generation,
-  // ambient suggestions and subagents. Never expose provisional/child entries.
-  const visibleActivity = Array.from(activity.entries()).filter(([id]) => sessionReader.isRoot(id));
-  if (quotaTaskStatesInitialized) {
-    for (const [id, item] of visibleActivity) {
-      if ((item.state === 'ready' || item.state === 'failed') &&
-          (previousQuotaTaskStates.get(id) === 'active' || previousQuotaTaskStates.get(id) === 'waiting')) {
-        scheduleQuotaAfterTurn();
-      }
-    }
-  }
-  previousQuotaTaskStates.clear();
-  for (const [id, item] of visibleActivity) previousQuotaTaskStates.set(id, item.state);
-  quotaTaskStatesInitialized = true;
-  // Short automatic approvals often resolve before a human could click.
-  // Hold the animation for a moment; the ledger still tracks every request.
-  const visibleState = item => item.state === 'waiting' && Date.now() - (item.waitingSince || item.lastEventAt) < 1200 ? 'active' : item.state;
-  for (const [, item] of visibleActivity) {
-    if (visibleState(item) === 'active') active += 1;
-    else if (visibleState(item) === 'waiting') waiting += 1;
-    else if (item.state === 'ready') ready += 1;
-    else if (item.state === 'failed') failed += 1;
-  }
-
-  const statePriority = { waiting: 0, failed: 1, ready: 2, active: 3 };
-  const stateLabels = { waiting: '需要确认', failed: '出错', ready: '已完成', active: '执行中' };
-  const tasks = visibleActivity.map(([threadId, item]) => {
-    const metadata = threadMetadata.get(threadId);
-    return {
-      id: threadId,
-      title: metadata ? metadata.title : ('任务 ' + String(threadId).slice(-6)),
-      state: visibleState(item),
-      label: stateLabels[visibleState(item)] || '进行中',
-      kind: 'codex',
-      kindLabel: 'Codex',
-      updatedAt: Math.floor(item.lastEventAt / 1000),
-    };
-  }).sort((a, b) => {
-    const priority = (statePriority[a.state] ?? 9) - (statePriority[b.state] ?? 9);
-    return priority || b.updatedAt - a.updatedAt;
-  });
-
-  let petState = 'idle';
-  let label = '空闲中';
-  if (waiting > 0) { petState = 'waiting'; label = '需要确认'; }
-  else if (failed > 0) { petState = 'failed'; label = '任务出错'; }
-  else if (ready > 0) { petState = 'review'; label = '任务完成'; }
-  else if (active > 0) { petState = 'running'; label = '思考中'; }
-
+  const now = Date.now();
+  const view = projection.collect(activity, sessionReader, threadMetadata, now, previousQuotaTaskStates, scheduleQuotaAfterTurn);
+  const source = runtimeStatusByThread.size ? 'app-server-status+session-events' : sessionSourceAvailable ? 'session-events+desktop-log' : currentLogPath ? 'desktop-log' : 'unavailable';
+  const last = combinedState.pet;
+  if (!projection.shouldEmit() && last && last.source === source && last.threadsError === threadsError &&
+      last.bridgeConnected === initialized && last.sources.session === sessionSourceAvailable &&
+      last.sources.desktopLog === !!currentLogPath && now >= lastHeartbeatAt && now - lastHeartbeatAt < 5000) return;
   const payload = {
-    type: 'pet-state', bridgeVersion: BRIDGE_VERSION, bridgeConnected: initialized, threadsError, petState, label,
-    counts: { total: tasks.length, active: active + waiting, running: active, waiting, ready, failed },
-    tasks,
-    source: runtimeStatusByThread.size ? 'app-server-status+session-events' : sessionSourceAvailable ? 'session-events+desktop-log' : currentLogPath ? 'desktop-log' : 'unavailable',
-    sources: { appServer: initialized, session: sessionSourceAvailable, desktopLog: !!currentLogPath },
-    fetchedAt: Math.floor(Date.now() / 1000),
+    type: 'pet-state', bridgeVersion: BRIDGE_VERSION, bridgeConnected: initialized, threadsError, ...view,
+    source, sources: { appServer: initialized, session: sessionSourceAvailable, desktopLog: !!currentLogPath },
+    fetchedAt: Math.floor(now / 1000),
   };
-  const semantic = JSON.stringify({ petState, label, counts: payload.counts, tasks, source: payload.source, sources: payload.sources, threadsError });
-  if (semantic !== lastStatePayload || Date.now() - lastHeartbeatAt >= 5000) {
-    lastStatePayload = semantic;
-    lastHeartbeatAt = Date.now();
-    persist(payload);
-  }
+  projection.emitted();
+  lastHeartbeatAt = now;
+  persist(payload);
 }
 function pollDesktopActivity() {
   const now = Date.now();
@@ -762,8 +838,8 @@ function pollDesktopActivity() {
       else if (filePath && !fs.existsSync(filePath)) filePath = null;
     }
     if (filePath) {
-      if (filePath !== currentLogPath) loadLog(filePath);
-      else readLogAppend(filePath);
+      logReader.read(filePath, filePath !== currentLogPath);
+      currentLogPath = filePath;
       sourceSucceeded('desktopLog');
     } else {
       currentLogPath = null;
@@ -778,15 +854,17 @@ function pollDesktopActivity() {
     // Keep the 200 ms hot path for live tasks, including unclassified ones.
     // Idle and historical sessions only need the regular discovery sweep.
     const sessionIds = new Set(activity.keys());
+    let sweepStats;
     if (now - lastRecentSessionSweepAt >= RECENT_SESSION_SCAN_MS) {
-      for (const id of sessionReader.recentIds(now, ACTIVE_STALE_MS)) {
+      sweepStats = new Map();
+      for (const id of sessionReader.recentIds(now, ACTIVE_STALE_MS, 64, sweepStats)) {
         if (threadRemoval(id)?.state !== 'deleted') sessionIds.add(id);
       }
       for (const id of observedThreads) sessionIds.add(id);
       for (const id of ledger.latest.keys()) sessionIds.add(id);
       lastRecentSessionSweepAt = now;
     }
-    const available = sessionReader.poll(sessionIds, now);
+    const available = sessionReader.poll(sessionIds, now, sweepStats);
     if (available > 0 || sessionReader.files.size > 0) {
       sessionSourceAvailable = true;
       sourceSucceeded('session');
@@ -800,14 +878,14 @@ function pollDesktopActivity() {
   }
   emitPetState();
   if (activityError && !currentLogPath && !sessionSourceAvailable) {
-    persist({ type: 'error', scope: 'activity', message: '无法读取 Codex 活动记录: ' + activityError.message });
+    persist(bridgeError('activity', '无法读取 Codex 活动记录: ' + activityError.message));
   }
 }
 
 function handleMessage(message) {
   if (message.id === 1) {
     if (initialized || !initializeBy) return;
-    if (!message.result) { disconnect('Codex 数据服务初始化失败，正在自动重连'); return; }
+    if (!message.result) { disconnect('Codex 数据服务初始化失败，正在自动重连', false, 'BRIDGE_START_FAILED'); return; }
     initializeBy = 0;
     initialized = true;
     sourceSucceeded('appServer');
@@ -851,15 +929,15 @@ function handleMessage(message) {
         threadsError = true;
         sourceFailed('appServer', message.error.message || 'thread/list failed');
       }
-      persist({ type: 'error', scope: kind, message: message.error.message || 'Codex 返回了未知错误' });
+      persist(bridgeError(kind, message.error.message || 'Codex 返回了未知错误'));
       return;
     }
     if (kind === 'quota') {
       if (codexBucket(message.result)) persist(normalizeQuota(message.result));
-      else persist({ type: 'error', scope: 'quota', message: '本次查询未返回 Codex 额度' });
+      else persist(bridgeError('quota', '本次查询未返回 Codex 额度'));
     }
     if (kind === 'threads' && message.result) {
-      if (threadsError) { threadsError = null; lastStatePayload = ''; }
+      if (threadsError) { threadsError = null; projection.invalidate(); }
       sourceSucceeded('appServer');
       rememberThreads(message.result, query);
       readSessionIndexTitles();
@@ -913,7 +991,7 @@ function resetAppServerConnection() {
 // and a missing response cannot permanently occupy a refresh slot.
 function checkRequests(now) {
   if (initializeBy && now >= initializeBy) {
-    disconnect('Codex 数据服务初始化超时，正在自动重连');
+    disconnect('Codex 数据服务初始化超时，正在自动重连', false, 'BRIDGE_INIT_TIMEOUT');
     return;
   }
   for (const [id, query] of pending) {
@@ -922,7 +1000,7 @@ function checkRequests(now) {
     const { kind } = query;
     const label = kind === 'quota' ? '额度查询' : '会话列表';
     if (++consecutiveTimeouts[kind] > 1) {
-      disconnect('Codex ' + label + '持续超时，正在自动重连');
+      disconnect('Codex ' + label + '持续超时，正在自动重连', false, timeoutCode(kind));
       return;
     }
     if (kind === 'threads') {
@@ -935,10 +1013,10 @@ function checkRequests(now) {
       readRateLimits();
       if (query.quotaRevision !== quotaEventRevision) continue;
     }
-    persist({ type: 'error', scope: kind, message: 'Codex ' + label + '超时，正在重试' });
+    persist(bridgeError(kind, 'Codex ' + label + '超时，正在重试', timeoutCode(kind)));
   }
 }
-function disconnect(reason, immediate = false) {
+function disconnect(reason, immediate = false, code) {
   if (shuttingDown) return;
   // Only release the private child created by this bridge. Detach first:
   // buffered output, pipe errors and exit can all arrive after a replacement.
@@ -950,14 +1028,14 @@ function disconnect(reason, immediate = false) {
     try { if (child.exitCode == null && child.signalCode == null) child.kill(); } catch {}
   }
   sourceFailed('appServer', reason);
-  lastStatePayload = '';
+  projection.invalidate();
   emitPetState();
   if (immediate) {
     if (appServerRestartTimer) clearTimeout(appServerRestartTimer);
     appServerRestartTimer = null;
     startAppServer();
   } else {
-    persist({ type: 'error', scope: 'bridge', message: reason });
+    persist(bridgeError('bridge', reason, code));
     scheduleAppServerRestart();
   }
 }
@@ -979,7 +1057,7 @@ function startAppServer() {
       stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
     });
   } catch (error) {
-    disconnect(error.message);
+    disconnect(error.message, false, 'BRIDGE_START_FAILED');
     return;
   }
   const child = appServer;
@@ -1000,7 +1078,7 @@ function startAppServer() {
   child.stderr.setEncoding('utf8');
   // Drain diagnostics without copying account or conversation details into the UI.
   child.stderr.on('data', () => {});
-  const failed = error => { if (child === appServer) disconnect(error.message); };
+  const failed = error => { if (child === appServer) disconnect(error.message, false, initialized ? 'BRIDGE_DISCONNECTED' : 'BRIDGE_START_FAILED'); };
   for (const stream of [child, child.stdin, child.stdout, child.stderr]) stream.on('error', failed);
   child.on('exit', (code) => {
     if (child === appServer) disconnect('Codex 数据服务已退出，燕小北正在自动重连 (' + (code ?? 'unknown') + ')');
@@ -1035,14 +1113,15 @@ function handleCommand(command) {
     for (const [threadId, item] of activity) {
       if (item.state === 'ready' || item.state === 'failed') activity.delete(threadId);
     }
-    lastStatePayload = '';
+    projection.invalidate();
     emitPetState();
   }
 }
 
 function pollDelay(now) {
-  const busy = [...activity.values()].some(item => !item.terminal);
-  if (busy) { idleSince = now; return ACTIVE_POLL_MS; }
+  for (const item of activity.values()) {
+    if (!item.terminal) { idleSince = now; return ACTIVE_POLL_MS; }
+  }
   const idleDelay = now - idleSince >= LONG_IDLE_AFTER_MS ? LONG_IDLE_POLL_MS : IDLE_POLL_MS;
   return Math.min(idleDelay, Math.max(ACTIVE_POLL_MS, lastHeartbeatAt + 5000 - now));
 }
@@ -1054,7 +1133,7 @@ function pollTick() {
     idleSince = now;
     lastRecentSessionSweepAt = lastLogDiscoveryAt = logDirectoriesExpireAt = 0;
     sessionReader.scannedAt = sessionReader.recentCacheAt = 0;
-    lastStatePayload = '';
+    projection.invalidate();
     readSessionIndexTitles();
     // The periodic quota or thread timer may already have fired on resume.
     const stale = [...pending.values()].some(q => now - q.sentAt >= requestTimeout(q.kind) || q.sentAt > now);
@@ -1065,13 +1144,15 @@ function pollTick() {
   pollDesktopActivity();
 }
 
-// Keep this marker for the isolated bridge tests (no process startup in tests).
-process.stdin.setEncoding('utf8');
-if (process.parentPort) process.parentPort.on('message', event => handleCommand(event.data));
-else process.stdin.on('data', chunk => {
-  for (const command of chunk.toLowerCase().split(/\r?\n/)) handleCommand(command.trim());
-});
-
+let quotaTimer, threadTimer;
+function scheduleActivityPoll() {
+  if (shuttingDown) return;
+  activityTimer = setTimeout(() => {
+    activityTimer = null;
+    pollTick();
+    scheduleActivityPoll();
+  }, pollDelay(Date.now()));
+}
 function shutdown() {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -1086,31 +1167,41 @@ function shutdown() {
     process.exit(0);
   }, 150);
 }
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
-if (!process.parentPort) process.stdin.on('end', shutdown);
-process.on('exit', () => { try { if (appServer) appServer.kill(); } catch {} });
 
-restoreRemovals();
-readSessionIndexTitles();
-lastPollAt = Date.now();
-pollDesktopActivity();
-startAppServer();
-const quotaTimer = setInterval(() => {
-  const active = [...activity.values()].some(item => item.state === 'active' || item.state === 'waiting');
-  if (Date.now() - lastQuotaRequestAt >= (active ? 20_000 : 60_000)) readRateLimits();
-}, 5000);
-function scheduleActivityPoll() {
-  if (shuttingDown) return;
-  activityTimer = setTimeout(() => {
-    activityTimer = null;
-    pollTick();
-    scheduleActivityPoll();
-  }, pollDelay(Date.now()));
-}
-scheduleActivityPoll();
-const threadTimer = setInterval(() => {
+function start() {
+  const readCommand = commandReader(handleCommand);
+  if (process.parentPort) process.parentPort.on('message', event => handleCommand(event.data));
+  else {
+    process.stdin.setEncoding('utf8');
+    process.stdin.on('data', readCommand);
+  }
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+  if (!process.parentPort) process.stdin.on('end', shutdown);
+  process.on('exit', () => { try { if (appServer) appServer.kill(); } catch {} });
+
+  restoreRemovals();
   readSessionIndexTitles();
-  readThreads();
-  emitPetState();
-}, 20_000);
+  lastPollAt = Date.now();
+  pollDesktopActivity();
+  startAppServer();
+  quotaTimer = setInterval(() => {
+    let active = false;
+    for (const item of activity.values()) {
+      if (item.state === 'active' || item.state === 'waiting') { active = true; break; }
+    }
+    if (Date.now() - lastQuotaRequestAt >= (active ? 20_000 : 60_000)) readRateLimits();
+  }, 5000);
+
+  scheduleActivityPoll();
+  threadTimer = setInterval(() => {
+    readSessionIndexTitles();
+    readThreads();
+    emitPetState();
+  }, 20_000);
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { start };
+  if (require.main === module || process.parentPort) start();
+}

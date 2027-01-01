@@ -104,8 +104,8 @@ function Get-TrustedRoot([string]$value) {
 function Assert-LegacyInstall([string]$root) {
     # A failed 0.2.6/7 directory removal may have erased every file in windows-companion.
     # Identify those releases by BOTH unchanged root launchers, never by folder name alone.
-    if (-not $NonInteractive -or -not $PackagePath -or -not $ChecksumPath -or $TargetVersion -ne '0.3.2' -or $ReadyEvent) {
-        throw '旧版修复仅支持本项目已核验的 0.3.2 Windows 发布包。'
+    if (-not $NonInteractive -or -not $PackagePath -or -not $ChecksumPath -or $TargetVersion -ne '0.3.3' -or $ReadyEvent) {
+        throw '旧版修复仅支持本项目已核验的 0.3.3 Windows 发布包。'
     }
     $dir = Get-Item -LiteralPath $root -Force
     if (-not $dir.PSIsContainer -or -not $dir.Parent -or $root -in @($HOME,[Environment]::GetFolderPath('Desktop'),(Join-Path $HOME 'Downloads'),[Environment]::GetFolderPath('MyDocuments'),$env:LOCALAPPDATA,$env:APPDATA,$env:SystemRoot)) {
@@ -202,7 +202,7 @@ function Receive-File([string]$url, [string]$destination, [int]$seconds=30) {
         $client = [Net.Http.HttpClient]::new($handler)
         $client.Timeout = [TimeSpan]::FromSeconds($seconds)
         $client.MaxResponseContentBufferSize = if ($url.EndsWith('.zip')) { 128MB } else { 1MB }
-        $client.DefaultRequestHeaders.UserAgent.ParseAdd('BJUT-YanXiaoBei-Updater/0.3.2')
+        $client.DefaultRequestHeaders.UserAgent.ParseAdd('BJUT-YanXiaoBei-Updater/0.3.3')
         Invoke-UpdateDownload $client $url $destination
     } finally { if ($client) { $client.Dispose() } else { $handler.Dispose() } }
 }
@@ -538,7 +538,7 @@ try {
     $expectedHash = $Matches[1]
     if ((Get-UpdateHash $zip) -ne $expectedHash) { throw '更新包 SHA256 校验失败，未安装。请重新下载同一版本的 Windows ZIP。' }
     if ($RepairLegacy -and $expectedHash -ne '__LEGACY_WINDOWS_SHA256__') {
-        throw '修复包与 0.3.2 Windows 发布包不一致，请重新下载完整修复包。'
+        throw '修复包与 0.3.3 Windows 发布包不一致，请重新下载完整修复包。'
     }
     $stage=Join-Path $temporary 'stage'; $null=New-Item -ItemType Directory -Path $stage
     $newRoot=Expand-TrustedArchive $zip $stage $TargetVersion

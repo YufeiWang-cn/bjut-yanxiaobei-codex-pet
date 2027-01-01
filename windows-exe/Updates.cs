@@ -106,25 +106,27 @@ internal sealed class Updates : IDisposable
         content = Regex.Replace(content, @"</?(?:p|li|h[1-6]|ul|div|br)\b[^>]*>", "\n", RegexOptions.IgnoreCase);
         content = Regex.Replace(content, @"<[^>]*>", "");
         content = Regex.Replace(content, @"\[([^\]\n]+)\]\([^)]+\)", "$1");
-        var lines = new List<string>();
-        var changes = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var lines = new List<string>(5);
+        var changes = new List<string>(5);
         foreach (var raw in WebUtility.HtmlDecode(content).Split('\n'))
         {
-            var line = Regex.Replace(raw.Replace("*", "").Replace("~", "").Replace("\u0060", ""), @"[\p{C}\s]+", " ")
-                .Trim(' ', '#', '>', '•', '-');
-            line = Regex.Replace(line, @"^\d+[.)、]\s*", "");
-            if (line.Length == 0 || line.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
-                line.TrimEnd(':', '：') is "更新内容" or "更新日志" or "安装" or "下载" or "附件" or "校验") continue;
+            var line = Regex.Replace(raw.Replace("*", "").Replace("~", "").Replace("\u0060", ""), @"[\p{Cc}\p{Cf}\s]+", " ")
+                .TrimStart(' ', '#', '>', '•', '-').TrimEnd();
+            line = Regex.Replace(line, @"^\d+[.)、](?!\d)\s*", "");
+            if (line.Length == 0 || Regex.IsMatch(line,
+                @"^https?://|^(?:更新内容|更新日志|下载|安装|附件|校验|changelog|assets)\s*[:：]?$",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) continue;
             if (line.Length > 90) line = line[..(char.IsHighSurrogate(line[88]) ? 88 : 89)] + "…";
-            if (lines.Contains(line)) continue;
-            lines.Add(line);
-            if (Regex.IsMatch(line, "^(修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve)", RegexOptions.IgnoreCase))
+            if (!seen.Add(line)) continue;
+            if (lines.Count < 5) lines.Add(line);
+            if (Regex.IsMatch(line, "^(修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve)",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 changes.Add(line);
             if (changes.Count == 5) break;
         }
         var selected = changes.Count > 0 ? changes : lines;
-        return selected.Count == 0 ? "此版本没有填写更新说明。" :
-            string.Join("\n", selected.GetRange(0, Math.Min(selected.Count, 5)));
+        return selected.Count == 0 ? "此版本没有填写更新说明。" : string.Join("\n", selected);
     }
 
     internal static Release? Select(string body, bool atom, ReleaseVersion local, bool requireProjectRelease = false,

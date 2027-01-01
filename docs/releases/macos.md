@@ -1,6 +1,6 @@
 # BJUT 燕小北 · macOS 增强版源码包
 
-当前源码 **0.3.2**。本包供自行构建使用。Mac 版本见 `macos-companion/package.json`，根目录 `VERSION.txt` 记录共享脚本版本 0.3.2。双击根目录 **START-HERE.html** 阅读分步指南，Mac 应用版说明见 `macos-companion/START-HERE.html`。
+当前源码 **0.3.3**。本包供自行构建使用。Mac 版本见 `macos-companion/package.json`，根目录 `VERSION.txt` 记录共享脚本版本 0.3.3。双击根目录 **START-HERE.html** 阅读分步指南，Mac 应用版说明见 `macos-companion/START-HERE.html`。
 
 **直接使用应用**时可在 [v0.3.2 正式版发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 下载对应芯片的 DMG 或完整应用 ZIP。Apple Silicon 选 `arm64`，Intel 选 `x64`，对照 `SHA256SUMS.txt` 校验后安装。无架构后缀的 `bjut-yanxiaobei-macos.zip` 是本源码包。
 

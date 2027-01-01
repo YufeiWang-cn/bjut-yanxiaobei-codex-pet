@@ -605,15 +605,19 @@ $script:bridge = $script:bridgeSupervisor.Process
 
 function Get-BridgeErrorHint($errorInfo) {
     $detail = [string]$errorInfo.message
+    $code = [string]$errorInfo.code
     if ($errorInfo.scope -eq 'threads') {
-        if ($detail -match '(?i)timeout|timed? ?out|超时') { return '会话列表更新较慢，正在重试' }
+        if ($code -ceq 'THREAD_LIST_TIMEOUT' -or (!$code -and $detail -match '(?i)timeout|timed? ?out|超时')) { return '会话列表更新较慢，正在重试' }
         return '任务读取失败，请右键运行诊断'
     }
+    if ($errorInfo.scope -eq 'bridge' -and $code -cin 'BRIDGE_INIT_TIMEOUT','QUOTA_TIMEOUT') { return '数据服务中断，正在自动重连…' }
+    if ($code -ceq 'QUOTA_TIMEOUT') { return '额度查询超时，请稍后刷新' }
     if ($detail -match '(?i)\b(401|unauthorized|unauthenticated)\b|登录|sign in') { return '请在 Codex 重新登录后刷新额度' }
     if ($detail -match '(?i)\b(429|rate limit)\b|频繁') { return '请求过于频繁，请稍后刷新' }
     if ($detail -match '(?i)ENOENT|not found|找不到') { return '未找到 Codex，请右键运行诊断' }
     if ($detail -match '(?i)EACCES|EPERM|permission|拒绝访问') { return '读取受限，请右键运行诊断' }
     if ($errorInfo.scope -eq 'activity') { return '任务读取失败，请右键运行诊断' }
+    if ($errorInfo.scope -eq 'bridge' -and $code -cin 'BRIDGE_DISCONNECTED','BRIDGE_START_FAILED') { return '数据服务中断，正在自动重连…' }
     if ($detail -match '(?i)ECONN|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|network|proxy|connection timed? ?out|网络|代理') { return '请检查网络或代理后刷新' }
     if ($errorInfo.scope -eq 'bridge') { return '数据服务中断，正在自动重连…' }
     if ($detail -match '(?i)timeout|timed? ?out|超时') { return '额度查询超时，请稍后刷新' }
@@ -630,11 +634,12 @@ function Update-BridgePanel($data) {
             $script:quotaErrorHint = $null
         }
     }
-    # Older bridges reported a repeated thread timeout as a reconnect.
-    $threadIssue = $data.error.scope -eq 'threads' -or
-        ($data.error.scope -eq 'bridge' -and $data.error.message -match '会话列表持续超时')
+    # A repeated timeout reconnects the bridge. Only legacy payloads need a text fallback.
+    $code = [string]$data.error.code
+    $threadIssue = $data.error.scope -eq 'threads' -or $code -cin 'THREAD_LIST_TIMEOUT','THREAD_LIST_FAILED' -or
+        (!$code -and $data.error.scope -eq 'bridge' -and $data.error.message -match '会话列表持续超时')
     if (!$script:activityOffline) {
-        $taskHint = if ($threadIssue) { Get-BridgeErrorHint @{scope='threads';message=$data.error.message} }
+        $taskHint = if ($threadIssue) { Get-BridgeErrorHint @{scope='threads';code=$code;message=$data.error.message} }
             elseif ($data.pet.threadsError -eq $true) { '会话列表暂不可用，正在重试' }
         if ($taskTrayCount.ToolTip -ne $taskHint) { $taskTrayCount.ToolTip = $taskHint }
         $empty = if ($taskHint) { $taskHint } else { '暂时没有活动任务' }
@@ -642,7 +647,7 @@ function Update-BridgePanel($data) {
     }
     # A heartbeat or thread/list retry does not resolve a failed quota read.
     $hint = if (!$threadIssue -and $null -ne $data.error) { Get-BridgeErrorHint $data.error }
-    if ($data.error.scope -eq 'quota') { $script:quotaErrorHint = $hint }
+    if (!$threadIssue -and $data.error.scope -eq 'quota') { $script:quotaErrorHint = $hint }
     if (!$hint) { $hint = $script:quotaErrorHint }
     if ($hint) {
         $statusText.Text = $hint

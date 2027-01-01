@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([Parameter(Mandatory)][string]$Folder, [switch]$Live)
+param([Parameter(Mandatory)][string]$Folder, [switch]$Live, [string]$ExtractDirectory)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $folder = (Resolve-Path -LiteralPath $Folder).Path
@@ -34,7 +34,8 @@ foreach ($key in @('DOTNET_ROOT','DOTNET_ROOT_X64','NODE_EXE','NODE_PATH','NODE_
     $null = $start.Environment.Remove($key)
 }
 $start.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
-$start.Environment['DOTNET_BUNDLE_EXTRACT_BASE_DIR'] = Join-Path $root '.test-output\extract'
+if (!$ExtractDirectory) { $ExtractDirectory = Join-Path $root '.test-output\extract' }
+$start.Environment['DOTNET_BUNDLE_EXTRACT_BASE_DIR'] = $ExtractDirectory
 $process = [Diagnostics.Process]::Start($start)
 try {
     $out = $process.StandardOutput.ReadToEndAsync()

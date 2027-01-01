@@ -44,8 +44,7 @@ function prepare(root, target, mode) {
       write(file, JSON.stringify(pkg, null, 2) + '\n');
     }
     replace('VERSION.txt', from, target, 1);
-    replace('windows-companion/quota-bridge.js', "const BRIDGE_VERSION = '" + from + "'",
-      "const BRIDGE_VERSION = '" + target + "'", 1);
+    require('./Sync-Bridge.cjs').syncBridge(root);
     // Keep the 0.2.12 layout threshold independent of the current repair target.
     for (const prefix of ["$TargetVersion -ne '", 'BJUT-YanXiaoBei-Updater/', '本项目已核验的 ', '修复包与 ']) {
       replace('windows-companion/Updater.ps1', prefix + from, prefix + target, 1);

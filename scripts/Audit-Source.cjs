@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { TextDecoder } = require('node:util');
 const excludedDirs = new Set(['.git', '.codex', '.test-output', 'node_modules', 'dist', 'logs', 'sessions', '__pycache__', '.release-backups']);
-const topDirs = new Set(['codex-native', 'windows-companion', 'windows-exe', 'macos-companion', '.github', 'docs', 'scripts', 'tests']);
+const topDirs = new Set(['shared', 'codex-native', 'windows-companion', 'windows-exe', 'macos-companion', '.github', 'docs', 'scripts', 'tests']);
 const topFiles = new Set(['README.md', 'CHANGELOG.md', 'LICENSE.md', '.gitignore', '.gitattributes', 'VERSION.txt', 'START-HERE.html']);
 // Platform ZIPs include convenience copies at the archive root; accept only byte-identical copies.
 const aliases = new Map([
@@ -107,6 +107,11 @@ function audit(root, { syntax = true, complete = true } = {}) {
   const windowsVersion = texts.get('windows-exe/YanXiaoBei.csproj')?.match(/<Version>(\d+\.\d+\.\d+(?:-rc\.[1-9]\d*)?)<\/Version>/)?.[1];
   let macVersion;
   if (complete) {
+    try {
+      const expected = require('./Sync-Bridge.cjs').renderBridge(name => texts.get(name));
+      if (texts.get('windows-companion/quota-bridge.js')?.replace(/\r\n/g, '\n') !== expected)
+        fail('windows-companion/quota-bridge.js', 'shared bridge changed, run node scripts/Sync-Bridge.cjs');
+    } catch { fail('shared/bridge', 'missing or malformed bridge module'); }
     if (!windowsVersion) fail('windows-exe/YanXiaoBei.csproj', 'missing EXE version');
     else for (const [file, marker] of Object.entries({
       'windows-exe/START-HERE.html': /<title>燕小北 Windows EXE · ([^<]+)<\/title>/,
@@ -117,7 +122,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
       if (texts.get(file)?.match(marker)?.[1] !== windowsVersion) fail(file, 'EXE version differs from project');
     }
     if (windowsVersion && !windowsVersion.includes('-') && version !== windowsVersion) fail('VERSION.txt', 'stable EXE and script versions differ');
-    for (const file of ['scripts/Assemble-Release.cjs','scripts/Set-ReleaseVersion.cjs','scripts/Render-ReleaseDocs.cjs',
+    for (const file of ['scripts/Sync-Bridge.cjs','scripts/Build-Output.ps1','tests/test-build-output.ps1','scripts/Assemble-Release.cjs','scripts/Set-ReleaseVersion.cjs','scripts/Render-ReleaseDocs.cjs',
       'tests/test-release-version.cjs','tests/test-release-assets.cjs','tests/Test-LegacyUpgrade.ps1',
       'tests/test-windows-signing.ps1','docs/RELEASE.md',
       '.github/workflows/windows-build.yml','.github/workflows/macos-build.yml']) {
@@ -136,7 +141,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
     // Historical versions in upgrade instructions must not satisfy the current release checks.
     const markers = {
       'README.md': '当前版本 **'+version+'**'+(development ? '（开发中）' : '。'),
-      'windows-exe/README.md': "$folder = 'dist/"+version+"/YanXiaoBei-"+version+"-win-x64'",
+      'windows-exe/README.md': "$folder = '.test-output/build/"+version+"/windows/YanXiaoBei-"+version+"-win-x64'",
       'docs/MACOS.md': '本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-'+version+'-arm64.dmg` 和 `bjut-yanxiaobei-macos-'+version+'-x64.dmg`',
       'windows-companion/Updater.ps1': "'BJUT-YanXiaoBei-Updater/"+version+"'",
       'scripts/Repair-Legacy.ps1': "-TargetVersion '"+version+"'",

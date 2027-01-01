@@ -11,7 +11,7 @@ function Public-File($file) {
         $file.Name -match '(\.(log|zip|dmg|db|sqlite|lnk|p12|pfx|pem|key|pyc)|\.(db|sqlite)-[^.]+)$|^(Thumbs\.db|Desktop\.ini|\.DS_Store)$')
 }
 $specs = @(
-    @{Name='bjut-yanxiaobei-codex-pet'; Dirs=@('codex-native','windows-companion','windows-exe','macos-companion','.github','docs','scripts','tests'); Files=@('README.md','CHANGELOG.md','LICENSE.md','.gitignore','.gitattributes','VERSION.txt','START-HERE.html'); Template=$null},
+    @{Name='bjut-yanxiaobei-codex-pet'; Dirs=@('shared','codex-native','windows-companion','windows-exe','macos-companion','.github','docs','scripts','tests'); Files=@('README.md','CHANGELOG.md','LICENSE.md','.gitignore','.gitattributes','VERSION.txt','START-HERE.html'); Template=$null},
     @{Name='bjut-yanxiaobei-native'; Dirs=@('codex-native','docs'); Files=@('LICENSE.md','scripts/Install-CodexPet.ps1','scripts/Uninstall-CodexPet.ps1','scripts/Uninstall-CodexPet.command','VERSION.txt','START-HERE.html'); Template='native'},
     @{Name='bjut-yanxiaobei-windows'; Dirs=@('windows-companion','docs'); Files=@('LICENSE.md','CHANGELOG.md','VERSION.txt','START-HERE.html'); Template='windows'},
     @{Name='bjut-yanxiaobei-macos'; Dirs=@('macos-companion','docs'); Files=@('LICENSE.md','CHANGELOG.md','VERSION.txt','START-HERE.html'); Template='macos'}

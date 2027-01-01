@@ -209,7 +209,7 @@ test('session title index is incremental and skips unchanged files', () => {
 });
 
 const appRoot = path.join(__dirname, '../windows-companion');
-const source = fs.readFileSync(path.join(appRoot, 'quota-bridge.js'), 'utf8').split("process.stdin.setEncoding('utf8');")[0];
+const source = fs.readFileSync(path.join(appRoot, 'quota-bridge.js'), 'utf8');
 function bridgeContext() {
   const context = vm.createContext({ require:n=>n==='fs'?{mkdirSync(){},writeFileSync(){}}:require(n),
     __dirname:appRoot, Buffer, Date, process:{env:{},platform:'win32',stdout:{write(){}}} });

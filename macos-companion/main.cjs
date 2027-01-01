@@ -474,7 +474,7 @@ function command(value,manual=true) {
       refreshManual=false;
       refreshTimer=null;
       if(!manual&&!fresh(state.pet)&&!quitting&&!uninstalling){restartBridge();return;}
-      state.error=quotaError={scope:'quota',message:bridgeError('quota','超时')};
+      state.error=quotaError={scope:'quota',message:bridgeError('quota','','QUOTA_TIMEOUT')};
       if(show)notice(state.error.message);else broadcast();
     },12000);
     if(manual)notice('正在刷新额度与状态…');
@@ -514,12 +514,15 @@ function receive(payload) {
   }
   else if(payload.type==='error') {
     let scope=['activity','threads','quota','bridge'].includes(payload.scope)?payload.scope:'bridge';
-    if(scope==='bridge'&&typeof payload.message==='string'&&payload.message.includes('会话列表持续超时'))scope='threads';
+    const code=typeof payload.code==='string'?payload.code:'';
+    // The second timeout can restart the bridge. Only legacy payloads need a text fallback.
+    if(code==='THREAD_LIST_TIMEOUT'||code==='THREAD_LIST_FAILED'||
+      (!code&&scope==='bridge'&&typeof payload.message==='string'&&payload.message.includes('会话列表持续超时')))scope='threads';
     // Thread health is reported separately in pet.threadsError. A slow list
     // must not replace the quota status or clear a pending refresh.
     if(scope==='threads'&&state.pet)state.pet={...state.pet,threadsError:true};
     if(scope==='threads'&&(state.quota||state.error))return broadcast();
-    state.error={scope,message:bridgeError(scope,payload.message)};
+    state.error={scope,message:bridgeError(scope,payload.message,code)};
     if(scope==='quota')quotaError=state.error;
     if((scope==='quota'||scope==='bridge')&&finishRefresh())notice(state.error.message);
   }else return;

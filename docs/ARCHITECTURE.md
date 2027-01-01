@@ -2,6 +2,22 @@
 
 [返回首页](../README.md)
 
+## 数据桥的维护入口
+
+`shared/bridge/main.cjs` 负责连接 Codex、调度轮询和保存状态。`quota.cjs` 解析额度窗口，`projection.cjs` 生成任务列表和计数，`desktop-log.cjs` 读取增量日志，`protocol.cjs` 处理分段命令和错误消息。会话识别与路径查找仍分别由 `windows-companion/activity-state.js` 和 `platform-paths.js` 负责。
+
+修改模块后运行以下命令。第一步只读源码并生成单文件，第二步把运行文件和素材同步到 macOS。审计会比对生成结果，旧版更新器仍使用原来的文件清单。
+
+```sh
+node scripts/Sync-Bridge.cjs
+node macos-companion/scripts/prepare-assets.cjs
+node scripts/Audit-Source.cjs
+```
+
+任务缓存只复用可见数据相同的列表。标题、时间、顺序、状态、来源或连接发生变化时立即重新判断是否发送，等待确认超过 1.2 秒时仍会切换状态。即使没有变化也每 5 秒发送心跳。会话文件信息只在同一次扫描和轮询之间共享。日志按实际读取字节推进，跨块保留 UTF-8 字符，切换或截断文件时丢弃上一个文件的半行。
+
+错误消息保留 `type`、`scope` 和 `message`，增加 `code` 与 `retryable`。首次超时只重试对应请求，连续超时进入重连时仍保留原始超时类型。旧数据没有错误码时，界面继续识别旧提示。会话列表异常不清除已有额度。
+
 ## 三种版本的职责
 
 ```text
@@ -19,7 +35,7 @@
 
 ## 文件职责
 
-下表是 `windows-companion` 目录中的规范源。`windows-exe` 复用 XAML、动画、数据桥与用户设置，由内置 Node.js 运行桥进程，`setup` 负责安装、更新、回滚与卸载。Mac 的 `main.cjs` 负责透明窗口、菜单栏、拖动、应用激活与桥接进程；`preload.cjs` 仅暴露白名单 IPC；`ui/renderer.js` 负责文字、折叠列表与动画；`lib/model.cjs` 提供独立可测的布局、边界、任务链接和离线判定。
+下表列出 Windows 脚本版使用的文件。数据桥入口由共享模块生成。`windows-exe` 复用 XAML、动画、数据桥与用户设置，由内置 Node.js 运行桥进程，`setup` 负责安装、更新、回滚与卸载。Mac 的 `main.cjs` 负责透明窗口、菜单栏、拖动、应用激活与桥接进程；`preload.cjs` 仅暴露白名单 IPC；`ui/renderer.js` 负责文字、折叠列表与动画；`lib/model.cjs` 提供独立可测的布局、边界、任务链接和离线判定。
 
 `platform-paths.js` 统一平台路径。Mac 的 `scripts/prepare-assets.cjs` 同步四个共享运行模块、57 张帧、时序和许可，生成 SHA-256 清单；不能手改副本代替规范源，发布前必须同步校验。
 
@@ -105,9 +121,9 @@ Windows EXE 只在标准 .NET 临时解压目录中检查旧缓存。每次启�
 
 Windows 脚本版和 EXE 通过 `IShellLinkW` 读写跟随快捷方式，保留不同系统语言下的中文路径。脚本版仅在需要处理快捷方式时加载接口。写入后核对入口和工作目录，卸载只移除指向当前脚本的入口。
 
-本分支的应用版本为 0.3.2。正式版构建和多平台校验步骤见[发布验收](RELEASE.md)。
+本分支的应用版本为 0.3.3。正式版构建和多平台校验步骤见[发布验收](RELEASE.md)。
 
-Windows EXE 与 Mac 应用从 `0.3.0-rc.1` 起统一版本号。两端分别读取 `windows-exe/YanXiaoBei.csproj` 和 `macos-companion/package.json`。稳定版脚本、原生素材包及共享数据桥的规范源同步为 0.3.2。应用打包时只修改构建副本中的数据桥版本。
+Windows EXE 与 Mac 应用从 `0.3.0-rc.1` 起统一版本号。两端分别读取 `windows-exe/YanXiaoBei.csproj` 和 `macos-companion/package.json`。稳定版脚本、原生素材包及共享数据桥的规范源同步为 0.3.3。应用打包时只修改构建副本中的数据桥版本。
 
 相同主、次、修订号下，版本按 beta、rc、正式版的顺序递增，同一阶段按数字序号比较。候选版只接收更高的候选版或正式版，正式版只接收更高的正式版。Windows beta.3 和 Mac beta.4 的原更新器可识别纯数字正式版 0.3.0，无法解析 `-rc.1` 等候选版号。分支推送及 Actions 产物不会触发用户端更新。
 
@@ -141,9 +157,9 @@ Windows 脚本版桌宠的“立即更新”从系统临时目录启动更新器
 
 从 0.2.12 起，脚本更新器先下载官方校验清单，再下载 Windows ZIP。网络异常、HTTP 408、429 或 5xx 最多重试两次。交互下载 ZIP 失败后可选择本地文件，仍使用本次取得的官方校验值。运行时通过 .NET 流式计算 SHA256，备份后跳过内容相同的文件。安装成功后，更新器将独立的本地事件名传给新的桌宠进程，等待窗口首次渲染完成。20 秒内未确认则提示保留备份，不把启动脚本进程创建成功当成窗口可用。此确认不要求 Codex 联网或额度查询成功。
 
-从 0.2.11 起，`scripts/Package.ps1` 先生成 Windows ZIP，再调用 `scripts/Package-LegacyRepair.ps1`。只有修复包内的独立更新器副本会写入 Windows ZIP 的 SHA256，避免把校验值写回被校验的文件。兼容包的 `SHA256SUMS.txt` 包含五个 ZIP。正式发布时用 `scripts/Assemble-Release.cjs` 合并 Windows 和 macOS 产物，汇总清单包含全部 11 个下载包。用 `scripts/Audit-Release.ps1 -ReleaseDirectory dist/0.3.2` 检查发布文件，用 `tests/test-legacy-repair.ps1 -ReleaseDirectory dist/0.3.2` 验证修复包。可通过 `-LegacyDirectory` 指向存有 `windows-0.2.6.zip` 和 `windows-0.2.7.zip` 的目录进行原版升级测试。
+从 0.2.11 起，`scripts/Package.ps1` 先生成 Windows ZIP，再调用 `scripts/Package-LegacyRepair.ps1`。只有修复包内的独立更新器副本会写入 Windows ZIP 的 SHA256，避免把校验值写回被校验的文件。兼容包的 `SHA256SUMS.txt` 包含五个 ZIP。正式发布时用 `scripts/Assemble-Release.cjs` 合并 Windows 和 macOS 产物，汇总清单包含全部 11 个下载包。用 `scripts/Audit-Release.ps1 -ReleaseDirectory dist/0.3.3` 检查发布文件，用 `tests/test-legacy-repair.ps1 -ReleaseDirectory dist/0.3.3` 验证修复包。可通过 `-LegacyDirectory` 指向存有 `windows-0.2.6.zip` 和 `windows-0.2.7.zip` 的目录进行原版升级测试。
 
-修复入口核对旧版版本号与根目录两个原版 VBS 的内容，拒绝 Git 仓库、混合源码目录和链接目录。即使核心已缺失，仍能用经校验的 0.3.2 Windows 包恢复。修复时跳过旧文件清理，普通在线更新仍要求核心文件存在。
+修复入口核对旧版版本号与根目录两个原版 VBS 的内容，拒绝 Git 仓库、混合源码目录和链接目录。即使核心已缺失，仍能用经校验的 0.3.3 Windows 包恢复。修复时跳过旧文件清理，普通在线更新仍要求核心文件存在。
 
 无参数 Windows 更新入口区分更新可用、已最新、本地更高、暂无发布和检查失败。网络、子进程或无效返回错误不会显示“已是最新版”。
 

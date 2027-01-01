@@ -84,8 +84,10 @@ internal sealed partial class PetWindow
         var error = type == "error" ? state : PanelField(state, "error");
         var scope = PanelString(error, "scope");
         var message = PanelString(error, "message");
-        // Older bridges report a second thread/list timeout as a reconnect.
-        bool threadIssue = scope == "threads" || (scope == "bridge" && message.Contains("会话列表持续超时"));
+        var code = PanelString(error, "code");
+        // A repeated timeout reconnects the bridge. Only legacy payloads need a text fallback.
+        bool threadIssue = scope == "threads" || code is "THREAD_LIST_TIMEOUT" or "THREAD_LIST_FAILED" ||
+            (code.Length == 0 && scope == "bridge" && message.Contains("会话列表持续超时"));
         if (type is "" or "pet-state")
         {
             activityHeartbeat = PanelNumber(pet, "fetchedAt");
@@ -99,11 +101,11 @@ internal sealed partial class PetWindow
             else SetActivityOffline();
         }
 
-        if (threadIssue) SetThreadHint(BridgeErrorHint("threads", message));
+        if (threadIssue) SetThreadHint(BridgeErrorHint("threads", message, code));
         if (!threadIssue && error.ValueKind == JsonValueKind.Object)
         {
             if (scope == "activity") SetActivityOffline();
-            var hint = BridgeErrorHint(scope, message);
+            var hint = BridgeErrorHint(scope, message, code);
             if (scope == "quota") quotaErrorHint = hint;
             ShowPanelError(scope, hint, hint);
         }
@@ -158,16 +160,22 @@ internal sealed partial class PetWindow
     }
 
     // The bridge error may contain paths or account data. Never forward its raw text to a tooltip.
-    private static string BridgeErrorHint(string scope, string message)
+    private static string BridgeErrorHint(string scope, string message, string code)
     {
         bool Matches(string pattern) => Regex.IsMatch(message, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         const string timeout = "timeout|timed? ?out|超时";
-        if (scope == "threads") return Matches(timeout) ? "会话列表更新较慢，正在重试" : "任务读取失败，请右键运行诊断";
+        if (scope == "threads")
+            return code == "THREAD_LIST_TIMEOUT" || (code.Length == 0 && Matches(timeout))
+                ? "会话列表更新较慢，正在重试" : "任务读取失败，请右键运行诊断";
+        if (scope == "bridge" && code is "BRIDGE_INIT_TIMEOUT" or "QUOTA_TIMEOUT")
+            return "数据服务中断，正在自动重连…";
+        if (code == "QUOTA_TIMEOUT") return "额度查询超时，请稍后刷新";
         if (Matches(@"\b(401|unauthorized|unauthenticated)\b|登录|sign in")) return "请在 Codex 重新登录后刷新额度";
         if (Matches(@"\b(429|rate limit)\b|频繁")) return "请求过于频繁，请稍后刷新";
         if (Matches("ENOENT|not found|找不到")) return "未找到 Codex，请右键运行诊断";
         if (Matches("EACCES|EPERM|permission|拒绝访问")) return "读取受限，请右键运行诊断";
         if (scope == "activity") return "任务读取失败，请右键运行诊断";
+        if (scope == "bridge" && code is "BRIDGE_DISCONNECTED" or "BRIDGE_START_FAILED") return "数据服务中断，正在自动重连…";
         if (Matches("ECONN|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|network|proxy|connection timed? ?out|网络|代理"))
             return "请检查网络或代理后刷新";
         if (scope == "bridge") return "数据服务中断，正在自动重连…";

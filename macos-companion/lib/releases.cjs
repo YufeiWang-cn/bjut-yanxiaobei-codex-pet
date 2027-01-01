@@ -24,14 +24,12 @@ function assetName(version,arch=process.arch) {
 }
 const assetURL = (version,name)=>RELEASES+'/download/v'+version+'/'+name;
 
-function notes(value) {
-  const plain = (typeof value==='string'?value.slice(0,16000):'')
-    .replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')
-    .replace(/<\/?(?:li|div|p|br|h[1-6])\b[^>]*>/gi,'\n').replace(/<[^>]*>/g,'')
-    .replace(/\[([^\]\n]+)\]\([^)]+\)/g,'$1');
-  return [...new Set(plain.split('\n').map(line=>line.replace(/[\p{C}*#_]/gu,'')
-    .replace(/^[\s>•-]+/,'').trim().slice(0,90)).filter(line=>line && !/^https?:\/\//.test(line)))]
-    .slice(0,5).join('\n') || '此版本没有填写更新说明。';
+// The same runtime file ships in source ZIPs and in the installed app's
+// Resources directory. Load it only when a release has passed channel/asset checks.
+function notes(body, atom = false) {
+  const root = process.versions.electron && require('electron').app.isPackaged
+    ? process.resourcesPath : path.join(__dirname, '..');
+  return require(path.join(root, 'runtime', 'update-check.js')).summarizeReleaseNotes(body, atom);
 }
 
 // Electron's manual redirects are surfaced before a new request is sent.
@@ -245,7 +243,7 @@ async function checkRelease(local,fetcher,arch=process.arch) {
       const version = link.slice(tag.length);
       if (!eligible(version,local) || (best && compare(version,best.latest)<=0)) continue;
       const body = /<content\b[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1];
-      best = {latest:version,link:tag+version,summary:notes(body)};
+      best = {latest:version,link:tag+version,summary:notes(body,true)};
     }
     if (best && local.includes('-') && compare(best.latest,local)>0) {
       const name = assetName(best.latest,arch);

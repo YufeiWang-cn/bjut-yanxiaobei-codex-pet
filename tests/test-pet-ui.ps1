@@ -193,14 +193,30 @@ $panelState.error=$threadsError
 Update-BridgePanel $panelState
 Assert ($statusText.Text -clike 'PLUS 额度*' -and !$script:hadBridgeError -and !$statusText.ToolTip) 'Thread timeout replaced quota'
 Assert ($taskTrayCount.ToolTip -match '会话列表更新较慢' -and $taskTrayEmpty.Text -eq $taskTrayCount.ToolTip) 'Thread hint missing from tasks'
+$reconnect=@{scope='bridge';code='THREAD_LIST_TIMEOUT';retryable=$true;message='network PRIVATE'}
+$panelState.error=$reconnect
+Update-BridgePanel $panelState
+Assert ($statusText.Text -clike 'PLUS 额度*' -and !$statusText.ToolTip -and $taskTrayCount.ToolTip -eq '会话列表更新较慢，正在重试') 'Coded thread reconnect affected quota'
+$panelState.error=@{scope='threads';code='THREAD_LIST_FAILED';message='timeout PRIVATE'}
+Update-BridgePanel $panelState
+Assert ($taskTrayCount.ToolTip -match '任务读取失败' -and !$statusText.ToolTip) 'Thread failure parsed from message'
+$panelState.error=@{scope='bridge';code='BRIDGE_INIT_TIMEOUT';message='会话列表持续超时 network PRIVATE'}
+Update-BridgePanel $panelState
+Assert ($statusText.Text -eq '数据服务中断，正在自动重连…' -and !$taskTrayCount.ToolTip) 'Legacy words overrode bridge code'
+$panelState.error=@{scope='quota';code='QUOTA_TIMEOUT';message='connection timeout PRIVATE'}
+Update-BridgePanel $panelState
+Assert ($statusText.Text -eq '额度查询超时，请稍后刷新') 'Coded quota timeout parsed from message'
 $panelState.error=@{scope='quota';message='Codex 额度查询超时，正在重试 PRIVATE'}
 Update-BridgePanel $panelState
 Assert ($statusText.Text -match '额度查询超时' -and $statusText.ToolTip -notmatch '网络|代理|PRIVATE') 'Generic timeout blamed network'
+$panelState.error=@{scope='bridge';code='BRIDGE_DISCONNECTED';message='read ECONNRESET PRIVATE'}
+Update-BridgePanel $panelState
+Assert ($statusText.Text -eq '数据服务中断，正在自动重连…') 'Local pipe failure mistaken for a network failure'
 $panelState.error=@{scope='quota';message='ECONNRESET PRIVATE'}
 Update-BridgePanel $panelState
 Assert ($statusText.Text -match '网络' -and $statusText.ToolTip -notmatch 'PRIVATE') 'Network error not safely surfaced'
 $oldRetry=@{scope='bridge';message='Codex 会话列表持续超时，正在自动重连'}
-foreach ($errorInfo in $threadsError,$oldRetry,$null) {
+foreach ($errorInfo in $threadsError,$oldRetry,$reconnect,$null) {
     $panelState.error=$errorInfo
     Update-BridgePanel $panelState
     Update-Countdowns $moment

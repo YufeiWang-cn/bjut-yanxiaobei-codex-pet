@@ -10,7 +10,10 @@ function actionError(error,fallback='操作未完成，请从菜单运行诊断�
   if(error?.code==='ENOSPC')return '磁盘空间不足，请释放空间后重试。';
   return fallback;
 }
-function bridgeError(scope,detail) {
+function bridgeError(scope,detail,code) {
+  if(scope==='threads'&&code)return '任务同步受阻，请检查 Codex 后刷新';
+  if(scope==='bridge'&&(code==='BRIDGE_INIT_TIMEOUT'||code==='QUOTA_TIMEOUT'))return 'Codex 数据服务未连接，正在自动重连';
+  if(code==='QUOTA_TIMEOUT')return '额度查询超时，请稍后刷新';
   const reason=typeof detail==='string'?detail:'';
   if(/\b(?:EACCES|EPERM|EROFS)\b|permission denied/i.test(reason))return '无法访问 Codex 文件，请检查权限后重连';
   if(scope==='bridge'&&/\bENOENT\b|not found/i.test(reason))return '找不到 Codex CLI，请从菜单重新选择';

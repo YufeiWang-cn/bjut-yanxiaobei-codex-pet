@@ -14,7 +14,7 @@ const context = vm.createContext({
   clearTimeout() {},
   process: {env: {}, platform: 'win32', stdout: {write() {}}},
 });
-vm.runInContext(source.split("process.stdin.setEncoding('utf8');")[0], context);
+vm.runInContext(source, context);
 const evaluate = code => vm.runInContext(code, context);
 evaluate(`
   const now = Date.now();
@@ -72,8 +72,7 @@ const quota=JSON.parse(evaluate(`JSON.stringify(normalizeQuota({rateLimits:{prim
 assert.equal(quota.primary.usedPercent,23);
 assert.equal(quota.resetCredits.availableCount,2);
 assert.equal(evaluate('normalizeQuota({rateLimits:{}}).resetCredits'), null, 'Missing reset information must not mean zero');
-const readQuota = evaluate('normalizeQuota');
-const pushQuota = evaluate('normalizeQuotaUpdate');
+const { normalizeQuota: readQuota, normalizeQuotaUpdate: pushQuota } = require('../shared/bridge/quota.cjs');
 const five = { windowDurationMins:300, usedPercent:0, resetsAt:100 };
 const week = { windowDurationMins:10080, usedPercent:77, resetsAt:200 };
 const weeklyOnly = { limitId:'codex', planType:'prolite', primary:week, secondary:null };
@@ -247,7 +246,7 @@ function simulatedBridge(platform) {
     process: { env: {}, platform, stdout: { write(line) { output.push(JSON.parse(line)); } } },
   });
   const run = code => vm.runInContext(code, fixture);
-  run(source.split("process.stdin.setEncoding('utf8');")[0]);
+  run(source);
   run("lastPollAt=Date.now();pollDesktopActivity();startAppServer()");
   const advance = ms => {
     time += ms;
@@ -261,10 +260,7 @@ function simulatedBridge(platform) {
   function runIdleScheduler(ms) {
     // Exercise the real rescheduling loop with virtual time, without starting
     // the CLI or giving the fixture access to any user profile.
-    const start = source.indexOf('function scheduleActivityPoll()');
-    const end = source.indexOf('const threadTimer =', start);
-    assert.ok(start >= 0 && end > start);
-    run(source.slice(start, end));
+    run('scheduleActivityPoll()');
     const until = time + ms;
     let polls = 0;
     while (time < until) {
@@ -295,6 +291,7 @@ for (const platform of ['win32', 'darwin']) {
     tick(1);
     assert.ok(old.killed);
     assert.match(run('combinedState.error.message'), /初始化超时/);
+    assert.equal(run('combinedState.error.code'), 'BRIDGE_INIT_TIMEOUT');
     tick(1000);
     const child = children[1];
     old.init();
@@ -349,6 +346,7 @@ for (const platform of ['win32', 'darwin']) {
     assert.equal(run('combinedState.error.scope'), 'quota');
     child.reply({id:child.requests(threadRead).at(-1).id, result:{data:[]}});
     assert.equal(run('combinedState.error.message'), 'ECONNRESET');
+    assert.equal(run('combinedState.error.code'), 'QUOTA_FAILED');
     assert.equal(run('combinedState.pet.threadsError'), null);
     run('readRateLimits()');
     child.reply({id:child.requests(quotaRead).at(-1).id,result:{rateLimits:{primary:{usedPercent:55}}}});
@@ -411,6 +409,9 @@ for (const platform of ['win32', 'darwin']) {
     tick(1);
     assert.equal(child.requests(stalled).length, 2);
     assert.ok(output.some(p => p.type === 'error' && p.scope === (stalled === quotaRead ? 'quota' : 'threads')));
+    const expectedCode = stalled === quotaRead ? 'QUOTA_TIMEOUT' : 'THREAD_LIST_TIMEOUT';
+    assert.equal(run('combinedState.error.code'), expectedCode);
+    assert.equal(run('combinedState.error.retryable'), true);
     child.reply({ id: child.requests(stalled)[0].id, result: stalled === quotaRead ? quota(90) : { data: [{ id: 'expired', status: { type:'active' } }] } });
     assert.equal(run('pending.size'), 1);
     assert.equal(run("activity.has('expired')"), false);
@@ -429,6 +430,8 @@ for (const platform of ['win32', 'darwin']) {
     assert.equal(run('pending.size'), 0);
     assert.equal(run('combinedState.pet.bridgeConnected'), false);
     assert.ok(child.killed);
+    assert.equal(run('combinedState.error.scope'), 'bridge');
+    assert.equal(run('combinedState.error.code'), expectedCode);
     tick(1000);
     const replacement = children[1];
     replacement.init();

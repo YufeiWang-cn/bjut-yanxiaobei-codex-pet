@@ -12,7 +12,10 @@ if ($version -cmatch '^(\d+\.\d+\.\d+)-(beta|rc)\.([1-9]\d*)$') {
     $target = $Matches[1] + '.' + ([int]$Matches[2]+1)
 } else { throw 'Expected a beta, RC or stable baseline' }
 $id = [guid]::NewGuid().ToString('N')
-$work = Join-Path $root ".test-output\upgrade-$id"
+. (Join-Path $root 'scripts\Build-Output.ps1')
+$parent = Join-Path $root '.test-output'
+Assert-YxbBuildPath $parent
+$work = Join-Path $parent "upgrade-$id"
 $src = Join-Path $work 'windows-exe'
 $project = Join-Path $src 'YanXiaoBei.csproj'
 $assets = Join-Path $work 'assets'
@@ -26,6 +29,7 @@ Copy-Item -LiteralPath (Join-Path $root 'windows-companion') -Recurse -Destinati
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE.md') -Destination $work
 Copy-Item -Path (Join-Path $root 'tests\Setup*.cs') -Destination (Join-Path $work 'tests')
 Copy-Item -LiteralPath (Join-Path $root 'scripts\Build-WindowsSetup.ps1') -Destination (Join-Path $work 'scripts')
+Copy-Item -LiteralPath (Join-Path $root 'scripts\Build-Output.ps1') -Destination (Join-Path $work 'scripts')
 Copy-Item -LiteralPath (Join-Path $root 'scripts\WindowsExeVersion.ps1') -Destination (Join-Path $work 'scripts')
 . (Join-Path $root 'scripts\WindowsExeVersion.ps1')
 Copy-Item -LiteralPath $base -Recurse -Destination $portable
@@ -56,7 +60,7 @@ Edit-FixtureSource 'windows-exe\PetWindow.cs' 'bridge.Start();' 'if (string.IsNu
 Edit-FixtureSource 'windows-exe\setup\Upgrade.cs' 'Installation.FromImage(parent.MainModule.FileName)' 'Installation.FromImage(parent.MainModule.FileName, Environment.GetEnvironmentVariable("YXB_FIXTURE"))'
 Edit-FixtureSource 'windows-exe\setup\Upgrade.cs' 'MessageBox.Show(message, "燕小北更新未完成", MessageBoxButton.OK, MessageBoxImage.Warning);' 'File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("YXB_FIXTURE"), "rollback"), message);'
 # Remove only the final self-test invocation from this disposable script.
-Edit-FixtureSource 'scripts\Build-WindowsSetup.ps1' '& (Join-Path $root ''tests\Test-WindowsSetup.ps1'') -Setup $setup' 'Write-Output $setup'
+Edit-FixtureSource 'scripts\Build-WindowsSetup.ps1' '& (Join-Path $root ''tests\Test-WindowsSetup.ps1'') -Setup $setup -ExtractDirectory (Join-Path $Work ''extract'')' 'Write-Output $setup'
 
 $icon = Join-Path $work 'pet.ico'
 $png = [IO.File]::ReadAllBytes((Join-Path $work 'windows-companion\frames\idle\00.png'))
@@ -148,4 +152,5 @@ foreach ($fail in $true,$false) {
         (Get-FileHash -LiteralPath $preferences).Hash -cne $prefHash -or [IO.File]::ReadAllText($note) -cne 'personal') { throw 'Fixture state mismatch' }
     Write-Output "PASS WPF update button, progress and process handoff $version to $target, rejectNew=$fail, rendered=$expect, preferences and cleanup"
 }
-Write-Output "Fixture directory $work"
+# Keep failed handoffs for diagnosis; release the large fixture only on success.
+Remove-YxbBuildWork $parent $work $id -Prefix 'upgrade-'

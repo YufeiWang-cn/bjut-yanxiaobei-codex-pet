@@ -252,14 +252,18 @@ class SessionActivityReader {
       this.onDisappeared(id, now);
     }
   }
-  recentIds(now = Date.now(), maxAgeMs = 12 * 60 * 60 * 1000, limit = 64) {
+  recentIds(now = Date.now(), maxAgeMs = 12 * 60 * 60 * 1000, limit = 64, sweepStats) {
     this.discover(now);
     if (this.recentCacheAt && now - this.recentCacheAt < this.discoveryIntervalMs) return this.recentCache.slice(0, limit);
     const recent = [];
     for (const [id, files] of this.files) {
       let mtime = 0;
       for (const file of files) {
-        try { mtime = Math.max(mtime, this.io.statSync(file).mtimeMs); } catch {}
+        try {
+          const stat = this.io.statSync(file);
+          mtime = Math.max(mtime, stat.mtimeMs);
+          if (now - stat.mtimeMs <= maxAgeMs) sweepStats?.set(file, stat);
+        } catch {}
       }
       if (mtime && now - mtime <= maxAgeMs) recent.push({ id, mtime });
     }
@@ -314,7 +318,7 @@ class SessionActivityReader {
     }
     if (cursor.offset >= cursor.baselineEnd && !cursor.carry) cursor.silentBaseline = false;
   }
-  poll(ids, now = Date.now()) {
+  poll(ids, now = Date.now(), sweepStats) {
     this.discover(now);
     let available = 0, errors = 0, requested = 0;
     for (const id of ids) {
@@ -323,7 +327,7 @@ class SessionActivityReader {
       let candidate;
       for (const file of this.files.get(id) || []) {
         try {
-          const stat = this.io.statSync(file);
+          const stat = sweepStats?.get(file) ?? this.io.statSync(file);
           if (!candidate || stat.mtimeMs > candidate.stat.mtimeMs) candidate = { file, stat };
         } catch { errors++; }
       }

@@ -1,10 +1,12 @@
-# 燕小北 Windows EXE · 0.3.2
+# 燕小北 Windows EXE · 0.3.3
+
+本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
 
 [Windows x64 正式版 0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe)、[便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip) 和 [校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt)。已使用 0.3.0、0.3.1、rc.1、rc.2 或 rc.3 时，可从右键菜单选择“检查更新”，核对版本后点“立即更新”。[查看安装、诊断和卸载图解](../docs/PREVIEW.md)。
 
 右键“显示与提醒”可隐藏任务标题、选择 80%、100% 或 120% 缩放，也可开启静默的系统完成通知。默认显示标题，缩放 100%，通知关闭。系统通知只包含新完成或出错的任务数量。显示器或工作区变化后，桌宠会重新核对位置。
 
-刷新异常时，先用“运行诊断”查看运行方式、跟随归属和最近的额度数据，再按需选择“重新连接数据服务”。桌宠只重启自己的连接，保留面板、位置及 Codex 中的任务。
+会话列表暂时读不到时，任务区会提示重试，额度栏仍保留最近的结果。刷新异常时，先用“运行诊断”查看运行方式、跟随归属和最近的额度数据，再按需选择“重新连接数据服务”。桌宠只重启自己的连接，保留面板、位置及 Codex 中的任务。
 
 应用内置 .NET 10 和 Node.js。安装、更新和卸载使用 Windows 的 .NET Framework 4.8，更新和卸载时还会调用系统自带的 Windows PowerShell 5.1 清理临时文件。安装版与便携版任选其一。当前 EXE 未签名，手动下载时请核对来源，并对照同一版本的 `SHA256SUMS.txt` 校验文件。
 
@@ -41,7 +43,7 @@
 ## 在桌宠内更新
 
 1. 桌宠启动后会自动检查 GitHub，也可右键选择“检查更新”。候选版会检查更高的候选版和正式版，跳过 beta 版。正式版只接收更高的正式版。分支提交和 Actions 测试包不会触发更新。
-2. 发现新版时，先阅读更新说明。点击“立即更新”才开始下载，下载期间可以取消。选择“忽略此版本”后，仍可通过右键手动检查。
+2. 发现新版时，先核对版本和更新摘要。0.3.3 起，摘要会去重并优先展示最多五条变更。点击“立即更新”才开始下载，下载期间可以取消。选择“忽略此版本”后，仍可通过右键手动检查。
 3. 保持 Codex 运行。安装版和便携版都会使用同一份新版 Setup 和 `SHA256SUMS.txt` 核对 SHA256。校验通过后，更新程序会在原目录逐个替换程序文件，保留设置和其他文件，然后重新启动桌宠。便携版只使用安装包中的程序文件，不会增加系统安装记录。
 
 从 0.3.1 起，正式版先用 GitHub API 核对最新正式发布的附件，2.5 秒内没有结果时提前查询发布列表。手动检查与正在执行的检查共用请求，完成后再点会重新联网。候选版直接查询列表，保留候选版之间的更新。API 不可用时，候选版会尝试从发布订阅读取版本，再核对校验清单中的 Setup 文件名和安装包响应头。订阅不标明预发布状态，正式版此时只提供手动核对入口。如提示发布列表不完整，请稍后重试或打开发布页。新版窗口未能启动时，更新程序会尝试恢复并重启原版。
@@ -64,27 +66,31 @@
 
 在 Windows x64 的项目根目录执行，使用 PowerShell 7.4 或以上版本、.NET 10 SDK 和 Windows 的 .NET Framework 4.8。首次构建需要获取 .NET 运行时包和官方 Node.js 22.24.0 Windows x64 压缩包。可通过 `-Dotnet` 指定 SDK 可执行文件，或用 `-NodeArchive` 指向已下载的原始 ZIP。脚本会校验压缩包和内置可执行文件。
 
+默认构建在 `.test-output/build/<版本>/windows` 中生成安装包、便携 ZIP、校验清单和解包目录。只测试解包版时，给构建命令加 `-SkipArchive`，输出到同级的 `unpacked`，跳过安装包和 ZIP。下列验证命令使用完整构建结果。
+
 ```powershell
-pwsh -NoProfile -File scripts/Build-WindowsExe.ps1
+pwsh -NoProfile -STA -File scripts/Build-WindowsExe.ps1
 pwsh -NoProfile -STA -File tests/test-exe-parity.ps1
 pwsh -NoProfile -File tests/Test-FollowRestore.ps1
-$folder = 'dist/0.3.2/YanXiaoBei-0.3.2-win-x64'
+$folder = '.test-output/build/0.3.3/windows/YanXiaoBei-0.3.3-win-x64'
 pwsh -NoProfile -File tests/Test-WindowsSetup.ps1 -Setup "$folder-Setup.exe"
 pwsh -NoProfile -File tests/Test-ExeHandoff.ps1 -Baseline $folder
 pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $folder
 ```
 
+重复构建时可加 `-OutputDirectory .test-output/windows-run-2`，同时把 `$folder` 的前缀换成相应路径。指定的是最终输出目录，必须尚不存在，且位于仓库的 `.test-output` 下或仓库外。兼容包由 `scripts/Package.ps1` 单独生成，默认写入 `.test-output/build/<版本>/legacy`。两种构建都不会写入仓库的 `dist`。
+
 `Test-FollowRestore.ps1` 在独立目录验证跟随入口的切换与回滚，检查卸载不会启动旧版，也不会停止已手动切换到脚本版的跟随进程。测试不替换当前用户的启动项。
 
-建议先用 0.3.1 正式版安装包和便携包验证迁移。如果保留了 beta.3、rc.1、rc.2、rc.3 和 0.3.0 的原包，也可逐版验证。请将每一版的 `SHA256SUMS.txt` 放在同版 Setup 旁，按实际位置修改示例路径。
+建议先用 0.3.2 正式版安装包和便携包验证迁移。如果保留了 beta.3、rc.1、rc.2、rc.3、0.3.0 和 0.3.1 的原包，也可逐版验证。请将每一版的 `SHA256SUMS.txt` 放在同版 Setup 旁，按实际位置修改示例路径。
 
 ```powershell
-$baseline = '0.3.1'
+$baseline = '0.3.2'
 $previous = "dist/$baseline/YanXiaoBei-$baseline-win-x64"
 pwsh -NoProfile -STA -File tests/Test-ExeMigration.ps1 -PreviousSetup "$previous-Setup.exe" -PreviousPortable "$previous.zip" -Setup "$folder-Setup.exe"
 ```
 
-更早版本的迁移验证还需要对应的原包。
+如有 0.3.1 原包，将上面的 `$baseline` 改为 `0.3.1` 后重跑。更早版本的迁移验证还需要对应的原包。
 
 ```powershell
 $previous = 'dist/0.3.0-beta.3/YanXiaoBei-0.3.0-beta.3-win-x64-Setup.exe'
@@ -99,9 +105,9 @@ foreach ($rc in '0.3.0-rc.2','0.3.0-rc.3','0.3.0') {
 
 迁移测试使用独立目录和临时注册表项，验证旧设置、覆盖安装、回滚和卸载。beta.3 覆盖关闭跟随后的手动升级，rc.1 覆盖原先开启跟随但没有入口备份的情况。rc.2、rc.3 和 0.3.0 用例先接管 0.2.12 的旧跟随入口，再检查跨版本更新和卸载后不会恢复或启动旧版。跨进程测试使用隔离程序与模拟下载。完整步骤见[发布验收](../docs/RELEASE.md)。
 
-- 构建时使用 [项目文件](YanXiaoBei.csproj) 的版本号，只改写发布副本中的数据桥版本。原始 XAML、57 帧素材、动画时间表和数据桥均取自 `windows-companion`。
+- 构建时使用 [项目文件](YanXiaoBei.csproj) 的版本号，只改写发布副本中的数据桥版本。原始 XAML、57 帧素材和动画时间表取自 `windows-companion`。修改 `shared/bridge/` 后，在仓库根目录依次运行 `node scripts/Sync-Bridge.cjs` 和 `node macos-companion/scripts/prepare-assets.cjs`，同步 Windows 与 Mac 使用的数据桥。
 - 如需提供应用内更新，请在本项目的 GitHub Release 中使用 `v<版本号>` 标签，上传同一次构建的 `YanXiaoBei-<版本号>-win-x64-Setup.exe` 和 `SHA256SUMS.txt`，保留原文件名。建议同时上传便携 ZIP 供手动下载。beta 和 rc 请勾选预发布。
-- 离线自检使用临时目录，验证窗口生命周期、设置恢复、跟随快捷方式、任务、额度、诊断和子进程恢复。模拟下载测试覆盖重定向、大小限制、校验失败、取消和重试。构建脚本随后生成 ZIP，编译安装程序并在隔离环境中测试安装和卸载，重新解压 ZIP 逐文件核对内容，最后写入两个产物的 SHA256 校验值。已有同名产物时会停止。日常开发可追加 `-SkipArchive`，只输出到 `.test-output`。
+- 离线自检使用临时目录，验证窗口生命周期、设置恢复、跟随快捷方式、任务、额度、诊断和子进程恢复。模拟下载测试覆盖重定向、大小限制、校验失败、取消和重试。构建脚本随后生成 ZIP，编译安装程序并在隔离环境中测试安装和卸载，重新解压 ZIP 逐文件核对内容，最后写入两个产物的 SHA256 校验值。构建通过后才将完整目录移到目标位置。构建过程中出错，可在目标目录的上级查看 `windows-failed-*.log`。
 - 界面对比测试在同一 WPF 环境下按四种 DPI 渲染新旧面板，比较像素并测量重复状态的处理时间和当前线程分配量。结果仅反映该项操作。
 - 跨进程测试需要保持 Codex 运行。脚本在临时目录编译两份使用独立单实例锁的测试程序，模拟 GitHub 提供的安装包和校验清单，验证启动失败回滚、成功升级、首次渲染及临时文件清理。测试包只在本机使用。
 - Codex 正在运行且已登录时，可给 `Test-WindowsExe.ps1` 追加 `-Live`。此检查读取当前账号的任务和额度，并查询 GitHub。它使用隔离目录和透明测试窗口，不写入原桌宠设置。

@@ -227,6 +227,34 @@ test('slow thread lists leave quota status, pending refresh and unresolved error
   context.receive({...quota});
   assert.equal(context.packet().error,null);
 });
+test('error codes override translated messages without displacing quota or ending a pending refresh',()=>{
+  const {context,timers}=fixtureMain();
+  const quota={type:'snapshot',secondary:{usedPercent:11},fetchedAt:Date.now()/1000};
+  const heartbeat={type:'pet-state',fetchedAt:Date.now()/1000,tasks:[],bridgeConnected:true};
+  const reconnect={type:'error',scope:'bridge',code:'THREAD_LIST_TIMEOUT',retryable:true,message:'network PRIVATE'};
+  context.receive(quota);
+  context.command('refresh');
+  for(const payload of [reconnect,{type:'error',scope:'threads',code:'THREAD_LIST_FAILED'}]){
+    context.receive(heartbeat);
+    context.receive(payload);
+    const packet=context.packet();
+    assert.equal(packet.pet.threadsError,true);
+    assert.equal(packet.error,null);
+    assert.equal(packet.quota,quota);
+    assert.equal(timers.size,1);
+  }
+  context.receive({type:'error',scope:'quota',code:'QUOTA_TIMEOUT',message:'connection timeout PRIVATE'});
+  assert.equal(context.packet().error.message,'额度查询超时，请稍后刷新');
+  assert.equal(timers.size,0);
+  context.receive(reconnect);
+  assert.equal(context.packet().error.scope,'quota');
+  context.receive({type:'error',scope:'bridge',code:'BRIDGE_INIT_TIMEOUT',message:'会话列表持续超时 EACCES PRIVATE'});
+  assert.equal(context.packet().error.message,'Codex 数据服务未连接，正在自动重连');
+  context.receive(heartbeat);
+  assert.equal(context.packet().error.scope,'quota');
+  context.receive(quota);
+  assert.equal(context.packet().error,null);
+});
 test('manual refresh coalesces fast clicks, times out and keeps old data until recovery',()=>{
   const {context,commands,timers}=fixtureMain();
   vm.runInContext('let tick=11000;Date.now=()=>tick;',context);
@@ -442,7 +470,7 @@ test('utility-process payload transport; App Server roots are accepted, no subag
   const runtime=path.join(root,'runtime'),out=[];
   const context=vm.createContext({__dirname:runtime,Buffer,Date,require:name=>name==='fs'?{mkdirSync(){},writeFileSync(){}}:require(name),
     process:{platform:'darwin',env:{},parentPort:{postMessage:data=>out.push(data)}}});
-  vm.runInContext(fs.readFileSync(path.join(runtime,'quota-bridge.js'),'utf8').split("process.stdin.setEncoding('utf8');")[0],context);
+  vm.runInContext(fs.readFileSync(path.join(runtime,'quota-bridge.js'),'utf8'),context);
   vm.runInContext(`rememberThreads({data:[{id:'recent',source:'vscode',updatedAt:Date.now()/1000},{id:'old',source:'vscode',updatedAt:1},{id:'unknown',updatedAt:Date.now()/1000},{id:'agent',updatedAt:Date.now()/1000,source:{subAgent:{}}}]});persist({type:'snapshot',primary:null});`,context);
   assert.equal(out[0].type,'snapshot');assert.equal(vm.runInContext('observedThreads.has("recent")',context),true);
   assert.equal(vm.runInContext('observedThreads.has("unknown")',context),true);

@@ -33,16 +33,27 @@ function asciiJSON(value) {
   return JSON.stringify(value).replace(/[\u007f-\uffff]/g,
     char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0'));
 }
-function summarizeReleaseNotes(value) {
-  const lines=String(value || '').replace(/\r/g,'').split('\n').map(line=>line
-    .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/<[^>]*>/g,'')
-    .replace(/^[\s#>*•\-\d.)]+/g,'').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g,'')
-    .replace(/[*_`]/g,'').replace(/\s+/g,' ').trim()).filter(Boolean);
-  const useful=lines.filter(line=>!/^https?:\/\/|^(?:更新内容|更新日志|下载|安装|附件|校验|changelog|assets)\s*[:：]?$/i.test(line));
-  const changes=useful.filter(line=>/^(?:修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve)(?:\b|[:：\s]|[\u4e00-\u9fff])/i.test(line));
-  const selected=changes.length?changes:useful;
-  const unique=[...new Set(selected)].slice(0,5).map(line=>line.length>90?line.slice(0,89)+'…':line);
-  return unique.join('\n').slice(0,460)||'此版本没有填写更新说明。';
+// Shared by the script updater and the Mac application. Only return bounded
+// plain text. An Atom content element has one extra layer of XML escaping.
+function summarizeReleaseNotes(value, atom = false) {
+  const input = typeof value === 'string' ? value : '';
+  const content = (atom ? decodeEntities(input) : input).slice(0, 16384)
+    .replace(/<\/?(?:p|li|h[1-6]|ul|div|br)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/\[([^\]\n]+)\]\([^)]*\)/g, '$1');
+  const lines = new Set(), changes = [];
+  for (const raw of decodeEntities(content).split('\n')) {
+    let line = raw.replace(/[*~`]/g, '').replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ')
+      .replace(/^[ #>•-]+/, '').replace(/^\d+[.)、](?!\d)\s*/, '').trim();
+    if (!line || /^https?:\/\/|^(?:更新内容|更新日志|下载|安装|附件|校验|changelog|assets)\s*[:：]?$/i.test(line)) continue;
+    if (line.length > 90) line = line.slice(0, /[\uD800-\uDBFF]/.test(line[88]) ? 88 : 89) + '…';
+    if (lines.has(line)) continue;
+    lines.add(line);
+    if (/^(?:修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve)/i.test(line))
+      changes.push(line);
+    if (changes.length === 5) break;
+  }
+  return (changes.length ? changes : [...lines].slice(0, 5)).join('\n') || '此版本没有填写更新说明。';
 }
 function selectRelease(items, local) {
   if (!Array.isArray(items)) throw new Error('发布列表格式错误');
@@ -81,9 +92,7 @@ function selectAtomRelease(xml, local, stableLink) {
     if (!link || (stableLink && link !== stableLink)) continue;
     const tag=link.slice(link.lastIndexOf('/')+1);
     const content=/<content\b[^>]*type="html"[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1] || '';
-    const html=decodeEntities(content);
-    const plain=html.replace(/<\/?(?:p|li|h[1-6]|ul|div|br)\b[^>]*>/gi,'\n').replace(/<[^>]*>/g,'');
-    candidates.push({tag,link,summary:summarizeReleaseNotes(decodeEntities(plain))});
+    candidates.push({tag,link,summary:summarizeReleaseNotes(content,true)});
   }
   candidates.sort((a,b)=>compare(b.tag,a.tag));
   if (!candidates.length) return {status:'no-release',local,link:RELEASES};

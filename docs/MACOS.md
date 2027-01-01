@@ -1,10 +1,12 @@
 # macOS 安装与使用
 
+本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
+
 [返回首页](../README.md) · [常见问题](FAQ.md) · [隐私](PRIVACY.md)
 
-当前源码 0.3.2。首次安装推荐下载与你的芯片匹配的正式版 DMG。已安装 0.3.0、0.3.1、beta.4、rc.1、rc.2 或 rc.3 时，可直接在桌宠中检查更新。
+当前源码 0.3.3。首次安装推荐下载与你的芯片匹配的正式版 DMG。已安装 0.3.0、0.3.1、beta.4、rc.1、rc.2 或 rc.3 时，可直接在桌宠中检查更新。
 
-本地构建的映像按架构命名为 `bjut-yanxiaobei-macos-0.3.2-arm64.dmg` 和 `bjut-yanxiaobei-macos-0.3.2-x64.dmg`。开发分支的测试包不会推送给正式版用户。
+开发分支的测试包不会推送给正式版用户。本地构建的文件名见[源码构建](#3-从源码构建)。
 
 [v0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 的 `bjut-yanxiaobei-macos.zip` 是源码包，已安装应用的用户无需下载源码。首次运行源码可看 [零基础安装步骤](BEGINNER.md) 的 C 部分。正式版不会自动切换到候选版。
 
@@ -74,9 +76,11 @@ shasum -a 256 -c bjut-yanxiaobei-macos-0.3.2-x64.dmg.sha256
 
 ## 3. 从源码构建
 
-下面以 0.3.2 源码为例。双架构更新验证步骤见[发布验收](RELEASE.md)。
+下面以 0.3.3 源码为例。双架构更新验证步骤见[发布验收](RELEASE.md)。
 
-本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-0.3.2-arm64.dmg` 和 `bjut-yanxiaobei-macos-0.3.2-x64.dmg`。解压版的文件名以 `.zip` 结尾。
+本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-0.3.3-arm64.dmg` 和 `bjut-yanxiaobei-macos-0.3.3-x64.dmg`。解压版的文件名以 `.zip` 结尾。
+
+若在完整仓库中改过 `shared/bridge/`，请先回到仓库根目录，运行 `node scripts/Sync-Bridge.cjs` 生成 Windows 数据桥，再运行 `node macos-companion/scripts/prepare-assets.cjs` 同步到 Mac。独立 Mac 源码包可跳过这一步。
 
 在 Mac 安装 [Node.js 22.12+ 和 npm](https://nodejs.org/en/download)。首次需要访问 npm 仓库和 Electron 下载服务。完整解压，在终端输入 `cd `（带空格），将 `macos-companion` 文件夹拖入终端并回车。依次运行以下命令。
 
@@ -200,7 +204,7 @@ Mac 只识别 Codex 桌面日志，并从 app-server 返回的近期本机根任
 
 启动时自动检查 GitHub Release，也可右键选择 **检查更新**。查询使用 macOS 系统代理。从 0.3.1 起，正式版先核对最新正式发布，2.5 秒后仍无结果时会提前查询发布列表。候选版直接查询列表，只接收更高的候选版或正式版。正式版只接收更高的正式版。分支提交和 CI 产物不会触发更新。
 
-桌宠会核对对应芯片架构的安装包和校验文件。GitHub API 响应慢或不可用时，程序会尝试读取发布订阅。订阅无法确认是否为正式版，因此正式版仅凭订阅会提示手动核对。候选版还会检查校验文件和 DMG 响应头。
+0.3.3 起，更新窗口最多列出五条去重后的摘要。桌宠会核对对应芯片架构的安装包和校验文件。GitHub API 响应慢或不可用时，程序会尝试读取发布订阅。订阅无法确认是否为正式版，因此正式版仅凭订阅会提示手动核对。候选版还会检查校验文件和 DMG 响应头。
 
 - **已安装的新版应用**。点击“立即更新”后读取同一版本、同一架构的 `.dmg.sha256` 并下载 DMG，下载期间可在菜单选择“取消下载更新”。校验通过后原地替换并重启，保留用户数据。新版界面就绪后才清理旧应用。替换或重启失败会尝试回滚。
 - **源码运行、“仅本次运行”或 0.2.12 应用**。更新提示只打开 [发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases)，不会覆盖源码。首次安装新版请按第 2 或第 3 节操作。

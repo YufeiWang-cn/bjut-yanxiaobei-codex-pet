@@ -26,10 +26,15 @@ test('stable rehearsal updates every channel together, preserves layout and hist
     assert.notEqual(changed, source, file);
     fs.writeFileSync(path.join(copy, file), changed);
   };
+  const moduleName = 'shared/bridge/quota.cjs';
+  const original = read(moduleName);
+  fs.writeFileSync(path.join(copy, moduleName), original + '// drift\n');
+  assert(inspect(copy).errors.some(e => e.file === 'windows-companion/quota-bridge.js' && e.issue.includes('shared bridge')));
+  fs.writeFileSync(path.join(copy, moduleName), original);
   const stable = source.version;
   const next = stable.replace(/\d+$/, value => String(Number(value) + 1));
   for (const [file, sample] of [
-    ['windows-exe/README.md', 'dist/' + stable + '/YanXiaoBei-' + stable + '-win-x64'],
+    ['windows-exe/README.md', '.test-output/build/' + stable + '/windows/YanXiaoBei-' + stable + '-win-x64'],
     ['docs/MACOS.md', '本版构建的磁盘映像分别为 `bjut-yanxiaobei-macos-' + stable + '-arm64.dmg`'],
   ]) {
     const wrong = sample.replace('-' + stable + '-', '-0.0.0-');

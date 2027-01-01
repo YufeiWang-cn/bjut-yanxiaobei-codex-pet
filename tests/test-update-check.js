@@ -16,6 +16,14 @@ const atom=(tags=['0.2.5'])=>`<?xml version="1.0"?><feed xmlns="http://www.w3.or
 <id>tag:github.com,2008:https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases</id>
 ${tags.map(tag=>`<entry><link rel="alternate" type="text/html" href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v${tag}"/><content type="html">&lt;h2&gt;燕小北 v${tag}&lt;/h2&gt;&lt;p&gt;修复代理 &amp;amp; 更新检查&lt;/p&gt;</content></entry>`).join('\n')}
 </feed>`;
+for (const {markdown, html, expected} of require('../macos-companion/tests/release-summary.json')) {
+  const encoded = html.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const xml = atom().replace(/(<content type="html">).*?(<\/content>)/, (_,open,close)=>open+encoded+close);
+  assert.deepEqual(selectAtomRelease(xml,'0.2.4').summary.split('\n'),expected);
+  assert.deepEqual(selectRelease([release('0.2.5',markdown)],'0.2.4').summary.split('\n'),expected);
+}
+const longChange = '修复'+'长'.repeat(86);
+assert.equal(summarizeReleaseNotes(longChange+'🐦新提示'),longChange+'…');
 assert.equal(compare('0.2.10','0.2.9'),1);
 assert.equal(compare('0.2.3','0.2.3'),0);
 assert.equal(selectRelease([release('0.2.4'),release('0.2.10')],'0.2.3').latest,'0.2.10');

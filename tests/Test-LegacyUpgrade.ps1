@@ -14,6 +14,7 @@ $hashes = [ordered]@{
     '0.2.12' = '1BE0E7FEC8457AB448FA69CFD477DCDDEFB49359A18AB1178290ABEE4F629CC8'
     '0.3.0'  = '36EB4A13B0434E3A645496BD5988EEE834E3D0F72F656E1112B35FDFB266272A'
     '0.3.1'  = '2CE66A40D4A2E2E08B6FF601F9F888E16C0DAA5271FE757E5285F43CA0FBB78E'
+    '0.3.2'  = '0ED8AE6A815A1FC0718C5E01D11DFB31FB31082D268AEF7F10C0FE58FF5BD6BA'
 }
 $release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
 $sums = Join-Path $release 'SHA256SUMS.txt'
@@ -31,8 +32,8 @@ try {
     $expected = Join-Path $work "expected\$name"
     $version = [IO.File]::ReadAllText((Join-Path $expected 'VERSION.txt')).Trim()
     $target = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'VERSION.txt')).Trim()
-    if ($target -cnotmatch '^\d+\.\d+\.\d+$' -or $version -cne $target -or [version]$version -le [version]'0.3.0') {
-        throw "Expected a staged stable script package matching VERSION.txt ($target) and newer than 0.3.0."
+    if ($target -cnotmatch '^\d+\.\d+\.\d+$' -or $version -cne $target -or [version]$version -le [version]'0.3.2') {
+        throw "Expected a staged stable script package matching VERSION.txt ($target) and newer than 0.3.2."
     }
     $notes = Join-Path $expected 'docs\RELEASE.md'
     $fixture = Join-Path $work 'check.cjs'
@@ -64,7 +65,7 @@ const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:github.com,2008:
 (async () => {
   for (const [prefix, text] of [['', JSON.stringify(entries)], ['ATOM|', atom]]) {
     const result = await checker.checkWindows(local, (_, args, options, done) => {
-      // 0.3.1 verifies /latest, the stable redirect and the Atom feed separately.
+      // 0.3.1 and later verify /latest, the stable redirect and the Atom feed separately.
       if (checker.LATEST && args.includes('-Url')) {
         const url = args[args.indexOf('-Url') + 1];
         if (url === checker.STABLE) return done(null, 'REDIRECT|' + link(version));
@@ -99,7 +100,7 @@ const atom = '<feed xmlns="http://www.w3.org/2005/Atom"><id>tag:github.com,2008:
         $atom = $wire[1] | ConvertFrom-Json
         if ($api.summary.Split("`n")[0] -cne $atom.summary.Split("`n")[0]) { throw "Conflicting first lines for $old" }
         Write-Output "PASS $old API and Atom both offer $version with the full Repair.cmd warning first"
-        if ($old -notin '0.2.12','0.3.0','0.3.1') { continue }
+        if ($old -notin '0.2.12','0.3.0','0.3.1','0.3.2') { continue }
         $install = $folder
         $download = $atom.downloads.windows
         $prefs = Join-Path $work "prefs-$old"

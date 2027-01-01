@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([Parameter(Mandatory)][string]$Setup)
+param([Parameter(Mandatory)][string]$Setup, [string]$ExtractDirectory)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'scripts\WindowsExeVersion.ps1')
@@ -14,7 +14,8 @@ $info.WorkingDirectory = $root
 $info.UseShellExecute = $false
 $info.CreateNoWindow = $true
 $info.RedirectStandardOutput = $info.RedirectStandardError = $true
-$info.Environment['DOTNET_BUNDLE_EXTRACT_BASE_DIR'] = Join-Path $root '.test-output\extract'
+if (!$ExtractDirectory) { $ExtractDirectory = Join-Path $root '.test-output\extract' }
+$info.Environment['DOTNET_BUNDLE_EXTRACT_BASE_DIR'] = $ExtractDirectory
 $process = [Diagnostics.Process]::Start($info)
 try {
     $report = $process.StandardOutput.ReadToEndAsync()
