@@ -103,8 +103,17 @@ jobs:
           verify_baseline() {
             local version="$1"
             local dmg="bjut-yanxiaobei-macos-$version-${{ matrix.arch }}.dmg"
-            curl --fail --location --retry 3 --max-time 240 --proto '=https' --proto-redir '=https' \
-              --output "$dmg" "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v$version/$dmg"
+            local url="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v$version/$dmg"
+            local -a request=(--fail --location --retry 3 --max-time 240 --proto '=https' --proto-redir '=https' --output "$dmg" "$url")
+            local status
+            curl "${request[@]}" || {
+              status=$?
+              # Give the runner's DNS resolver time to recover after curl's short retries.
+              if [[ "$status" != 5 && "$status" != 6 ]]; then return "$status"; fi
+              echo "::warning::DNS lookup failed for $dmg. Retrying once in 30 seconds."
+              sleep 30
+              curl "${request[@]}" || return $?
+            }
             printf '%s  %s\n' "$2" "$dmg" | shasum -a 256 --check
           }
           verify_baseline 0.3.0-rc.1 '${{ matrix.rc1_sha256 }}'
