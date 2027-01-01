@@ -9,8 +9,13 @@ namespace YanXiaoBei;
 
 internal static class Diagnostics
 {
-    internal sealed record Row(string Name, string Message, bool Warning = false)
+    internal sealed record Row(string Label, string Advice, bool Warning = false)
     {
+        // Resolve labels at render/copy time so a language change never repeats a scan.
+        private readonly Func<string>? format;
+        internal Row(string label, Func<string> format, bool warning = false) : this(label, "", warning) => this.format = format;
+        public string Name => UiText.Get(Label);
+        public string Message => format?.Invoke() ?? UiText.Get(Advice);
         public string Color => Warning ? "#FFCF79" : "#82E4D2";
     }
 
@@ -58,16 +63,18 @@ internal static class Diagnostics
         Row activity = IsError("activity") ? new("任务信号", "活动记录读取失败。请检查当前用户对 Codex 数据的读取权限。", true) :
             IsError("threads") ? new("任务信号", "服务未能返回会话列表。请在 Codex 中打开任务后重新检测。", true) :
             signals.Count == 0 ? new("任务信号", "尚未检测到信号。请在 Codex 中发起任务后重新检测。", true) :
-            new("任务信号", "可用来源 · " + string.Join("、", signals));
+            new("任务信号", () => UiText.Get("可用来源 · ") + string.Join(UiText.Get("、"), signals.Select(UiText.Get)));
         bool HasUsage(string key)
         {
             var usage = Field(Field(quota, key), "usedPercent");
             return usage.ValueKind == JsonValueKind.Number && usage.TryGetDouble(out double value) && value is >= 0 and <= 100;
         }
+        var fetched = Field(quota, "fetchedAt");
+        long age = fetched.ValueKind == JsonValueKind.Number && fetched.TryGetInt64(out long stamp) ? Math.Max(0, now - stamp) : 0;
         Row usage = IsError("quota") ? new("额度数据", "读取失败。请确认 Codex 已登录，再刷新额度。", true) :
             !HasUsage("primary") && !HasUsage("secondary") ? new("额度数据", "尚未收到额度。请确认 Codex 已登录，再刷新额度。", true) :
             !Recent(quota, now, 150) ? new("额度数据", "数据已过期。请在桌宠菜单中刷新额度。", true) :
-            new("额度数据", $"已收到近期额度数据，距今 {Math.Max(0, now - Field(quota, "fetchedAt").GetInt64())} 秒。");
+            new("额度数据", () => UiText.Format("已收到近期额度数据，距今 {0} 秒。", age));
         return [
             connected ? new("数据桥", "心跳正常，已连接 Codex 服务。") :
                 new("数据桥", "心跳正常，Codex 服务未连接。请打开 Codex 或选择“重新连接数据服务”。", true),
@@ -115,7 +122,7 @@ internal static class Diagnostics
                 var value = (await response.ConfigureAwait(false)).Trim();
                 if (process.ExitCode == 0 && value.StartsWith('v') &&
                     ReleaseVersion.Parse(value[1..]) is { Major: >= 22, Stable: true })
-                    return new("Node.js", value + " · 内置运行环境");
+                    return new("Node.js", () => value + UiText.Get(" · 内置运行环境"));
             }
             catch (OperationCanceledException)
             {
@@ -162,13 +169,13 @@ internal static class Diagnostics
         try
         {
             var latest = await Updates.FetchAsync(token).ConfigureAwait(false);
-            if (latest?.Warning != null) return new("GitHub", "订阅源可用。" + latest.Warning, true);
+            if (latest?.Warning != null) return new("GitHub", () => UiText.Get("订阅源可用。") + latest.Warning, true);
             return latest == null ? new("GitHub", "可以读取发布列表，暂无匹配的版本。") :
                 new("GitHub", "可以读取项目发布列表。");
         }
         catch (Exception ex) when (!token.IsCancellationRequested)
         {
-            return new("GitHub", Updates.ErrorMessage(ex), true);
+            return new("GitHub", Updates.ErrorKey(ex), true);
         }
     }
 
@@ -212,7 +219,9 @@ internal static class Diagnostics
         append(await online);
     }
 
-    internal static Window CreateWindow() => (Window)XamlReader.Parse("""
+    internal static Window CreateWindow()
+    {
+        var dialog = (Window)XamlReader.Parse("""
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         Title="燕小北 · 运行诊断" Width="600" Height="553" MinWidth="420" MinHeight="330"
         WindowStartupLocation="CenterScreen" Background="#142435" Foreground="#F7F9FC"
@@ -247,11 +256,11 @@ internal static class Diagnostics
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
       <TextBlock Name="Status" Margin="0,14" Foreground="#BBC9D8" TextWrapping="Wrap"/>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+      <WrapPanel HorizontalAlignment="Right">
         <Button Name="Repeat" Content="重新检测"/>
         <Button Name="Copy" Content="复制诊断报告" Background="#275C67" Foreground="#B4F7EA"/>
         <Button Name="Dismiss" Content="关闭" IsCancel="True"/>
-      </StackPanel>
+      </WrapPanel>
     </StackPanel>
     <Border Background="#1B3045" CornerRadius="11" Padding="12,4">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -260,7 +269,7 @@ internal static class Diagnostics
             <DataTemplate>
               <Grid Margin="3,11">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="108"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="#F7F9FC"/>
+                <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="#F7F9FC"/>
                 <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" Foreground="{Binding Color}"/>
               </Grid>
             </DataTemplate>
@@ -271,15 +280,32 @@ internal static class Diagnostics
   </DockPanel>
 </Window>
 """);
+        var language = new ViewLanguage(dialog);
+        dialog.Tag = language;
+        if (UiText.English) language.Apply();
+        return dialog;
+    }
+
+    internal static void RefreshLanguage(Window window)
+    {
+        foreach (Window dialog in window.OwnedWindows)
+        {
+            if (dialog.Tag is not ViewLanguage language) continue;
+            language.Apply();
+            var status = (TextBlock)dialog.FindName("Status");
+            if (status.Tag is string key) status.Text = UiText.Get(key);
+            ((ItemsControl)dialog.FindName("Rows")).Items.Refresh();
+        }
+    }
 
     public static void Show(Window window, string dataRoot, Desktop desktop)
     {
         foreach (Window open in window.OwnedWindows)
-            if (ReferenceEquals(open.Tag, typeof(Diagnostics))) { open.Activate(); return; }
+            if (open.Tag is ViewLanguage) { open.Activate(); return; }
         var dialog = CreateWindow();
         dialog.Owner = window;
-        dialog.Tag = typeof(Diagnostics);
         var status = (TextBlock)dialog.FindName("Status");
+        void SetStatus(string key) { status.Tag = key; status.Text = UiText.Get(key); }
         var copy = (Button)dialog.FindName("Copy");
         var repeat = (Button)dialog.FindName("Repeat");
         var dismiss = (Button)dialog.FindName("Dismiss");
@@ -291,15 +317,15 @@ internal static class Diagnostics
             if (!repeat.IsEnabled || token.IsCancellationRequested) return;
             repeat.IsEnabled = copy.IsEnabled = false;
             rows.Clear();
-            status.Text = "正在检测本机环境和 GitHub…";
+            SetStatus("正在检测本机环境和 GitHub…");
             try
             {
                 await ScanAsync(dataRoot, desktop, row => { if (!token.IsCancellationRequested) rows.Add(row); }, token);
                 if (token.IsCancellationRequested) return;
-                status.Text = "检测完成。报告仅包含上方结果。";
+                SetStatus("检测完成。报告仅包含上方结果。");
                 copy.IsEnabled = true;
             }
-            catch (Exception) { if (!token.IsCancellationRequested) status.Text = "检测未完成，请重新检测。"; }
+            catch (Exception) { if (!token.IsCancellationRequested) SetStatus("检测未完成，请重新检测。"); }
             finally { if (!token.IsCancellationRequested) repeat.IsEnabled = true; }
         }
         copy.Click += (_, _) =>
@@ -307,9 +333,9 @@ internal static class Diagnostics
             try
             {
                 Clipboard.SetText(Report(rows.Cast<Row>()));
-                status.Text = "已复制诊断报告。";
+                SetStatus("已复制诊断报告。");
             }
-            catch { status.Text = "剪贴板被占用，请稍后重新复制。"; }
+            catch { SetStatus("剪贴板被占用，请稍后重新复制。"); }
         };
         copy.IsEnabled = false;
         repeat.Click += Scan;

@@ -68,6 +68,33 @@ internal sealed partial class PetWindow
             fiveBar.Width > 0 && weekBar.Width == 0 && fiveReset.ToolTip != null &&
             credits.Text == "重置 ×1" && credits.ToolTip is string expiry && expiry.Contains("到期"), "full and empty quota");
         Expect(status.Text.StartsWith("PLUS 额度", StringComparison.Ordinal), "plan fallback");
+        void Language(bool english)
+        {
+            var language = window.ContextMenu.Items.OfType<MenuItem>().Single(m => Equals(m.Header, "语言 / Language"));
+            var choice = (MenuItem)language.Items[english ? 1 : 0];
+            choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Expect(choice.IsChecked && UiText.English == english && Preferences.IsEnglish(dataRoot) == english,
+                "language selection was not saved");
+        }
+        var state = (activityHeartbeat, shownCounts, shownPetState, lastQuota, window.Left, window.Top, notifyCompletion);
+        Language(true);
+        var englishRow = (Button)panel.Children[0];
+        Expect(AutomationProperties.GetName(englishRow) == "Codex, 示例任务, Waiting" &&
+            Value("PetCaption") == "Waiting" && Value("TaskTrayCount") == "2 tasks" &&
+            Value("FiveHourValue") == "100% left" && credits.Text == "Reset ×1" &&
+            Control<TextBlock>("TaskTotalCell").Text == "All 2", "English quota, title or state");
+        Expect(window.ContextMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Run diagnostics")) &&
+            Equals(Control<Button>("RefreshButton").ToolTip, "Refresh now"), "English actions");
+        Expect(state == (activityHeartbeat, shownCounts, shownPetState, lastQuota, window.Left, window.Top, notifyCompletion),
+            "language switch changed runtime state");
+        MaskTitles(true);
+        Expect(!AutomationProperties.GetName((Button)panel.Children[0]).Contains(tasks[0].title) &&
+            AutomationProperties.GetName((Button)panel.Children[0]).Contains("Task 1"), "English private row");
+        Language(false);
+        Expect(hideTaskTitles && Value("PetCaption") == "需要确认" && Count("TaskTotalValue") == "2",
+            "switch back lost masking or counts");
+        MaskTitles(false);
+        row = (Button)panel.Children[0];
         for (int i = 0; i < 10; i++) Feed(pet);
         Expect(ReferenceEquals(panel.Children[0], row), "heartbeat rebuilt an unchanged row");
         UpdateCountdowns(DateTimeOffset.FromUnixTimeSeconds(now + 23));
@@ -167,6 +194,10 @@ internal sealed partial class PetWindow
             "task retry did not retain the quota clock");
         Feed(new { type = "error", scope = "quota", message = "401 do-not-display" });
         Expect(status.Text.Contains("重新登录") && status.ToolTip is string safe && !safe.Contains("do-not-display"), "redaction");
+        Language(true);
+        Expect(status.Text == "Sign in to Codex and refresh." && !status.Text.Contains("do-not-display"),
+            "language switch lost redacted error");
+        Language(false);
         Feed(slowThreads);
         Feed(new { pet = delayed, quota = pro, error = slowThreads });
         Feed(new { type = "error", scope = "bridge", message = "Codex 会话列表持续超时，正在自动重连" });

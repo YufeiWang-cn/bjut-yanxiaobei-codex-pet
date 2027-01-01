@@ -67,10 +67,10 @@ exit 9
             !Guid.TryParseExact(name.Substring(Prefix.Length), "N", out var guid) ||
             name != Prefix + guid.ToString("N") ||
             !string.Equals(Path.GetFullPath(directory), Path.Combine(Path.GetTempPath(), name), StringComparison.OrdinalIgnoreCase))
-            throw new IOException("燕小北临时程序位置异常，已停止操作。");
+            throw new IOException(UiText.Get("燕小北临时程序位置异常，已停止操作。"));
         for (var dir = new DirectoryInfo(directory); dir != null; dir = dir.Parent)
             if (!dir.Exists || (dir.Attributes & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("临时目录无效或含有链接，已停止操作。");
+                throw new IOException(UiText.Get("临时目录无效或含有链接，已停止操作。"));
         return guid.ToString("N");
     }
 
@@ -80,12 +80,12 @@ exit 9
         string path = Path.Combine(directory, fileName);
         if (!string.Equals(Path.GetFullPath(path), Assembly.GetExecutingAssembly().Location, StringComparison.OrdinalIgnoreCase) ||
             (File.GetAttributes(path) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
-            throw new IOException("燕小北临时程序与当前进程不匹配。");
+            throw new IOException(UiText.Get("燕小北临时程序与当前进程不匹配。"));
 
         using var owner = Process.GetCurrentProcess();
         using var ready = new EventWaitHandle(false, EventResetMode.ManualReset,
             @"Local\YanXiaoBei-Cleanup-" + id, out bool created);
-        if (!created) throw new IOException("临时程序已在使用中。");
+        if (!created) throw new IOException(UiText.Get("临时程序已在使用中。"));
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"), Command)
         {
             UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
@@ -99,6 +99,6 @@ exit 9
         var watch = Stopwatch.StartNew();
         while (!ready.WaitOne(100))
             if (cleaner.HasExited || watch.ElapsedMilliseconds >= 20000)
-                throw new IOException("无法启动临时文件清理，请检查 Windows PowerShell 是否可用后重试。");
+                throw new IOException(UiText.Get("无法启动临时文件清理，请检查 Windows PowerShell 是否可用后重试。"));
     }
 }

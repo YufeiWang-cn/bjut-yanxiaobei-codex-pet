@@ -179,20 +179,23 @@ test('default installation is recognized once and a portable app cannot register
 
 test('native install dialog routes default, custom, cancellation, portable, and confirmed adoption separately',async()=>{
   const main=await fs.readFile(path.join(__dirname,'..','main.cjs'),'utf8');
-  const source=main.slice(main.indexOf('let activeInstallation='),main.indexOf('async function uninstallApp()'));
-  async function run(choice,{canceled=false,canAdopt,active}={}){
+  const source=main.slice(main.indexOf('function t(source,values)'),main.indexOf('async function uninstallApp()'));
+  async function run(choice,{canceled=false,canAdopt,active,english=false}={}){
     const calls=[];
     const ctx={
-      local:version,dataRoot:'preferences',packagedMac:true,process:{argv:[]},
+      translate:require('../ui/locale.js').translate,prefs:{language:'zh-CN'},local:version,dataRoot:'preferences',packagedMac:true,process:{argv:[]},
       app:{quit:()=>calls.push('quit'),releaseSingleInstanceLock:()=>calls.push('release')},
       dialog:{
-        showMessageBox:async({buttons})=>{
-          assert.equal(buttons.includes('使用当前位置'),!!canAdopt);
+        showMessageBox:async({buttons,message,detail})=>{
+          if(english&&buttons.includes('English'))return {response:buttons.indexOf('English')};
+          if(english)assert.doesNotMatch(message+detail,/\p{Script=Han}/u);
+          assert.equal(buttons.includes(english?'Use current location':'使用当前位置'),!!canAdopt);
           assert.ok(buttons.includes(choice));
           return {response:buttons.indexOf(choice)};
         },
         showOpenDialog:async opts=>{
           assert.deepEqual([...opts.properties],['openDirectory','createDirectory']);
+          if(english){assert.equal(opts.buttonLabel,'Install and open');assert.doesNotMatch(opts.title,/\p{Script=Han}/u);}
           calls.push('pick');return {canceled,filePaths:canceled?[]:['selected']};
         },
         showErrorBox:assert.fail
@@ -205,11 +208,15 @@ test('native install dialog routes default, custom, cancellation, portable, and 
         },
         install:async(_target,_version,root)=>{calls.push(root);return 'target';}
       },
-      execute:async(command,args)=>{assert.equal(command,'/usr/bin/open');assert.deepEqual([...args],['-n','target']);calls.push('open');}
+      execute:async(command,args)=>{assert.equal(command,'/usr/bin/open');assert.deepEqual([...args],['-n','target',...(english?['--args','--pet-language=en']:[])]);calls.push('open');}
     };
     const managed=await require('node:vm').runInNewContext(source+'\nofferInstall().then(installedBundle)',ctx);
     return {calls,managed};
   }
+  assert.deepEqual(await run('Install and open',{english:true}),{calls:['default','release','open','quit'],managed:false});
+  assert.deepEqual(await run('Quit',{english:true}),{calls:['quit'],managed:false});
+  assert.deepEqual(await run('Choose folder…',{english:true}),{calls:['pick','selected','release','open','quit'],managed:false});
+  assert.deepEqual(await run('Use current location',{english:true,canAdopt:'confirmed-file-id'}),{calls:['adopt'],managed:true});
   assert.deepEqual(await run('安装并启动'),{calls:['default','release','open','quit'],managed:false});
   assert.deepEqual(await run('选择文件夹…'),{calls:['pick','selected','release','open','quit'],managed:false});
   assert.deepEqual(await run('选择文件夹…',{canceled:true}),{calls:['pick','quit'],managed:false});
@@ -512,4 +519,37 @@ test('DMG attach failure never recursively removes a populated mount point', asy
     throw new Error('test attach error');
   }),/test attach error/);
   assert.equal(await fs.readFile(file,'utf8'),'keep');
+});
+
+test('localized macOS uninstall prompts retain the same keep, cancel and clear actions',async()=>{
+  const main=await fs.readFile(path.join(__dirname,'..','main.cjs'),'utf8');
+  const source=main.slice(main.indexOf('async function uninstallApp()'),main.indexOf('async function applyUpdate('));
+  for(const language of ['zh-CN','en']){
+    for(const [answers,expected] of [
+      [[1],[]], [[2,0],[]],
+      [[0],['save','stop','trash','quit']],
+      [[2,1],['save','stop','trash','clear','quit']]
+    ]){
+      const calls=[],translate=require('../ui/locale.js').translate;
+      const ctx={
+        local:'0.3.3',dataRoot:'profile',activeInstallation:{},win:{},quitting:false,uninstalling:false,
+        installedBundle:()=>true,updateCheckPromise:null,t:key=>translate(language,key),
+        savePosition:()=>calls.push('save'),stopBridge:async()=>calls.push('stop'),
+        app:{quit:()=>calls.push('quit')},
+        dialog:{showMessageBox:async(_owner,options)=>{
+          const copy=[options.message,options.detail,...options.buttons].join(' ');
+          if(language==='en')assert.doesNotMatch(copy,/\p{Script=Han}/u);
+          else assert.match(copy,/设置/);
+          assert.equal(options.buttons[options.cancelId],translate(language,'取消'));
+          assert.equal(options.buttons[options.defaultId],translate(language,options.buttons.length===3?'卸载并保留设置':'取消'));
+          return {response:answers.shift()};
+        },showErrorBox:assert.fail},
+        maintenance:{defaultData:'profile',current:'test.app',uninstall:async()=>{calls.push('trash');return {};},clearData:async()=>calls.push('clear')},
+      };
+      await require('node:vm').runInNewContext(source+'\nuninstallApp()',ctx);
+      assert.deepEqual(calls,expected);
+      assert.equal(answers.length,0);
+      assert.equal(ctx.uninstalling,false);
+    }
+  }
 });

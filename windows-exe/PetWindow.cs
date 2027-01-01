@@ -30,7 +30,7 @@ internal sealed partial class PetWindow : IDisposable
     {
         if (!controls.TryGetValue(name, out var item))
             controls[name] = item = window.FindName(name) as FrameworkElement
-                ?? throw new InvalidDataException("未找到界面控件 " + name);
+                ?? throw new InvalidDataException(UiText.Get("未找到界面控件 ") + name);
         return (T)item;
     }
 
@@ -40,6 +40,7 @@ internal sealed partial class PetWindow : IDisposable
         this.desktop = desktop;
         using var xaml = Program.Resource("MainWindow.xaml");
         window = (Window)XamlReader.Load(xaml);
+        language = new ViewLanguage(window);
         pet = Control<Image>("PetImage");
         LoadFrames();
         RestoreLayout();
@@ -124,14 +125,17 @@ internal sealed partial class PetWindow : IDisposable
             window.Top = top;
             savedPosition = (left, top);
         }
+        UiText.English = false;
         if (ReadJson("ui-settings.json") is JsonElement ui)
         {
+            UiText.English = PanelString(ui, "language") == "en";
             quotaVisible = !ui.TryGetProperty("quotaVisible", out var q) || q.ValueKind != JsonValueKind.False;
             tasksVisible = ui.TryGetProperty("tasksVisible", out var tasks) && tasks.ValueKind == JsonValueKind.True;
             hideTaskTitles = PanelField(ui, "hideTaskTitles").ValueKind == JsonValueKind.True;
             notifyCompletion = PanelField(ui, "notifyCompletion").ValueKind == JsonValueKind.True;
             scalePercent = PanelNumber(ui, "scalePercent") switch { 80 => 80, 120 => 120, _ => 100 };
         }
+        language.Apply();
         LayoutPanels(false);
     }
 
@@ -144,7 +148,7 @@ internal sealed partial class PetWindow : IDisposable
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
-            Status("无法保存偏好，请检查目录写入权限");
+            Status(UiText.Get("无法保存偏好，请检查目录写入权限"));
             return false;
         }
     }
@@ -162,7 +166,7 @@ internal sealed partial class PetWindow : IDisposable
         Control<Border>("TaskTray").Visibility = tasksVisible ? Visibility.Visible : Visibility.Collapsed;
         var toggle = Control<Button>("TaskToggleButton");
         toggle.Content = tasksVisible ? "▴" : "▾";
-        toggle.ToolTip = tasksVisible ? "收起任务活动" : "展开任务活动";
+        toggle.ToolTip = tasksVisible ? UiText.Get("收起任务活动") : UiText.Get("展开任务活动");
         double scale = scalePercent / 100d;
         Control<Grid>("RootSurface").LayoutTransform = scalePercent == 100
             ? Transform.Identity : new ScaleTransform(scale, scale);
@@ -174,7 +178,7 @@ internal sealed partial class PetWindow : IDisposable
     }
 
     private void SavePanels() => preferencesDirty = !Save("ui-settings.json",
-        new { quotaVisible, tasksVisible, hideTaskTitles, notifyCompletion, scalePercent });
+        new { language = UiText.Language, quotaVisible, tasksVisible, hideTaskTitles, notifyCompletion, scalePercent });
 
     private void ToggleTasks() { tasksVisible = !tasksVisible; LayoutPanels(true); }
     private void ToggleQuota() { quotaVisible = !quotaVisible; LayoutPanels(true); }
@@ -188,13 +192,13 @@ internal sealed partial class PetWindow : IDisposable
     {
         if (bridge.Offline) { CheckActivityFreshness(true); return; }
         SendBridge("refresh");
-        if (panelErrorScope == null) Status("正在刷新…");
+        if (panelErrorScope == null) Status(UiText.Get("正在刷新…"));
     }
 
     private void OpenCodex(string? id = null)
     {
         try { desktop.Open(id); }
-        catch (Exception ex) { MessageBox.Show(window, "无法打开 Codex：" + ex.Message, "燕小北 · 打开 Codex"); }
+        catch (Exception ex) { MessageBox.Show(window, UiText.Get("无法打开 Codex：") + ex.Message, UiText.Get("燕小北 · 打开 Codex")); }
     }
 
     private void BindActions()
@@ -207,7 +211,7 @@ internal sealed partial class PetWindow : IDisposable
         var menu = new ContextMenu { FontFamily = new FontFamily("Microsoft YaHei UI"), FontSize = 12, MinWidth = 185 };
         MenuItem Add(string title, Action? clicked = null)
         {
-            var item = new MenuItem { Header = title };
+            var item = language.Command(title);
             if (clicked != null) item.Click += (_, _) => clicked();
             menu.Items.Add(item);
             return item;
@@ -222,7 +226,7 @@ internal sealed partial class PetWindow : IDisposable
         follow.Click += (_, _) =>
         {
             try { desktop.SetFollow(follow.IsChecked); }
-            catch (Exception ex) { MessageBox.Show(window, ex.Message, "自启动设置失败"); }
+            catch (Exception ex) { MessageBox.Show(window, ex.Message, UiText.Get("自启动设置失败")); }
             follow.IsChecked = desktop.IsFollowing;
         };
         menu.Items.Add(new Separator());
@@ -231,10 +235,11 @@ internal sealed partial class PetWindow : IDisposable
         {
             if (bridge.Offline) { CheckActivityFreshness(true); return; }
             SendBridge("reconnect");
-            if (panelErrorScope == null) Status("正在重新连接数据服务…");
+            if (panelErrorScope == null) Status(UiText.Get("正在重新连接数据服务…"));
         });
         Add("清除完成 / 错误提醒", () => SendBridge("clear-ready"));
         AddDisplayOptions(Add("显示与提醒"));
+        AddLanguage(Add("语言 / Language"));
         Add("使用说明", () =>
         {
             try
@@ -242,7 +247,7 @@ internal sealed partial class PetWindow : IDisposable
                 using var guide = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
                     Path.Combine(Program.Root, "START-HERE.html")) { UseShellExecute = true });
             }
-            catch (Exception) { MessageBox.Show(window, "请完整解压并打开 START-HERE.html。", "使用说明"); }
+            catch (Exception) { MessageBox.Show(window, UiText.Get("请完整解压并打开 START-HERE.html。"), UiText.Get("使用说明")); }
         });
         Add("运行诊断", () => Diagnostics.Show(window, dataRoot, desktop));
         var checkUpdate = Add("检查更新", updates.Check);
@@ -251,8 +256,8 @@ internal sealed partial class PetWindow : IDisposable
         Add("关闭桌宠", window.Close);
         menu.Opened += (_, _) =>
         {
-            quota.Header = quotaVisible ? "隐藏额度气泡" : "显示额度气泡";
-            tasks.Header = tasksVisible ? "隐藏任务队列" : "显示任务队列";
+            quota.Header = quotaVisible ? UiText.Get("隐藏额度气泡") : UiText.Get("显示额度气泡");
+            tasks.Header = tasksVisible ? UiText.Get("隐藏任务队列") : UiText.Get("显示任务队列");
         };
         window.ContextMenu = menu;
         foreach (var surface in new UIElement[] { pet, Control<Grid>("HeaderDragArea") })
@@ -273,18 +278,18 @@ internal sealed partial class PetWindow : IDisposable
         {
             follow.IsEnabled = update.IsEnabled = active == null;
             change.IsEnabled = active == null && !updates.IsChecking;
-            change.Header = active == null ? "切换到当前副本跟随" : "正在切换跟随入口…";
+            change.Header = active == null ? UiText.Get("切换到当前副本跟随") : UiText.Get("正在切换跟随入口…");
             if (active != null) return;
             follow.IsChecked = desktop.IsFollowing;
             target = null;
             try
             {
                 target = desktop.OtherFollowTarget();
-                follow.ToolTip = target != null ? "当前跟随入口\n" + target : null;
+                follow.ToolTip = target != null ? UiText.Get("当前跟随入口\n") + target : null;
             }
-            catch (Exception) { follow.ToolTip = "无法读取跟随入口，请运行诊断。"; }
+            catch (Exception) { follow.ToolTip = UiText.Get("无法读取跟随入口，请运行诊断。"); }
             change.Visibility = target == null ? Visibility.Collapsed : Visibility.Visible;
-            change.ToolTip = updates.IsChecking ? "请在检查更新结束后重试。" : "切换后将跟随启动\n" + Environment.ProcessPath;
+            change.ToolTip = updates.IsChecking ? UiText.Get("请在检查更新结束后重试。") : UiText.Get("切换后将跟随启动\n") + Environment.ProcessPath;
         }
         menu.Opened += (_, _) => Sync();
         window.Closing += (_, e) =>
@@ -299,17 +304,17 @@ internal sealed partial class PetWindow : IDisposable
             using var cancel = new CancellationTokenSource();
             active = cancel;
             Sync();
-            Status("正在切换跟随入口…");
+            Status(UiText.Get("正在切换跟随入口…"));
             try
             {
                 await desktop.SwitchFollowAsync(target, cancel.Token);
-                Status("已切换到当前副本跟随");
+                Status(UiText.Get("已切换到当前副本跟随"));
             }
             catch (OperationCanceledException) when (closeRequested) { }
             catch (Exception ex)
             {
-                Status("切换跟随入口失败");
-                if (!closeRequested) MessageBox.Show(window, ex.Message, "燕小北 · 切换跟随入口");
+                Status(UiText.Get("切换跟随入口失败"));
+                if (!closeRequested) MessageBox.Show(window, ex.Message, UiText.Get("燕小北 · 切换跟随入口"));
             }
             finally
             {

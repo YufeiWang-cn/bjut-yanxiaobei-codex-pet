@@ -12,3 +12,16 @@
 若旧桌宠还能运行，请先关闭旧版“跟随 Codex 启动”并退出旧桌宠，再双击新目录的 windows-companion\Start.vbs。
 需要跟随启动时，在新版中重新开启。若旧版无法启动，可在新版关闭该选项，等待 3 秒再开启。
 请勿清除设置或结束所有 PowerShell 和 Node 进程。运行脚本前请核实来源。
+
+可在修复包目录的命令提示符中运行 Repair.cmd en 使用英文界面。此选项只影响本次修复。
+
+English · Windows legacy repair
+
+For versions 0.2.6 and 0.2.7 select 暂时忽略 (Not now). Do not click 立即更新 (Update now). Back up customized program files first.
+
+1. Extract the complete repair kit outside the old installation. Leave the ZIP inside it intact.
+2. Close the pet. Leave Codex open. In a command prompt in the repair kit folder run Repair.cmd en for English.
+3. Select the old folder containing VERSION.txt, Update.vbs and Uninstall.vbs. Confirm the location and version. The offline repair retains personal settings.
+4. Check VERSION.txt and open windows-companion\Start.vbs if the pet has not restarted.
+
+If repair fails, keep the old folder and extract the inner Windows ZIP into a new directory. Disable the old startup option and quit the old pet before starting the new copy. Keep personal settings. Do not terminate unrelated processes.

@@ -20,6 +20,7 @@ internal static class SetupTests
         Directory.CreateDirectory(root);
         try
         {
+            TestLanguagePreference(root);
             SetupProgram.TestWindows(false);
             SetupProgram.TestWindows(true);
             TestButtons(false);
@@ -41,6 +42,32 @@ internal static class SetupTests
             // Do not follow junctions out of the unique test directory.
             RemoveTestFolder(new DirectoryInfo(root));
         }
+    }
+
+    private static void TestLanguagePreference(string root)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(root, "ui-language")).FullName;
+        var path = Path.Combine(folder, "ui-settings.json");
+        if (SetupLanguage.IsEnglish(folder) || File.Exists(path)) throw new InvalidOperationException("Language default");
+        const string previous = """{"quotaVisible":false,"scalePercent":120,"extra":{"label":"保留","items":[1,true,null,1234567890123456789]}}""";
+        File.WriteAllText(path, previous, new System.Text.UTF8Encoding(true));
+        try
+        {
+            foreach (bool english in new[] { true, false })
+            {
+                UiText.English = english;
+                if (!SetupLanguage.TrySave(folder) || SetupLanguage.IsEnglish(folder) != english)
+                    throw new InvalidOperationException("Language did not persist.");
+                string result = File.ReadAllText(path);
+                if (!result.Contains("\"quotaVisible\":false") || !result.Contains("\"scalePercent\":120") ||
+                    !result.Contains("1234567890123456789") || !result.Contains("\"extra\"") || !result.Contains("\"items\""))
+                    throw new InvalidOperationException("Existing preferences lost on language change.");
+            }
+            File.WriteAllText(path, "{invalid");
+            if (SetupLanguage.TrySave(folder) || File.ReadAllText(path) != "{invalid")
+                throw new InvalidOperationException("Corrupt preferences must not be overwritten.");
+        }
+        finally { UiText.English = false; }
     }
 
     private static void TestButtons(bool remove)

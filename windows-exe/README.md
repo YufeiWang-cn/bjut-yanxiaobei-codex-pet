@@ -8,12 +8,18 @@
 
 会话列表暂时读不到时，任务区会提示重试，额度栏仍保留最近的结果。刷新异常时，先用“运行诊断”查看运行方式、跟随归属和最近的额度数据，再按需选择“重新连接数据服务”。桌宠只重启自己的连接，保留面板、位置及 Codex 中的任务。
 
-应用内置 .NET 10 和 Node.js。安装、更新和卸载使用 Windows 的 .NET Framework 4.8，更新和卸载时还会调用系统自带的 Windows PowerShell 5.1 清理临时文件。安装版与便携版任选其一。当前 EXE 未签名，手动下载时请核对来源，并对照同一版本的 `SHA256SUMS.txt` 校验文件。
+应用内置 .NET 10 和 Node.js。安装、更新和卸载使用系统 .NET Framework，更新和卸载时还会调用系统自带的 Windows PowerShell 5.1 清理临时文件。安装版与便携版任选其一。当前 EXE 未签名，手动下载时请核对来源，并对照同一版本的 `SHA256SUMS.txt` 校验文件。
+
+[English](#english)
+
+安装与卸载向导顶部可点“English”或“简体中文”。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。 自动更新沿用当前架构和设置。
+
+Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
 
 ## 安装和首次启动
 
 1. 保持 Codex 桌面端运行并登录。如果正在使用旧版燕小北，右键角色选择“关闭桌宠”。无需删除旧目录。
-2. 双击正式版 `YanXiaoBei-0.3.2-win-x64-Setup.exe`。首次安装默认使用 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，重装默认使用上次登记的位置。也可输入完整路径或点“浏览”选择文件夹。选中或输入盘符根目录（如 `D:\`）时，向导会自动补全为 `D:\BJUT-YanXiaoBei`。选具体文件夹时直接使用该文件夹。程序只对当前用户生效，无需管理员权限。
+2. 确认架构后打开对应安装包。以下以 x64 为例。双击正式版 `YanXiaoBei-0.3.2-win-x64-Setup.exe`。首次安装默认使用 `%LOCALAPPDATA%\Programs\BJUT-YanXiaoBei`，重装默认使用上次登记的位置。也可输入完整路径或点“浏览”选择文件夹。选中或输入盘符根目录（如 `D:\`）时，向导会自动补全为 `D:\BJUT-YanXiaoBei`。选具体文件夹时直接使用该文件夹。程序只对当前用户生效，无需管理员权限。
 3. 核对跟随选项和桌面快捷方式，点击“安装”。已安装时可点“重新安装”修复缺失的程序文件。
 4. 选“立即启动”或从开始菜单打开“燕小北”。若只点“完成”且开启了跟随，下一次打开 Codex 时会自动启动。
 
@@ -62,9 +68,26 @@
 
 移走便携版前，若它正在跟随，请先取消跟随，等待至少 3 秒再关闭桌宠。更多操作见 [离线使用说明](START-HERE.html)。
 
+## English
+
+Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Use the language button in Setup or Uninstall. Check the selected path and shortcut options. To move an installed copy, close the pet and run Setup again with the new destination. Keep the installation separate from your source repository. Use a matching package and verify it against SHA256SUMS.txt. The app is unsigned.
+
+Use x64 on Windows 10 or 11 with an Intel or AMD processor. For Windows 11 on Arm choose the ARM64 package when available. Setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. Open the signed-in Codex desktop client and close any existing pet first.
+
+- For an installed copy, open Setup.exe. Use the language button, pick a separate writable folder on a local fixed drive and choose whether to start with Codex. Selecting a drive root adds BJUT-YanXiaoBei. Setup can move the registered installation later.
+- For a portable copy, extract the full ZIP into its own folder, keep the runtime directory and open YanXiaoBei.exe. Keep it separate from installed copies. Opening another copy alone does not transfer startup ownership. To switch, disable Start with Codex, wait three seconds and enable it in the preferred copy.
+- Use Check for updates. Installed and portable copies keep their format and CPU architecture. Windows script versions 0.2.6 and 0.2.7 must select 暂时忽略 (Not now). Do not click 立即更新 (Update now). Extract the matching repair tool outside the old folder. Keep the inner ZIP intact, close the pet and run Repair.cmd. Kits with language selection accept `Repair.cmd en`. Select the old folder containing VERSION.txt, Update.vbs and Uninstall.vbs, confirm the path and check VERSION.txt afterwards.
+- To remove an installed copy, close the pet and use Settings → Apps → Installed apps → YanXiaoBei or Uninstall.exe. Keep settings if another copy needs them. To remove the script package, run Uninstall.vbs. Before removing a portable copy, disable its startup option, wait three seconds, close it and delete only its own folder.
+
+Drag the pet to move it. Right-click to show or hide quota and tasks, change scale, hide task titles or quit. Select a task to request its original conversation in a compatible desktop client. The 5H and 7D bars show remaining quota. For a weekly-only plan the 5H row says there is no separate five-hour limit. No quota data means the service has not provided a usable figure.
+
+Use Run diagnostics to check the data service, task signals, quota and updates. If data is missing, verify your Codex sign-in, CLI and permissions first. Retry after reconnecting. Check the network and proxy for a GitHub timeout. Review any copied report before sharing. Enable completion notifications only if you want them and allow them in system settings. The Windows script edition has no system notification switch.
+
 ## 构建和验证
 
-在 Windows x64 的项目根目录执行，使用 PowerShell 7.4 或以上版本、.NET 10 SDK 和 Windows 的 .NET Framework 4.8。首次构建需要获取 .NET 运行时包和官方 Node.js 22.24.0 Windows x64 压缩包。可通过 `-Dotnet` 指定 SDK 可执行文件，或用 `-NodeArchive` 指向已下载的原始 ZIP。脚本会校验压缩包和内置可执行文件。
+在项目根目录执行以下命令。默认目标是 Windows x64，使用 PowerShell 7.4 或以上版本、.NET 10 SDK 和 Windows 的 .NET Framework 4.8。首次构建需要获取 .NET 运行时包和官方 Node.js 22.24.0 Windows x64 压缩包。可通过 `-Dotnet` 指定 SDK 可执行文件，或用 `-NodeArchive` 指向已下载的原始 ZIP。脚本会校验压缩包和内置可执行文件。
+
+### Windows x64
 
 默认构建在 `.test-output/build/<版本>/windows` 中生成安装包、便携 ZIP、校验清单和解包目录。只测试解包版时，给构建命令加 `-SkipArchive`，输出到同级的 `unpacked`，跳过安装包和 ZIP。下列验证命令使用完整构建结果。
 
@@ -77,6 +100,23 @@ pwsh -NoProfile -File tests/Test-WindowsSetup.ps1 -Setup "$folder-Setup.exe"
 pwsh -NoProfile -File tests/Test-ExeHandoff.ps1 -Baseline $folder
 pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $folder
 ```
+
+### Windows ARM64
+
+在 Windows 11 ARM64 上使用 .NET Framework 4.8.1。安装向导和卸载工具通过 NuGet 获取固定版本的 4.8.1 引用程序集，脚本先校验下载包的 SHA-256。微软提供了 [Windows 与 .NET Framework 版本对照](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-and-server)。主程序和私有 Node.js 使用 ARM64 原生构建。
+
+```powershell
+$version = (Get-Content VERSION.txt -Raw).Trim()
+$arm = ".test-output/build/$version/windows-arm64/YanXiaoBei-$version-win-arm64"
+pwsh -NoProfile -STA -File scripts/Build-WindowsExe.ps1 -Arch arm64
+pwsh -NoProfile -File tests/Test-WindowsExe.ps1 -Folder $arm
+pwsh -NoProfile -File tests/Test-WindowsSetup.ps1 -Setup "$arm-Setup.exe"
+pwsh -NoProfile -STA -File tests/Test-ExeHandoff.ps1 -Arch arm64 -Baseline $arm
+```
+
+两种架构的构建共用版本号、数据协议和 `ui-settings.json`。自动更新按桌宠进程的架构选择同架构安装包，在 ARM 设备上运行的 x64 副本继续使用 x64。使用 `-NodeArchive` 时须选择与目标架构对应的官方压缩包。跨架构编译会检查 PE 文件及包内容，须在对应机器上另行运行应用和安装自测。既有 0.3.1 和 0.3.2 的 Windows EXE 仅提供 x64，以下历史迁移测试使用 x64 包。
+
+### Windows x64 迁移与验收
 
 重复构建时可加 `-OutputDirectory .test-output/windows-run-2`，同时把 `$folder` 的前缀换成相应路径。指定的是最终输出目录，必须尚不存在，且位于仓库的 `.test-output` 下或仓库外。兼容包由 `scripts/Package.ps1` 单独生成，默认写入 `.test-output/build/<版本>/legacy`。两种构建都不会写入仓库的 `dist`。
 
@@ -106,9 +146,15 @@ foreach ($rc in '0.3.0-rc.2','0.3.0-rc.3','0.3.0') {
 迁移测试使用独立目录和临时注册表项，验证旧设置、覆盖安装、回滚和卸载。beta.3 覆盖关闭跟随后的手动升级，rc.1 覆盖原先开启跟随但没有入口备份的情况。rc.2、rc.3 和 0.3.0 用例先接管 0.2.12 的旧跟随入口，再检查跨版本更新和卸载后不会恢复或启动旧版。跨进程测试使用隔离程序与模拟下载。完整步骤见[发布验收](../docs/RELEASE.md)。
 
 - 构建时使用 [项目文件](YanXiaoBei.csproj) 的版本号，只改写发布副本中的数据桥版本。原始 XAML、57 帧素材和动画时间表取自 `windows-companion`。修改 `shared/bridge/` 后，在仓库根目录依次运行 `node scripts/Sync-Bridge.cjs` 和 `node macos-companion/scripts/prepare-assets.cjs`，同步 Windows 与 Mac 使用的数据桥。
-- 如需提供应用内更新，请在本项目的 GitHub Release 中使用 `v<版本号>` 标签，上传同一次构建的 `YanXiaoBei-<版本号>-win-x64-Setup.exe` 和 `SHA256SUMS.txt`，保留原文件名。建议同时上传便携 ZIP 供手动下载。beta 和 rc 请勾选预发布。
-- 离线自检使用临时目录，验证窗口生命周期、设置恢复、跟随快捷方式、任务、额度、诊断和子进程恢复。模拟下载测试覆盖重定向、大小限制、校验失败、取消和重试。构建脚本随后生成 ZIP，编译安装程序并在隔离环境中测试安装和卸载，重新解压 ZIP 逐文件核对内容，最后写入两个产物的 SHA256 校验值。构建通过后才将完整目录移到目标位置。构建过程中出错，可在目标目录的上级查看 `windows-failed-*.log`。
+- 如需提供应用内更新，请在本项目的 GitHub Release 中使用 `v<版本号>` 标签，上传同一提交生成的 `YanXiaoBei-<版本号>-win-x64-Setup.exe`、`YanXiaoBei-<版本号>-win-arm64-Setup.exe` 和汇总的 `SHA256SUMS.txt`，保留原文件名。建议同时上传便携 ZIP 供手动下载。beta 和 rc 请勾选预发布。
+- 离线自检使用临时目录，验证窗口生命周期、语言切换、长英文布局、设置恢复、跟随快捷方式、任务、额度、诊断和子进程恢复。模拟下载测试覆盖重定向、大小限制、校验失败、取消和重试。构建脚本随后生成 ZIP，编译安装程序并在隔离环境中测试安装和卸载，重新解压 ZIP 逐文件核对内容，最后写入两个产物的 SHA256 校验值。构建通过后才将完整目录移到目标位置。构建过程中出错，可在目标目录的上级查看 `windows-failed-*.log`。
 - 界面对比测试在同一 WPF 环境下按四种 DPI 渲染新旧面板，比较像素并测量重复状态的处理时间和当前线程分配量。结果仅反映该项操作。
-- 跨进程测试需要保持 Codex 运行。脚本在临时目录编译两份使用独立单实例锁的测试程序，模拟 GitHub 提供的安装包和校验清单，验证启动失败回滚、成功升级、首次渲染及临时文件清理。测试包只在本机使用。
+- 跨进程测试使用独立的设置和跟随入口。脚本在临时目录编译两份使用独立单实例锁的测试程序，模拟 GitHub 提供的安装包和校验清单，验证启动失败回滚、成功升级、首次渲染及临时文件清理。测试包只在本机使用。
 - Codex 正在运行且已登录时，可给 `Test-WindowsExe.ps1` 追加 `-Live`。此检查读取当前账号的任务和额度，并查询 GitHub。它使用隔离目录和透明测试窗口，不写入原桌宠设置。
 - 旧版回归仍使用 `powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File scripts/Test.ps1`，需提供 Node.js 22 或以上版本。macOS 实机测试另行执行。
+
+### Build and test on Windows
+
+Run the commands above from the project root using PowerShell 7.4 or newer and the .NET 10 SDK. For x64, run `scripts/Build-WindowsExe.ps1` with its default options. For ARM64, use `-Arch arm64` on Windows 11 on Arm with .NET Framework 4.8.1. Supply a matching official Node.js archive with `-NodeArchive` to reuse a local download. Use a new directory under `.test-output` for each build.
+
+Each native build tests the pet, language switching, Setup and Uninstall in an isolated profile. Run `tests/Test-ExeHandoff.ps1` with the same `-Arch` and the extracted program folder as `-Baseline` to test update, restart and rollback. Cross-compilation alone cannot verify the native desktop interactions. Test previous x64 releases in the x64 job. Keep the two architectures' `SHA256SUMS.txt` files separate until release assembly.

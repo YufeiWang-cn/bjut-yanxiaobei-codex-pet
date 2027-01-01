@@ -1,5 +1,6 @@
 ﻿$ErrorActionPreference='Stop'
 $repoRoot=Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoRoot 'windows-companion\Runtime.ps1')
 . (Join-Path $repoRoot 'windows-companion\BridgeSupervisor.ps1')
 . (Join-Path $repoRoot 'windows-companion\Runtime.ps1')
 function Assert($condition,$message){if(-not $condition){throw $message}}

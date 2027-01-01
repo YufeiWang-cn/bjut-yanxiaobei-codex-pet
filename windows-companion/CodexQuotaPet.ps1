@@ -17,6 +17,7 @@ $appRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $appRoot 'CodexDesktop.ps1')
 . (Join-Path $appRoot 'Runtime.ps1')
 $dataRoot = Get-CompanionDataRoot
+Set-CompanionLanguage (Get-CompanionLanguage $dataRoot)
 $xamlPath = Join-Path $appRoot 'MainWindow.xaml'
 $bridgePath = Join-Path $appRoot 'quota-bridge.js'
 $stateFile = Join-Path $dataRoot 'bridge-state.json'
@@ -68,15 +69,15 @@ foreach ($name in $requiredStates) {
 
 function Read-AnimationTiming([string]$path, $frames) {
     $petTimingProfile = Get-Content -Raw -Encoding UTF8 -LiteralPath $path | ConvertFrom-Json
-    if ($petTimingProfile.schemaVersion -ne 1) { throw 'Unsupported animation timing schema' }
+    if ($petTimingProfile.schemaVersion -ne 1) { throw $script:petText.UnsupportedTiming }
     $durationsByState = @{}
     foreach ($state in $frames.Keys) {
         foreach ($profileName in @('companion', 'native')) {
             $durations = @($petTimingProfile.$profileName.$state)
-            if ($durations.Count -ne $frames[$state].Count) { throw "Animation frame/timing mismatch: $profileName/$state" }
+            if ($durations.Count -ne $frames[$state].Count) { throw ($script:petText.FrameMismatch -f $profileName, $state) }
             foreach ($duration in $durations) {
                 if ($null -eq $duration -or [double]$duration -ne [int]$duration -or [int]$duration -lt 40 -or [int]$duration -gt 5000) {
-                    throw "Invalid frame duration: $profileName/$state"
+                    throw ($script:petText.FrameDuration -f $profileName, $state)
                 }
             }
         }
@@ -88,7 +89,7 @@ $frameDurations = Read-AnimationTiming (Join-Path $appRoot 'animation-timing.jso
 
 if ($SmokeTest) {
     $missing = @($requiredStates | Where-Object { -not $frameSets.ContainsKey($_) -or $frameSets[$_].Count -eq 0 })
-    if ($missing.Count -gt 0) { throw ('缺少动画帧: ' + ($missing -join ', ')) }
+    if ($missing.Count -gt 0) { throw ($script:petText.MissingFrames + ($missing -join ', ')) }
     'Yan Xiaobei Codex Pet smoke test passed'
     try { $singleInstance.ReleaseMutex() } catch {}
     $singleInstance.Dispose()
@@ -100,7 +101,7 @@ $nodeExecutable = Get-CompanionNode
 try {
     & (Join-Path $appRoot 'Configure-Autostart.ps1') -InitializeDefault
 } catch {
-    $null = [Windows.MessageBox]::Show('燕小北已启动，但自动跟随设置失败：' + $_.Exception.Message, '跟随 Codex 启动')
+    $null = [Windows.MessageBox]::Show($script:petText.FollowFailed + $_.Exception.Message, $script:petText.Follow)
 }
 $bitmapCache = @{}
 function Get-Bitmap([string]$path) {
@@ -239,6 +240,7 @@ function Save-UiSettings {
     if ($script:restoringSettings) { return }
     try {
         # Keep settings owned by the EXE (e.g. notification preferences) on a round trip.
+        $script:uiOptions.language = $script:petLanguage
         $script:uiOptions.quotaVisible = $script:isQuotaVisible
         $script:uiOptions.tasksVisible = $script:isTaskTrayExpanded
         $script:uiOptions.hideTaskTitles = $script:hideTaskTitles
@@ -286,11 +288,11 @@ function Set-TaskTrayExpanded([bool]$expanded) {
     if ($expanded) {
         $taskTray.Visibility = [Windows.Visibility]::Visible
         $taskToggleButton.Content = '▴'
-        $taskToggleButton.ToolTip = '收起任务活动'
+        $taskToggleButton.ToolTip = $script:petText.Collapse
     } else {
         $taskTray.Visibility = [Windows.Visibility]::Collapsed
         $taskToggleButton.Content = '▾'
-        $taskToggleButton.ToolTip = '展开任务活动'
+        $taskToggleButton.ToolTip = $script:petText.Expand
     }
     Update-PetLayout
     Save-UiSettings
@@ -299,7 +301,7 @@ function Set-TaskTrayExpanded([bool]$expanded) {
 function Get-CodexThreadUri([string]$threadId) {
     # Never pass task titles or arbitrary log contents to the Windows shell.
     if ($threadId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
-        throw '该任务没有有效的本机会话 ID，无法跳转。'
+        throw $script:petText.InvalidThread
     }
     return 'codex://threads/' + [Uri]::EscapeDataString($threadId)
 }
@@ -318,7 +320,7 @@ function Open-Codex([string]$threadId = '') {
         # Double-click only restores the existing window; task rows alone route.
         Show-CodexDesktop
     } catch {
-        [Windows.MessageBox]::Show($window, ('无法打开 Codex：' + $_.Exception.Message), '燕小北 · 打开 Codex') | Out-Null
+        [Windows.MessageBox]::Show($window, ($script:petText.OpenFailed + $_.Exception.Message), $script:petText.OpenTitle) | Out-Null
     }
 }
 
@@ -353,7 +355,7 @@ function Update-TaskList($tasks) {
     if ($listKey -ceq $script:lastTaskListKey) { return }
     $script:lastTaskListKey = $listKey
     $taskListPanel.Children.Clear()
-    $taskTrayCount.Text = ('{0} 项' -f $items.Count)
+    $taskTrayCount.Text = ($script:petText.TaskCount -f $items.Count)
     $taskTrayEmpty.Visibility = if ($items.Count -eq 0) { [Windows.Visibility]::Visible } else { [Windows.Visibility]::Collapsed }
 
     foreach ($task in $items) {
@@ -363,9 +365,22 @@ function Update-TaskList($tasks) {
         $row.Margin = [Windows.Thickness]::new(0, 0, 0, 4)
         $row.Tag = [string]$task.id
         $kindLabel = if ([string]$task.kindLabel) { [string]$task.kindLabel } else { 'Codex' }
-        $displayTitle = if ($script:hideTaskTitles) { '任务 ' + ($taskListPanel.Children.Count + 1) } else { [string]$task.title }
-        $row.ToolTip = $kindLabel + ' · ' + $displayTitle + "`n点击在 Codex 中打开此任务"
-        [Windows.Automation.AutomationProperties]::SetName($row, ($kindLabel + '，' + $displayTitle + '，' + [string]$task.label))
+        $taskLabel = if ($script:petLanguage -ceq 'en') {
+            switch ($task.state) {
+                'waiting' { $script:petText.Waiting }
+                'failed'  { $script:petText.Failed }
+                'ready'   { $script:petText.Done }
+                default   { $script:petText.Running }
+            }
+        } else { [string]$task.label }
+        $displayTitle = if ($script:hideTaskTitles) { $script:petText.HiddenTask + ($taskListPanel.Children.Count + 1) } else { [string]$task.title }
+        # Bridge-generated placeholders use the exact six-character ID suffix.
+        if ($script:petLanguage -ceq 'en' -and !$script:hideTaskTitles -and $row.Tag.Length -ge 6) {
+            $suffix = $row.Tag.Substring($row.Tag.Length - 6)
+            if ($displayTitle -cin @("任务 $suffix","Codex 任务 $suffix")) { $displayTitle = $script:petText.HiddenTask + $suffix }
+        }
+        $row.ToolTip = $kindLabel + ' · ' + $displayTitle + "`n" + $script:petText.OpenTask
+        [Windows.Automation.AutomationProperties]::SetName($row, ($kindLabel + $script:petText.Comma + $displayTitle + $script:petText.Comma + $taskLabel))
         $row.add_Click({ param($sender, $eventArgs) Open-Codex ([string]$sender.Tag); $eventArgs.Handled = $true })
 
         $grid = [Windows.Controls.Grid]::new()
@@ -406,7 +421,7 @@ function Update-TaskList($tasks) {
         [Windows.Controls.Grid]::SetColumn($badge, 2)
 
         $badgeText = [Windows.Controls.TextBlock]::new()
-        $badgeText.Text = [string]$task.label
+        $badgeText.Text = $taskLabel
         $badgeText.FontFamily = [Windows.Media.FontFamily]::new('Microsoft YaHei UI')
         $badgeText.FontSize = 10
         $badgeText.FontWeight = [Windows.FontWeights]::SemiBold
@@ -427,21 +442,21 @@ function RemainingColor([double]$remaining) {
     return '#FF66D9A7'
 }
 function Format-Countdown($epoch) {
-    if ($null -eq $epoch) { return '时间未知' }
+    if ($null -eq $epoch) { return $script:petText.UnknownTime }
     $target = [DateTimeOffset]::FromUnixTimeSeconds([int64]$epoch).ToLocalTime()
     $span = $target - [DateTimeOffset]::Now
-    if ($span.TotalSeconds -le 0) { return '即将重置' }
-    if ($span.TotalDays -ge 1) { return ('{0}天{1}小时' -f [math]::Floor($span.TotalDays), $span.Hours) }
-    return ('{0}小时{1}分' -f [math]::Floor($span.TotalHours), $span.Minutes)
+    if ($span.TotalSeconds -le 0) { return $script:petText.ResetSoon }
+    if ($span.TotalDays -ge 1) { return ($script:petText.Days -f [math]::Floor($span.TotalDays), $span.Hours) }
+    return ($script:petText.Hours -f [math]::Floor($span.TotalHours), $span.Minutes)
 }
 function Set-QuotaBar($valueControl, $barControl, $remaining) {
     if ($null -eq $remaining) {
-        $valueControl.Text = '--% 剩余'
+        $valueControl.Text = $script:petText.RemainingUnknown
         $barControl.Width = 0
         return
     }
     $remaining = [math]::Max(0.0, [math]::Min(100.0, [double]$remaining))
-    $valueControl.Text = ('{0:0}% 剩余' -f $remaining)
+    $valueControl.Text = ($script:petText.Remaining -f $remaining)
     $trackWidth = [double]$barControl.Parent.ActualWidth
     if ($trackWidth -le 0) { $trackWidth = 165 }
     $barControl.Width = $trackWidth * $remaining / 100
@@ -452,15 +467,15 @@ function Update-Countdowns([DateTimeOffset]$now = [DateTimeOffset]::UtcNow) {
     $weeklyReset.Text = Format-Countdown $quotaState.WeeklyResetAt
     if ($null -ne $quotaState.FiveHourResetAt) {
         $target = [DateTimeOffset]::FromUnixTimeSeconds([int64]$quotaState.FiveHourResetAt).ToLocalTime()
-        $fiveHourReset.ToolTip = ('5 小时额度于 {0:yyyy-MM-dd HH:mm} 重置' -f $target)
+        $fiveHourReset.ToolTip = ($script:petText.ResetFiveHour -f $target)
     } else { $fiveHourReset.ToolTip = $null }
     if ($null -ne $quotaState.WeeklyResetAt) {
         $target = [DateTimeOffset]::FromUnixTimeSeconds([int64]$quotaState.WeeklyResetAt).ToLocalTime()
-        $weeklyReset.ToolTip = ('每周额度于 {0:yyyy-MM-dd HH:mm} 重置' -f $target)
+        $weeklyReset.ToolTip = ($script:petText.ResetWeekly -f $target)
     } else { $weeklyReset.ToolTip = $null }
     if ($null -ne $quotaState.ResetCreditExpiresAt) {
         $expiry = [DateTimeOffset]::FromUnixTimeSeconds([int64]$quotaState.ResetCreditExpiresAt).ToLocalTime()
-        $resetCreditValue.ToolTip = ('最近一张 {0:yyyy-MM-dd HH:mm} 到期' -f $expiry)
+        $resetCreditValue.ToolTip = ($script:petText.CreditExpires -f $expiry)
     }
     $data = $script:lastQuotaSnapshot
     if ($null -eq $data -or $script:hadBridgeError -or $script:installProcess -or
@@ -475,16 +490,16 @@ function Update-Countdowns([DateTimeOffset]$now = [DateTimeOffset]::UtcNow) {
     } catch {}
     $age = if ($null -ne $updatedAt) { [math]::Truncate(($now - $updatedAt).TotalSeconds) } else { $null }
     if ($null -ne $age -and $age -ge 3600) {
-        $statusText.Text = '已过期 · {0} · {1:MM-dd HH:mm}' -f $planName, $updatedAt.ToLocalTime()
+        $statusText.Text = $script:petText.Stale -f $planName, $updatedAt.ToLocalTime()
         return
     }
-    $when = if ($null -eq $age) { '更新时间未知' }
-        elseif ($age -lt -5) { '请核对系统时间' }
-        elseif ($age -lt 10) { '刚刚更新' }
-        elseif ($age -lt 60) { ('{0} 秒前更新' -f $age) }
-        elseif ($age -le 150) { ('{0} 分钟前更新' -f [math]::Floor($age / 60)) }
-        else { ('已过期 · {0} 分钟前' -f [math]::Floor($age / 60)) }
-    $statusText.Text = ('{0} 额度 · {1}' -f $planName, $when)
+    $when = if ($null -eq $age) { $script:petText.UnknownAge }
+        elseif ($age -lt -5) { $script:petText.Clock }
+        elseif ($age -lt 10) { $script:petText.Now }
+        elseif ($age -lt 60) { ($script:petText.SecondsAgo -f $age) }
+        elseif ($age -le 150) { ($script:petText.MinutesAgo -f [math]::Floor($age / 60)) }
+        else { ($script:petText.StaleMinutes -f [math]::Floor($age / 60)) }
+    $statusText.Text = ($script:petText.QuotaAge -f $planName, $when)
 }
 function Apply-Snapshot($data) {
     # Older bridges stored the server's positional slots, which can be weekly
@@ -502,12 +517,12 @@ function Apply-Snapshot($data) {
     Set-QuotaBar $fiveHourValue $fiveHourBar $fiveRemaining
     Set-QuotaBar $weeklyValue $weeklyBar $weekRemaining
     if ($null -ne $data.resetCredits) {
-        $resetCreditValue.Text = ('重置 ×{0}' -f [int]$data.resetCredits.availableCount)
-        $resetCreditValue.ToolTip = '可用重置次数（只读显示，不会执行重置）'
+        $resetCreditValue.Text = ($script:petText.Credits -f [int]$data.resetCredits.availableCount)
+        $resetCreditValue.ToolTip = $script:petText.CreditsTip
         $quotaState.ResetCreditExpiresAt = $data.resetCredits.expiresAt
     } else {
-        $resetCreditValue.Text = '重置 --'
-        $resetCreditValue.ToolTip = '当前账号接口未提供可重置次数'
+        $resetCreditValue.Text = $script:petText.CreditsUnknown
+        $resetCreditValue.ToolTip = $script:petText.NoCredits
         $quotaState.ResetCreditExpiresAt = $null
     }
     Update-Countdowns
@@ -522,13 +537,14 @@ function Update-TaskSummary([int]$total, [int]$running, [int]$waiting, [int]$rea
     # whole row. Exact counts remain available in the tooltip and accessibility.
     $values = @{ TaskTotalValue = $total; TaskRunningValue = $running; TaskWaitingValue = $waiting; TaskReadyValue = $ready }
     foreach ($name in $values.Keys) { $window.FindName($name).Text = Format-TaskCount $values[$name] }
-    $summary = '任务 {0} · 进行 {1} · 待确认 {2} · 完成 {3} · 出错 {4}' -f $total, $running, $waiting, $ready, $failed
+    $summary = $script:petText.Summary -f $total, $running, $waiting, $ready, $failed
     $taskSummary.ToolTip = $summary
     [Windows.Automation.AutomationProperties]::SetName($taskSummary, $summary)
 }
 $script:lastPetVisualKey = $null
 $script:activityOffline = $false
 function Apply-PetSnapshot($data) {
+    $script:displayedPet = $data
     $script:activityOffline = $false
     $visualKey = ConvertTo-Json -Compress -Depth 6 -InputObject ([ordered]@{
         petState = $data.petState; label = $data.label; counts = $data.counts
@@ -536,12 +552,21 @@ function Apply-PetSnapshot($data) {
     })
     if ($visualKey -ceq $script:lastPetVisualKey) { return }
     $script:lastPetVisualKey = $visualKey
-    $taskTrayEmpty.Text = '暂时没有活动任务'
+    $taskTrayEmpty.Text = $script:petText.Empty
     $script:basePetState = [string]$data.petState
     if (-not $script:isDragging) { Set-PetState $script:basePetState }
     $counts = $data.counts
-    $stateLabel.Text = ' · ' + [string]$data.label
-    $petCaption.Text = [string]$data.label
+    $caption = if ($script:petLanguage -ceq 'en') {
+        switch ($data.petState) {
+            'running' { $script:petText.Thinking }
+            'waiting' { $script:petText.Waiting }
+            'failed'  { $script:petText.TaskFailed }
+            'review'  { $script:petText.Completed }
+            default   { $script:petText.Idle }
+        }
+    } else { [string]$data.label }
+    $stateLabel.Text = ' · ' + $caption
+    $petCaption.Text = $caption
     $running = if ($null -ne $counts.PSObject.Properties['running']) { [int]$counts.running } else { [math]::Max(0, [int]$counts.active - [int]$counts.waiting) }
     $total = if ($null -ne $counts.PSObject.Properties['total']) { [int]$counts.total } else { $running + [int]$counts.waiting + [int]$counts.ready + [int]$counts.failed }
     Update-TaskSummary $total $running $counts.waiting $counts.ready $counts.failed
@@ -562,23 +587,24 @@ function Test-PetSnapshotFresh($pet, [bool]$bridgeExited, [double]$nowSeconds) {
 }
 function Set-ActivityOffline {
     if ($script:activityOffline) { return }
+    $script:displayedPet = $null
     $script:activityOffline = $true
     $script:lastPetVisualKey = $null
     $script:basePetState = 'idle'
     if (-not $script:isDragging) { Set-PetState 'idle' }
-    $stateLabel.Text = ' · 状态暂不可用'
-    $petCaption.Text = '状态离线'
+    $stateLabel.Text = $script:petText.OfflineState
+    $petCaption.Text = $script:petText.OfflineCaption
     $stateDot.Fill = Brush '#FF94A3B8'
     $stateLabel.Foreground = Brush '#FFCBD5E1'
     Update-TaskList @()
-    $taskTrayEmpty.Text = '状态暂不可用，恢复连接后更新'
-    $taskTrayCount.Text = '-- 项'
+    $taskTrayEmpty.Text = $script:petText.OfflineDetail
+    $taskTrayCount.Text = $script:petText.OfflineCount
     $taskTrayCount.ToolTip = $null
     foreach ($name in @('TaskTotalValue','TaskRunningValue','TaskWaitingValue','TaskReadyValue')) {
         $window.FindName($name).Text = '--'
     }
-    $taskSummary.ToolTip = '状态暂不可用；不代表任务已停止'
-    [Windows.Automation.AutomationProperties]::SetName($taskSummary, '状态暂不可用')
+    $taskSummary.ToolTip = $script:petText.OfflineTip
+    [Windows.Automation.AutomationProperties]::SetName($taskSummary, $script:petText.Unavailable)
 }
 
 $startInfo = [System.Diagnostics.ProcessStartInfo]::new()
@@ -607,21 +633,21 @@ function Get-BridgeErrorHint($errorInfo) {
     $detail = [string]$errorInfo.message
     $code = [string]$errorInfo.code
     if ($errorInfo.scope -eq 'threads') {
-        if ($code -ceq 'THREAD_LIST_TIMEOUT' -or (!$code -and $detail -match '(?i)timeout|timed? ?out|超时')) { return '会话列表更新较慢，正在重试' }
-        return '任务读取失败，请右键运行诊断'
+        if ($code -ceq 'THREAD_LIST_TIMEOUT' -or (!$code -and $detail -match '(?i)timeout|timed? ?out|超时')) { return $script:petText.SlowList }
+        return $script:petText.TaskReadFailed
     }
-    if ($errorInfo.scope -eq 'bridge' -and $code -cin 'BRIDGE_INIT_TIMEOUT','QUOTA_TIMEOUT') { return '数据服务中断，正在自动重连…' }
-    if ($code -ceq 'QUOTA_TIMEOUT') { return '额度查询超时，请稍后刷新' }
-    if ($detail -match '(?i)\b(401|unauthorized|unauthenticated)\b|登录|sign in') { return '请在 Codex 重新登录后刷新额度' }
-    if ($detail -match '(?i)\b(429|rate limit)\b|频繁') { return '请求过于频繁，请稍后刷新' }
-    if ($detail -match '(?i)ENOENT|not found|找不到') { return '未找到 Codex，请右键运行诊断' }
-    if ($detail -match '(?i)EACCES|EPERM|permission|拒绝访问') { return '读取受限，请右键运行诊断' }
-    if ($errorInfo.scope -eq 'activity') { return '任务读取失败，请右键运行诊断' }
-    if ($errorInfo.scope -eq 'bridge' -and $code -cin 'BRIDGE_DISCONNECTED','BRIDGE_START_FAILED') { return '数据服务中断，正在自动重连…' }
-    if ($detail -match '(?i)ECONN|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|network|proxy|connection timed? ?out|网络|代理') { return '请检查网络或代理后刷新' }
-    if ($errorInfo.scope -eq 'bridge') { return '数据服务中断，正在自动重连…' }
-    if ($detail -match '(?i)timeout|timed? ?out|超时') { return '额度查询超时，请稍后刷新' }
-    return '额度暂不可用，请刷新或运行诊断'
+    if ($errorInfo.scope -eq 'bridge' -and $code -cin 'BRIDGE_INIT_TIMEOUT','QUOTA_TIMEOUT') { return $script:petText.Reconnecting }
+    if ($code -ceq 'QUOTA_TIMEOUT') { return $script:petText.QuotaTimeout }
+    if ($detail -match '(?i)\b(401|unauthorized|unauthenticated)\b|登录|sign in') { return $script:petText.SignIn }
+    if ($detail -match '(?i)\b(429|rate limit)\b|频繁') { return $script:petText.RateLimit }
+    if ($detail -match '(?i)ENOENT|not found|找不到') { return $script:petText.NoCodex }
+    if ($detail -match '(?i)EACCES|EPERM|permission|拒绝访问') { return $script:petText.Denied }
+    if ($errorInfo.scope -eq 'activity') { return $script:petText.TaskReadFailed }
+    if ($errorInfo.scope -eq 'bridge' -and $code -cin 'BRIDGE_DISCONNECTED','BRIDGE_START_FAILED') { return $script:petText.Reconnecting }
+    if ($detail -match '(?i)ECONN|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|network|proxy|connection timed? ?out|网络|代理') { return $script:petText.Network }
+    if ($errorInfo.scope -eq 'bridge') { return $script:petText.Reconnecting }
+    if ($detail -match '(?i)timeout|timed? ?out|超时') { return $script:petText.QuotaTimeout }
+    return $script:petText.QuotaIssue
 }
 
 function Update-BridgePanel($data) {
@@ -640,9 +666,9 @@ function Update-BridgePanel($data) {
         (!$code -and $data.error.scope -eq 'bridge' -and $data.error.message -match '会话列表持续超时')
     if (!$script:activityOffline) {
         $taskHint = if ($threadIssue) { Get-BridgeErrorHint @{scope='threads';code=$code;message=$data.error.message} }
-            elseif ($data.pet.threadsError -eq $true) { '会话列表暂不可用，正在重试' }
+            elseif ($data.pet.threadsError -eq $true) { $script:petText.NoList }
         if ($taskTrayCount.ToolTip -ne $taskHint) { $taskTrayCount.ToolTip = $taskHint }
-        $empty = if ($taskHint) { $taskHint } else { '暂时没有活动任务' }
+        $empty = if ($taskHint) { $taskHint } else { $script:petText.Empty }
         if ($taskTrayEmpty.Text -ne $empty) { $taskTrayEmpty.Text = $empty }
     }
     # A heartbeat or thread/list retry does not resolve a failed quota read.
@@ -658,7 +684,7 @@ function Update-BridgePanel($data) {
         $script:hadBridgeError = $false
         $script:statusUntilUtc = [DateTimeOffset]::MinValue
         if ($script:lastQuotaSnapshot) { Update-Countdowns }
-        else { $statusText.Text = '数据桥已恢复，等待额度更新…' }
+        else { $statusText.Text = $script:petText.Restored }
     }
 }
 
@@ -705,11 +731,11 @@ $uiTimer.add_Tick({
         Set-ActivityOffline
     }
     if ($bridgeExited) {
-        $statusText.Text = '数据桥离线，正在自动重连…'
-        $statusText.ToolTip = '若持续离线，请右键桌宠选择“运行诊断”，检查 Node.js 和 Codex。'
+        $statusText.Text = $script:petText.BridgeOffline
+        $statusText.ToolTip = $script:petText.OfflineHelp
         $script:hadBridgeError = $true
     }
-    if ($script:installProcess) { $statusText.Text = '正在下载并校验更新…' }
+    if ($script:installProcess) { $statusText.Text = $script:petText.Downloading }
 })
 $uiTimer.Start()
 
@@ -743,7 +769,7 @@ function Request-BridgeUpdate([string]$command) {
     Send-BridgeCommand $command
     if ($script:hadBridgeError -or $script:installProcess -or ($script:updateManual -and $script:updateProcess)) { return }
     $script:statusUntilUtc = [DateTimeOffset]::UtcNow.AddSeconds(8)
-    $statusText.Text = if ($command -eq 'reconnect') { '正在重新连接数据服务…' } else { '正在刷新…' }
+    $statusText.Text = if ($command -eq 'reconnect') { $script:petText.ReconnectPending } else { $script:petText.Refreshing }
 }
 function Initialize-PanelActions {
     $refreshButton.add_Click({ Request-BridgeUpdate 'refresh' })
@@ -758,7 +784,7 @@ function Set-FollowCodex([bool]$enabled) {
     try {
         & (Join-Path $appRoot 'Configure-Autostart.ps1') -Enable:$enabled -Disable:(!$enabled)
     } catch {
-        $null = [Windows.MessageBox]::Show($_.Exception.Message, '自启动设置失败')
+        $null = [Windows.MessageBox]::Show($_.Exception.Message, $script:petText.AutostartFailed)
     }
     $script:followMenuItem.IsChecked = Test-Path -LiteralPath (Join-Path $dataRoot 'autostart-enabled.flag')
 }
@@ -766,7 +792,7 @@ function Set-FollowCodex([bool]$enabled) {
 function Open-UsageGuide {
     $guide = Join-Path (Split-Path -Parent $appRoot) 'START-HERE.html'
     if (-not (Test-Path -LiteralPath $guide -PathType Leaf)) {
-        $null = [Windows.MessageBox]::Show('请完整解压下载包，保留根目录的 START-HERE.html 使用说明。', '使用说明')
+        $null = [Windows.MessageBox]::Show($script:petText.GuideMissing, $script:petText.Guide)
         return
     }
     $info = [Diagnostics.ProcessStartInfo]::new($guide)
@@ -781,7 +807,7 @@ function Open-PetDiagnostics {
             $script:diagnosticsProcess = $null
         }
         $entry = Join-Path $appRoot 'Diagnostics.ps1'
-        if (-not [IO.File]::Exists($entry)) { throw '缺少 Diagnostics.ps1，请完整解压 Windows 发布包。' }
+        if (-not [IO.File]::Exists($entry)) { throw $script:petText.DiagMissing }
         $info = [Diagnostics.ProcessStartInfo]::new()
         $info.FileName = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
         $info.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -File "' + $entry + '"'
@@ -792,7 +818,7 @@ function Open-PetDiagnostics {
         $info.EnvironmentVariables.Remove('PSModulePath')
         $info.EnvironmentVariables['YANXIAOBEI_DATA_DIR'] = $dataRoot
         $script:diagnosticsProcess = [Diagnostics.Process]::Start($info)
-    } catch { $null = [Windows.MessageBox]::Show($_.Exception.Message, '燕小北 · 无法运行诊断') }
+    } catch { $null = [Windows.MessageBox]::Show($_.Exception.Message, $script:petText.DiagFailed) }
 }
 
 $updatePreferencePath = Join-Path $dataRoot 'update-preferences.json'
@@ -816,7 +842,7 @@ $autoUpdateTimer.add_Tick({
 })
 function Open-ReleasePage([string]$url) {
     if ($url -notmatch '^https://github\.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases(?:/tag/v\d+\.\d+\.\d+)?$') {
-        throw 'Unexpected release URL'
+        throw $script:petText.InvalidUpdate
     }
     $browser = [Diagnostics.ProcessStartInfo]::new($url)
     $browser.UseShellExecute = $true
@@ -827,12 +853,12 @@ function Start-UpdateProgram($result) {
     $url = [string]$result.downloads.windows
     if ($version -notmatch '^\d+\.\d+\.\d+$' -or
         $url -ne "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v$version/bjut-yanxiaobei-windows.zip") {
-        throw '更新包地址无效，请使用 GitHub 发布页手动下载。'
+        throw $script:petText.InvalidUpdate
     }
     $installRoot = Split-Path -Parent $appRoot
     foreach ($marker in @('.git','macos-companion','codex-native')) {
         if (Test-Path -LiteralPath (Join-Path $installRoot $marker)) {
-            $null = [Windows.MessageBox]::Show('当前从源码或多平台目录运行。请通过 Git 更新源码，或把 Windows 发布包解压到独立目录。将打开发布页。', '燕小北更新')
+            $null = [Windows.MessageBox]::Show($script:petText.ManualUpdate, $script:petText.UpdateTitle)
             Open-ReleasePage "https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v$version"
             return
         }
@@ -861,7 +887,7 @@ function Start-UpdateProgram($result) {
         Remove-Item -LiteralPath $copy -ErrorAction SilentlyContinue
         throw
     }
-    $statusText.Text = '正在下载并校验更新…'
+    $statusText.Text = $script:petText.Downloading
     $updateTimer.Start()
 }
 function Update-InstallHandoff {
@@ -875,15 +901,15 @@ function Update-InstallHandoff {
         $script:installReady.Dispose()
         $script:installProcess = $null
         $script:installReady = $null
-        $statusText.Text = '更新未安装，原版本继续运行'
+        $statusText.Text = $script:petText.NotInstalled
         if ($exitCode -ne 0) {
-            $null = [Windows.MessageBox]::Show("更新程序异常退出（$exitCode）。请在安装包根目录运行 Update.vbs。", '燕小北更新失败')
+            $null = [Windows.MessageBox]::Show(($script:petText.UpdateExited -f $exitCode), $script:petText.UpdateFailed)
         }
     }
 }
 function New-ReleaseUpdateDialog($result) {
     $dialog = [Windows.Window]::new()
-    $dialog.Title = '燕小北发现新版本'
+    $dialog.Title = $script:petText.NewVersion
     $dialog.Width = [math]::Min(560, [Windows.SystemParameters]::WorkArea.Width - 32)
     $dialog.Height = [math]::Min(400, [Windows.SystemParameters]::WorkArea.Height - 32)
     $dialog.MinWidth = [math]::Min(390, $dialog.Width)
@@ -901,14 +927,14 @@ function New-ReleaseUpdateDialog($result) {
         $null = $grid.RowDefinitions.Add($row)
     }
     $heading = [Windows.Controls.TextBlock]::new()
-    $heading.Text = "当前版本 $($result.local)  →  新版本 $($result.latest)`n更新内容："
+    $heading.Text = $script:petText.UpdateHeading -f $result.local, $result.latest
     $heading.TextWrapping = [Windows.TextWrapping]::Wrap
     $heading.FontSize = 14
     $heading.Margin = [Windows.Thickness]::new(0, 0, 0, 10)
     [Windows.Controls.Grid]::SetRow($heading, 0); $null = $grid.Children.Add($heading)
     $notes = [Windows.Controls.TextBox]::new()
     $notes.Name = 'ReleaseNotes'
-    $notes.Text = [string]$result.summary
+    $notes.Text = if ($result.summary -eq $script:petStrings.NoNotes[0]) { $script:petText.NoNotes } else { [string]$result.summary }
     $notes.IsReadOnly = $true
     $notes.TextWrapping = [Windows.TextWrapping]::Wrap
     $notes.VerticalScrollBarVisibility = [Windows.Controls.ScrollBarVisibility]::Auto
@@ -921,9 +947,9 @@ function New-ReleaseUpdateDialog($result) {
     $buttons.HorizontalAlignment = [Windows.HorizontalAlignment]::Right
     $buttons.Margin = [Windows.Thickness]::new(0, 12, 0, 0)
     foreach ($spec in @(
-        @{ Text = '立即更新'; Value = 'install' },
-        @{ Text = '忽略此版本'; Value = 'ignore' },
-        @{ Text = '暂时忽略'; Value = 'later' }
+        @{ Text = $script:petText.Install; Value = 'install' },
+        @{ Text = $script:petText.Ignore; Value = 'ignore' },
+        @{ Text = $script:petText.Later; Value = 'later' }
     )) {
         $button = [Windows.Controls.Button]::new()
         $button.Content = $spec.Text
@@ -945,9 +971,9 @@ function Show-ReleaseUpdateDialog($result) {
 }
 function Start-UpdateCheck([bool]$manual) {
     if ($manual) { $autoUpdateTimer.Stop() }
-    if ($script:installProcess) { $statusText.Text = '正在下载并校验更新…'; return }
+    if ($script:installProcess) { $statusText.Text = $script:petText.Downloading; return }
     if ($null -ne $script:updateProcess) {
-        if ($manual) { $script:updateManual = $true; $statusText.Text = '正在检查 GitHub 更新…' }
+        if ($manual) { $script:updateManual = $true; $statusText.Text = $script:petText.Checking }
         return
     }
     $info = [Diagnostics.ProcessStartInfo]::new()
@@ -956,6 +982,7 @@ function Start-UpdateCheck([bool]$manual) {
     if ($manual) { $info.Arguments += ' --manual' }
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
+    $info.EnvironmentVariables['YANXIAOBEI_LANGUAGE'] = $script:petLanguage
     $info.RedirectStandardOutput = $true
     # Start.vbs uses Windows PowerShell 5.1; its inherited code page may not be UTF-8.
     # Node always writes UTF-8 JSON, including Chinese GitHub release notes.
@@ -965,10 +992,10 @@ function Start-UpdateCheck([bool]$manual) {
         $script:updateOutput = $script:updateProcess.StandardOutput.ReadToEndAsync()
         $script:updateDeadline = [datetime]::UtcNow.AddSeconds(15)
         $script:updateManual = $manual
-        if ($manual) { $statusText.Text = '正在检查 GitHub 更新…' }
+        if ($manual) { $statusText.Text = $script:petText.Checking }
         $updateTimer.Start()
     } catch {
-        if ($manual) { $null = [Windows.MessageBox]::Show('无法启动更新检查。请右键运行诊断，确认 Node.js 和安装文件可用。', '检查更新失败') }
+        if ($manual) { $null = [Windows.MessageBox]::Show($script:petText.CheckStartFailed, $script:petText.CheckFailed) }
         elseif ($script:autoUpdateAttempts -lt 2) { Schedule-AutoUpdateCheck 8000 }
     }
 }
@@ -983,26 +1010,30 @@ $updateTimer.add_Tick({
     try {
         if ($timedOut) {
             if (-not $process.HasExited) { $process.Kill() }
-            throw '检查更新超时，请检查网络和代理后重试。'
+            throw $script:petText.CheckTimeout
         }
-        if ($process.ExitCode -ne 0) { throw '检查更新未完成，请右键运行诊断并检查 Node.js。' }
+        if ($process.ExitCode -ne 0) { throw $script:petText.CheckNode }
         $result = $script:updateOutput.GetAwaiter().GetResult() | ConvertFrom-Json
-        if ($result.status -notin @('error','update','current','ahead','no-release')) { throw '更新信息格式无效，请稍后重试。' }
+        if ($result.status -notin @('error','update','current','ahead','no-release')) { throw $script:petText.InvalidFeed }
         if ($result.status -eq 'error') {
             if ($script:updateManual) {
-                $statusText.Text = '检查更新失败'
-                $choice = [Windows.MessageBox]::Show("$($result.message)`n`n是否打开 GitHub 发布页手动查看？", '检查更新失败', [Windows.MessageBoxButton]::YesNo, [Windows.MessageBoxImage]::Warning)
+                $statusText.Text = $script:petText.CheckFailed
+                $detail = if ($script:petLanguage -ne 'en') { [string]$result.message }
+                    elseif ($result.message -match '超时|timed? out') { $script:petText.CheckTimeout }
+                    elseif ($result.message -match '限制|429|rate limit') { $script:petText.CheckLimited }
+                    else { $script:petText.GitHubError }
+                $choice = [Windows.MessageBox]::Show(($detail + "`n`n" + $script:petText.ManualCheck), $script:petText.CheckFailed, [Windows.MessageBoxButton]::YesNo, [Windows.MessageBoxImage]::Warning)
                 if ($choice -eq [Windows.MessageBoxResult]::Yes) { Open-ReleasePage 'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases' }
             }
             if (-not $script:updateManual -and $script:autoUpdateAttempts -lt 2) { Schedule-AutoUpdateCheck 8000 }
             return
         }
-        if ($script:updateManual) { $statusText.Text = '检查更新完成' }
+        if ($script:updateManual) { $statusText.Text = $script:petText.Checked }
         if ($result.status -ne 'update') {
             if ($script:updateManual) {
-                $message = if ($result.latest) { "当前版本 $($result.local)；GitHub 最新已发布版本 $($result.latest)。没有更高的新版本。" }
-                    else { "当前版本 $($result.local)；GitHub 暂无可检查的发布包。" }
-                $null = [Windows.MessageBox]::Show($message, '检查更新')
+                $message = if ($result.latest) { $script:petText.Current -f $result.local, $result.latest }
+                    else { $script:petText.NoReleases -f $result.local }
+                $null = [Windows.MessageBox]::Show($message, $script:petText.Check)
             }
             return
         }
@@ -1012,13 +1043,13 @@ $updateTimer.add_Tick({
         $choice = Show-ReleaseUpdateDialog $result
         if ($choice -eq 'install') {
             try { Start-UpdateProgram $result }
-            catch { $null = [Windows.MessageBox]::Show($_.Exception.Message, '无法启动更新程序') }
+            catch { $null = [Windows.MessageBox]::Show($_.Exception.Message, $script:petText.CannotUpdate) }
         }
         elseif ($choice -eq 'ignore') {
             [IO.File]::WriteAllText($updatePreferencePath, ('{"ignoredVersion":"' + $result.latest + '"}'), [Text.UTF8Encoding]::new($false))
         }
     } catch {
-        if ($script:updateManual) { $statusText.Text = '检查更新失败'; $null = [Windows.MessageBox]::Show($_.Exception.Message, '检查更新失败') }
+        if ($script:updateManual) { $statusText.Text = $script:petText.CheckFailed; $null = [Windows.MessageBox]::Show($_.Exception.Message, $script:petText.CheckFailed) }
         elseif ($script:autoUpdateAttempts -lt 2) { Schedule-AutoUpdateCheck 8000 }
     }
     finally { $script:updateManual = $false; $script:updateOutput = $null; $process.Dispose() }
@@ -1032,20 +1063,20 @@ function Initialize-PetMenu {
     $script:quotaMenuItem = [Windows.Controls.MenuItem]::new()
     $script:taskMenuItem = [Windows.Controls.MenuItem]::new()
     $script:followMenuItem = [Windows.Controls.MenuItem]::new()
-    $script:followMenuItem.Header = '跟随 Codex 启动'
+    $script:followMenuItem.Header = $script:petText.Follow
     $script:followMenuItem.IsCheckable = $true
     $script:followMenuItem.add_Click({ Set-FollowCodex $script:followMenuItem.IsChecked })
-    $openItem = [Windows.Controls.MenuItem]::new(); $openItem.Header = '打开 Codex'
+    $openItem = [Windows.Controls.MenuItem]::new(); $openItem.Header = $script:petText.Open
     $openItem.add_Click({ Open-Codex })
     $script:quotaMenuItem.add_Click({ Set-QuotaVisible (-not $script:isQuotaVisible) })
     $script:taskMenuItem.add_Click({ Set-TaskTrayExpanded (-not $script:isTaskTrayExpanded) })
-    $refreshItem = [Windows.Controls.MenuItem]::new(); $refreshItem.Header = '刷新额度与状态'
+    $refreshItem = [Windows.Controls.MenuItem]::new(); $refreshItem.Header = $script:petText.Refresh
     $refreshItem.add_Click({ Request-BridgeUpdate 'refresh' })
-    $reconnectItem = [Windows.Controls.MenuItem]::new(); $reconnectItem.Header = '重新连接数据服务'
+    $reconnectItem = [Windows.Controls.MenuItem]::new(); $reconnectItem.Header = $script:petText.Reconnect
     $reconnectItem.add_Click({ Request-BridgeUpdate 'reconnect' })
-    $displayItem = [Windows.Controls.MenuItem]::new(); $displayItem.Header = '显示设置'
+    $displayItem = [Windows.Controls.MenuItem]::new(); $displayItem.Header = $script:petText.Display
     $privacy = [Windows.Controls.MenuItem]::new()
-    $privacy.Header = '隐藏任务标题'
+    $privacy.Header = $script:petText.Privacy
     $privacy.IsCheckable = $true
     $privacy.IsChecked = $script:hideTaskTitles
     $privacy.add_Click({
@@ -1058,7 +1089,7 @@ function Initialize-PetMenu {
         Save-UiSettings
     })
     $null = $displayItem.Items.Add($privacy)
-    $zoom = [Windows.Controls.MenuItem]::new(); $zoom.Header = '桌宠缩放'
+    $zoom = [Windows.Controls.MenuItem]::new(); $zoom.Header = $script:petText.Zoom
     foreach ($percent in @(80,100,120)) {
         $choice = [Windows.Controls.MenuItem]::new()
         $choice.Header = "$percent%"
@@ -1078,26 +1109,99 @@ function Initialize-PetMenu {
         $null = $zoom.Items.Add($choice)
     }
     $null = $displayItem.Items.Add($zoom)
-    $updateItem = [Windows.Controls.MenuItem]::new(); $updateItem.Header = '检查更新'
+    $languageItem = [Windows.Controls.MenuItem]::new()
+    $languageItem.Header = '语言 / Language'
+    foreach ($code in 'zh-CN','en') {
+        $choice = [Windows.Controls.MenuItem]::new()
+        $choice.Header = if ($code -ceq 'en') { 'English' } else { '简体中文' }
+        $choice.Tag = $code
+        $choice.IsCheckable = $true
+        $choice.IsChecked = $code -ceq $script:petLanguage
+        $choice.add_Click({
+            param($sender, $eventArgs)
+            $sender.IsChecked = $true
+            if ($sender.Tag -ceq $script:petLanguage) { return }
+            Update-PetLanguage $sender.Tag
+            Initialize-PetMenu
+            Save-UiSettings
+        })
+        $null = $languageItem.Items.Add($choice)
+    }
+    $updateItem = [Windows.Controls.MenuItem]::new(); $updateItem.Header = $script:petText.Check
     $updateItem.add_Click({ Start-UpdateCheck $true })
-    $helpItem = [Windows.Controls.MenuItem]::new(); $helpItem.Header = '使用说明'
+    $helpItem = [Windows.Controls.MenuItem]::new(); $helpItem.Header = $script:petText.Guide
     $helpItem.add_Click({ Open-UsageGuide })
-    $diagnosticsItem = [Windows.Controls.MenuItem]::new(); $diagnosticsItem.Header = '运行诊断'
+    $diagnosticsItem = [Windows.Controls.MenuItem]::new(); $diagnosticsItem.Header = $script:petText.Diagnostics
     $diagnosticsItem.add_Click({ Open-PetDiagnostics })
-    $clearItem = [Windows.Controls.MenuItem]::new(); $clearItem.Header = '清除完成 / 错误提醒'
+    $clearItem = [Windows.Controls.MenuItem]::new(); $clearItem.Header = $script:petText.Clear
     $clearItem.add_Click({ Send-BridgeCommand 'clear-ready' })
-    $exitItem = [Windows.Controls.MenuItem]::new(); $exitItem.Header = '关闭桌宠'
+    $exitItem = [Windows.Controls.MenuItem]::new(); $exitItem.Header = $script:petText.Quit
     $exitItem.add_Click({ $window.Close() })
-    foreach ($item in @($openItem, $script:quotaMenuItem, $script:taskMenuItem, $script:followMenuItem, [Windows.Controls.Separator]::new(), $refreshItem, $reconnectItem, $clearItem, $displayItem, $helpItem, $diagnosticsItem, $updateItem, [Windows.Controls.Separator]::new(), $exitItem)) {
+    foreach ($item in @($openItem, $script:quotaMenuItem, $script:taskMenuItem, $script:followMenuItem, [Windows.Controls.Separator]::new(), $refreshItem, $reconnectItem, $clearItem, $displayItem, $languageItem, $helpItem, $diagnosticsItem, $updateItem, [Windows.Controls.Separator]::new(), $exitItem)) {
         $null = $menu.Items.Add($item)
     }
     $menu.add_Opened({
-        $script:quotaMenuItem.Header = if ($script:isQuotaVisible) { '隐藏额度气泡' } else { '显示额度气泡' }
-        $script:taskMenuItem.Header = if ($script:isTaskTrayExpanded) { '隐藏任务队列' } else { '显示任务队列' }
+        $script:quotaMenuItem.Header = if ($script:isQuotaVisible) { $script:petText.HideQuota } else { $script:petText.ShowQuota }
+        $script:taskMenuItem.Header = if ($script:isTaskTrayExpanded) { $script:petText.HideTasks } else { $script:petText.ShowTasks }
         $script:followMenuItem.IsChecked = Test-Path -LiteralPath (Join-Path $dataRoot 'autostart-enabled.flag')
     })
     $window.ContextMenu = $menu
 }
+
+# Redraw from the existing snapshot. Never issue bridge commands, reset the
+# animation or clear pending operations when changing the display language.
+function Update-PetLanguage([string]$language) {
+    $old = $script:petText
+    Set-CompanionLanguage $language
+    $window.Title = $script:petText.WinTitle
+    if ($statusText.Text -ceq $script:petStrings.WaitingQuota[0]) { $statusText.Text = $script:petText.WaitingQuota }
+    $window.FindName('ProductTitle').Text = $script:petText.Name
+    $window.FindName('ActivityTitle').Text = $script:petText.Activity
+    $proWeeklyNote.ToolTip = $script:petText.ProTip
+    $window.FindName('ProUnlimitedLabel').Text = $script:petText.Unlimited
+    $window.FindName('ProWeeklyLabel').Text = $script:petText.WeeklyOnly
+    $petImage.ToolTip = $script:petText.PetTip
+    $refreshButton.ToolTip = $script:petText.RefreshTip
+    $closeButton.ToolTip = $script:petText.CloseTip
+    $clearReadyButton.ToolTip = $script:petText.ClearTip
+    $taskTrayCollapseButton.ToolTip = $script:petText.Collapse
+    $taskToggleButton.ToolTip = if ($script:isTaskTrayExpanded) { $script:petText.Collapse } else { $script:petText.Expand }
+    $columns = @{Total='TotalColumn'; Running='RunColumn'; Waiting='WaitColumn'; Ready='DoneColumn'}
+    foreach ($name in $columns.Keys) {
+        $cell = $window.FindName('Task' + $name + 'Cell')
+        $cell.Inlines.FirstInline.Text = $script:petText[$columns[$name]] + ' '
+        if ($script:petLanguage -ceq 'en') { $cell.FontSize = 10 }
+        else { $cell.ClearValue([Windows.Controls.TextBlock]::FontSizeProperty) }
+    }
+    # Rebind transient errors and progress without changing their expiry time.
+    foreach ($key in $old.Keys) {
+        if ($script:quotaErrorHint -ceq $old[$key]) { $script:quotaErrorHint = $script:petText[$key] }
+        if ($statusText.Text -ceq $old[$key]) { $statusText.Text = $script:petText[$key] }
+        if ($statusText.ToolTip -ceq $old[$key]) { $statusText.ToolTip = $script:petText[$key] }
+        if ($taskTrayCount.ToolTip -ceq $old[$key]) { $taskTrayCount.ToolTip = $script:petText[$key] }
+    }
+    if ($script:lastQuotaSnapshot) { Apply-Snapshot $script:lastQuotaSnapshot }
+    else {
+        $fiveHourValue.Text = $weeklyValue.Text = $script:petText.RemainingUnknown
+        $fiveHourReset.Text = $weeklyReset.Text = $script:petText.WaitingData
+        $resetCreditValue.Text = $script:petText.CreditsUnknown
+    }
+    $script:lastTaskListKey = $script:lastPetVisualKey = $null
+    if ($script:activityOffline) {
+        $script:activityOffline = $false
+        Set-ActivityOffline
+    } elseif ($script:displayedPet) {
+        Apply-PetSnapshot $script:displayedPet
+    } else {
+        $stateLabel.Text = ' · ' + $script:petText.Idle
+        $petCaption.Text = $script:petText.Idle
+        $taskSummary.ToolTip = $script:petText.PendingTasks
+        $taskTrayCount.Text = $script:petText.TaskCount -f 0
+        $taskTrayEmpty.Text = $script:petText.Empty
+    }
+    if ($taskTrayCount.ToolTip) { $taskTrayEmpty.Text = $taskTrayCount.ToolTip }
+}
+Update-PetLanguage $script:petLanguage
 Initialize-PetMenu
 
 function Is-ButtonOrigin($origin, $boundary) {

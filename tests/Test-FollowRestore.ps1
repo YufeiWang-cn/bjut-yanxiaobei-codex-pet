@@ -29,7 +29,7 @@ try {
     $options = @($csc,'/noconfig','/nostdlib+','/target:exe','/langversion:12','/platform:x64',
         '/nologo','/warnaserror+','/codepage:65001',"/out:$exe")
     foreach ($ref in 'mscorlib','System','System.Core') { $options += "/reference:$fx\$ref.dll" }
-    foreach ($name in 'Migration.cs','ShellLinks.cs') {
+    foreach ($name in 'Migration.cs','ShellLinks.cs','UiText.cs') {
         $file = Join-Path $source $name
         $code = [IO.File]::ReadAllText($file)
         if ($name -eq 'Migration.cs') {

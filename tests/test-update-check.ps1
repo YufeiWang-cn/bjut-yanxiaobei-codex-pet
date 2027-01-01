@@ -37,7 +37,21 @@ $encoder = [Windows.Media.Imaging.PngBitmapEncoder]::new()
 $encoder.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($preview))
 $stream = [IO.File]::Create((Join-Path $previewRoot 'update-dialog-regression.png'))
 try { $encoder.Save($stream) } finally { $stream.Dispose() }
-$dialog.Close(); $window.Close()
+$dialog.Close()
+Set-CompanionLanguage 'en'
+$dialog = New-ReleaseUpdateDialog ([pscustomobject]@{local='1.2.3';latest='4.5.6';summary=('English notes ' * 150)})
+$dialog.Content.Measure([Windows.Size]::new(336,240))
+$dialog.Content.Arrange([Windows.Rect]::new(0,0,336,240))
+$dialog.Content.UpdateLayout()
+$choices = @($dialog.Content.Children | Where-Object { $_ -is [Windows.Controls.StackPanel] })[0]
+if ($choices.Children.Count -ne 3 -or ($choices.Children.Content -join '|') -cne 'Update now|Skip version|Not now' -or
+    $choices.ActualWidth -gt 336 -or $dialog.Title -notmatch 'update available' -or
+    $dialog.Content.Children[0].Text -notmatch 'Current 1.2.3' -or $dialog.Content.Children[1].ActualHeight -lt 50) {
+    throw 'English update dialog clipped or missing translations'
+}
+$dialog.Close()
+Set-CompanionLanguage 'zh-CN'
+$window.Close()
 if ($source -notmatch '\$info\.StandardOutputEncoding\s*=\s*\[Text\.Encoding\]::UTF8') {
     throw 'Windows update process must explicitly decode Node UTF-8 output.'
 }

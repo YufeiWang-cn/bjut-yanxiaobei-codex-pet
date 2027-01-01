@@ -209,6 +209,46 @@ internal static class ToolTests
     {
         ReleaseVersion Parse(string value) => ReleaseVersion.Parse(value) ?? throw new InvalidDataException(value);
         var local = Parse(Program.Version);
+        const string bilingualNotes = "## 中文\n修复更新\n## English Release Notes\nAdd language selection\n### Details\nFix startup\n## 下载\n新增安装包";
+        Require(Updates.Select(ApiBody("0.3.1", notes: bilingualNotes), false, local)?.Summary == "修复更新", "Chinese release section");
+        try
+        {
+            UiText.English = true;
+            Require(Updates.Select(ApiBody("0.3.1", notes: bilingualNotes), false, local)?.Summary == "Add language selection\nFix startup" &&
+                Updates.Select(ApiBody("0.3.1", notes: "修复更新"), false, local)?.Summary == "修复更新", "English release section and fallback");
+            string atom = FeedHeader + Entry("0.3.1", "&lt;h2&gt;EN&lt;/h2&gt;&lt;li&gt;Fix startup&lt;/li&gt;&lt;h2&gt;下载&lt;/h2&gt;新增安装包") + "</feed>";
+            Require(Updates.Select(atom, true, local)?.Summary == "Fix startup", "English Atom release notes");
+            var englishWindow = Updates.CreateDialog(new Updates.Release(local, Program.Version, new string('A', 500)));
+            try
+            {
+                var layout = (Grid)englishWindow.Content;
+                var buttons = (WrapPanel)layout.Children[2];
+                foreach (var size in new[] { new Size(390, 285), new Size(560, 400) })
+                {
+                    layout.Measure(size);
+                    layout.Arrange(new Rect(size));
+                    layout.UpdateLayout();
+                    Require(buttons.Children.Cast<Button>().All(button => button.ActualWidth >= 100 &&
+                        button.TranslatePoint(new Point(button.ActualWidth, button.ActualHeight), layout) is var edge &&
+                        edge.X <= layout.ActualWidth + 1 && edge.Y <= layout.ActualHeight + 1), "English update actions clipped");
+                    Require(((TextBox)layout.Children[1]).ActualHeight >= 40, "English release notes clipped");
+                }
+            }
+            finally { englishWindow.Close(); }
+            UpdatePrompt.Test();
+            var diagnostics = Diagnostics.CreateWindow();
+            Require(diagnostics.Title == "YanXiaoBei · Diagnostics" && Equals(((Button)diagnostics.FindName("Repeat")).Content, "Check again"),
+                "English diagnostics");
+            diagnostics.Close();
+            var follow = Diagnostics.Follow(true, false);
+            UiText.English = false;
+            Require(follow.Message.Contains("当前副本"), "relocalize existing diagnostics");
+            UiText.English = true;
+            Require(Updates.ErrorMessage(new OperationCanceledException()).Contains("GitHub") &&
+                Diagnostics.Follow(true, false).Message == "On · This copy starts with Codex", "English diagnostics and errors");
+        }
+        finally { UiText.English = false; }
+
         var beta = Parse("0.3.0-beta.3");
         var candidate = Parse("0.3.0-rc.1");
         Require(beta.CanUpgradeTo(local), "beta.3 upgrade");
@@ -277,7 +317,7 @@ internal static class ToolTests
         foreach (var body in new[] {
             ApiBody("1.0.0").Replace("uploaded", "pending"),
             ApiBody("1.0.0").Replace("SHA256SUMS.txt", "sums.txt"),
-            ApiBody("1.0.0").Replace("win-x64-Setup.exe", "macos.dmg"),
+            ApiBody("1.0.0").Replace($"win-{UpdateDownload.Arch}-Setup.exe", "macos.dmg"),
             ApiBody("1.0.0").Replace("/download/v1", "/download/v2"),
             ApiBody("1.0.0").Replace("\"assets\"", "\"other\"")
         }) Require(Updates.Select(body, false, local) == null, "unavailable or mismatched assets");

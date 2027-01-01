@@ -16,7 +16,7 @@
     <section id="panels">
       <section class="panel" id="quota" aria-label="额度气泡">
         <header data-drag><span id="dot"></span><strong>燕小北</strong><span id="state-label">连接中</span><button id="refresh" title="刷新额度和任务" aria-label="刷新">↻</button><button id="close-quota" title="隐藏额度气泡" aria-label="隐藏额度气泡">×</button></header>
-        <button id="summary" title="展开或收起任务队列"><span>任务 <b id="total">--</b></span><span>进行 <b id="running">--</b></span><span>等待 <b id="waiting">--</b></span><span>完成 <b id="ready">--</b></span><span id="arrow">▾</span></button>
+        <button id="summary" title="展开或收起任务队列"><span><span data-copy>任务</span> <b id="total">--</b></span><span><span data-copy>进行</span> <b id="running">--</b></span><span><span data-copy>等待</span> <b id="waiting">--</b></span><span><span data-copy>完成</span> <b id="ready">--</b></span><span id="arrow">▾</span></button>
         <div class="quota-row">
           <span class="period">5H</span>
           <div class="quota-body" id="five-meter">
@@ -41,6 +41,7 @@
     </section>
     <div id="toast" role="status" hidden></div>
   </main>
+  <script src="locale.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

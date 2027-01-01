@@ -77,6 +77,10 @@ test('stable rehearsal updates every channel together, preserves layout and hist
     assert.match(read('README.md'), /\/releases\/tag\/v0\.3\.0-rc\.2\)/);
     assert.match(read('windows-exe/README.md'), /dist\/0\.3\.0-rc\.1\//);
     assert(read('windows-exe/START-HERE.html').includes('YanXiaoBei-' + version + '-win-x64-Setup.exe'));
+    assert(read('windows-exe/START-HERE.html').includes('YanXiaoBei-' + version + '-win-arm64-Setup.exe'));
+    for (const guide of ['START-HERE.html', 'windows-exe/START-HERE.html', 'macos-companion/START-HERE.html']) {
+      assert(read(guide).includes('href="#english"') && read(guide).includes('id="english"'), guide);
+    }
     for (const file of ['README.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/MACOS.md']) {
       const current = read(file);
       assert.doesNotMatch(current, /尚未发布|（开发中）|下载链接指向/);

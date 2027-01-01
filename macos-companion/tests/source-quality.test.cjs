@@ -46,11 +46,11 @@ test('Mac entrypoints use LF and the required Electron OS/runtime floor',()=>{
 test('Mac menu preserves existing controls and restricts uninstall to installed apps',()=>{
   const main=fs.readFileSync(path.join(root,'main.cjs'),'utf8');
   const rebuild=main.slice(main.indexOf('function rebuildMenus()'),main.indexOf('\n}',main.indexOf('function rebuildMenus()'))+2);
-  const simulate=(installed,updateStatus)=>{
+  const simulate=(installed,updateStatus,language="zh-CN")=>{
     const noop=()=>{};
-    const context={
+    const context={linuxHost:null,
       Menu:{buildFromTemplate:items=>items,setApplicationMenu:noop},tray:null,app:{getLoginItemSettings:()=>({})},
-      prefs:{},demo:false,installedBundle:()=>installed,updateStatus,downloadController:updateStatus?new AbortController():null,
+      prefs:{language},t:source=>require('../ui/locale.js').translate(language,source),demo:false,installedBundle:()=>installed,updateStatus,downloadController:updateStatus?new AbortController():null,
       menuClick:fn=>fn,openCodex:noop,toggleFollowCodex:noop,loginToggle:noop,showDiagnostics:noop,
       openGuide:noop,restartBridge:noop,uninstallApp:()=>{context.uninstalled=true;},
     };
@@ -58,6 +58,10 @@ test('Mac menu preserves existing controls and restricts uninstall to installed 
     return {get:label=>menu.find(item=>item.label===label),menu,context};
   };
   const source=simulate(false),installed=simulate(true);
+  const english=simulate(true,null,'en');
+  assert.ok(english.get('Uninstall YanXiaoBei…'));
+  assert.ok(english.get('语言 / Language').submenu.find(item=>item.label==='English').checked);
+  for(const item of english.menu)if(item.submenu?.[0]?.label!=='简体中文')assert.doesNotMatch(item.label||'',/\p{Script=Han}/u);
   for(const {menu} of [source,installed]){
     const order=['刷新额度与状态','清除完成 / 错误提醒','使用说明','检查更新'].map(label=>menu.findIndex(item=>item.label===label));
     assert.ok(order.every((index,i)=>index>=0&&(!i||order[i-1]<index)));
@@ -125,4 +129,24 @@ test('Mac uninstall dry-run only targets Mac files and rejects Git repositories'
     assert.equal(fs.readFileSync(path.join(fixture,'notes.txt'),'utf8'),'preserve');
     assert.ok(fs.existsSync(path.join(fixture,'windows-companion')));
   }finally{fs.rmSync(fixture,{recursive:true,force:true});}
+});
+
+test('English catalogue covers authored UI copy and preserves every placeholder',()=>{
+  const {translate,english}=require('../ui/locale.js');
+  const placeholders=text=>[...text.matchAll(/\{\w+\}/g)].map(m=>m[0]).sort();
+  for(const [key,value] of Object.entries(english)){
+    assert.equal(translate('zh-CN',key),key);
+    assert.deepEqual(placeholders(value),placeholders(key),key);
+    assert.doesNotMatch(value,/\p{Script=Han}/u,key);
+  }
+  // These are language names, generated title prefixes or protocol checks.
+  const markers=new Set(['简体中文','语言 / Language','任务 ','Codex 任务 ','会话列表持续超时']);
+  for(const file of ['main.cjs','lib/model.cjs','lib/releases.cjs','lib/diagnostics.cjs','ui/renderer.js','ui/index.html']){
+    const source=fs.readFileSync(path.join(root,file),'utf8').replace(/async function smokeTest[\s\S]+?\n\}\r?\n/,'');
+    const strings=file.endsWith('.html')?[...source.matchAll(/>([^<>]+)</g),...source.matchAll(/(?:aria-label|title|alt)="([^"]+)"/g)]:
+      source.matchAll(/'([^'\n]+)'/g);
+    for(const [,key] of strings)if(/\p{Script=Han}/u.test(key)&&!markers.has(key)){
+      assert.ok(Object.hasOwn(english,key),file+' '+key);
+    }
+  }
 });

@@ -6,7 +6,7 @@
 
 `shared/bridge/main.cjs` 负责连接 Codex、调度轮询和保存状态。`quota.cjs` 解析额度窗口，`projection.cjs` 生成任务列表和计数，`desktop-log.cjs` 读取增量日志，`protocol.cjs` 处理分段命令和错误消息。会话识别与路径查找仍分别由 `windows-companion/activity-state.js` 和 `platform-paths.js` 负责。
 
-修改模块后运行以下命令。第一步只读源码并生成单文件，第二步把运行文件和素材同步到 macOS。审计会比对生成结果，旧版更新器仍使用原来的文件清单。
+修改模块后运行以下命令。第一步只读源码并生成单文件，第二步把运行文件和素材同步到 macOS 和 Linux 共用的 Electron 目录。审计会比对生成结果，旧版更新器仍使用原来的文件清单。
 
 ```sh
 node scripts/Sync-Bridge.cjs
@@ -23,7 +23,7 @@ node scripts/Audit-Source.cjs
 ```text
 同一个燕小北角色
 ├── v2 WebP 图集 + pet.json → Codex 原生桌宠宿主 → 宿主负责动画、状态与活动交互
-├── PNG 动作帧 → macOS Electron 独立窗口（本地 IPC + utilityProcess）
+├── PNG 动作帧 → macOS / Linux Electron 独立窗口（本地 IPC + utilityProcess）
 └── PNG 动作帧 → Windows WPF 独立窗口（EXE 或 PowerShell）
                     ↑ 本地状态 JSON + stdin 命令
                Node.js 数据桥
@@ -32,6 +32,15 @@ node scripts/Audit-Source.cjs
                     ├── Codex 桌面日志：发现 Codex 任务、审批与生命周期
                     └── 本机会话 JSONL：主动发现并校验顶层 Codex 轮次
 ```
+
+## Linux 与 macOS 的共用边界
+
+两端复用 `macos-companion` 下的窗口、渲染、任务状态、语言目录和升级查询。程序只在后台数据桥中连接 Codex，渲染器只接收展示数据。宿主支持与桌宠可执行文件的系统要求应分别验证。
+
+- `lib/host-process.cjs` 根据当前用户的进程号、父进程号及程序名排除桌宠自己的数据桥及后代。Linux 使用 `lib/linux.cjs` 查找宿主和管理个人登录项。Mac 保留现有桌面应用退出行为，只有 CLI 时复用会话跟随逻辑。
+- `ui/locale.js` 负责界面翻译。切换语言不重建数据桥，不修改用户会话标题。升级摘要优先使用发布者写的对应语言段落。
+- `scripts/Build-Linux.py` 只打入指定程序文件、清单列明的资源和经校验的运行时。安装、升级和卸载在 `linux/manage.py` 中处理。便携副本不能接管其他安装的登录项。安装版退出后，用同一架构的新包覆盖升级，保留 XDG 设置。
+- `lib/maintenance.cjs` 仍只处理 Mac 应用、签名、DMG 及回滚。Linux 安装不调用 Mac 的维护入口。
 
 ## 文件职责
 
@@ -47,7 +56,7 @@ node scripts/Audit-Source.cjs
 | `CodexDesktop.ps1` | 区分桌面客户端和 CLI、恢复已有窗口、冷启动客户端 |
 | `quota-bridge.js` | 通过 stdio JSON-RPC 连接本机 app-server，读取额度并组合活动数据 |
 | `activity-state.js` | 逐轮状态记录、迟到事件防护、会话尾部增量读取 |
-| `Runtime.ps1` | 数据目录与 Node 路径解析 |
+| `Runtime.ps1` | 数据目录与 Node 路径解析、脚本版语言和文案 |
 | `Diagnostics.ps1` | 独立进程按需检查环境，使用固定字段生成可复制的报告 |
 | `Updater.ps1` | 在临时目录校验与安装 Windows 发布包，协调窗口退出、重启和失败恢复 |
 | `Start.vbs` / `Launch.ps1` | 无终端启动与错误提示 |
@@ -55,6 +64,13 @@ node scripts/Audit-Source.cjs
 | `Configure-Autostart.ps1` | 新安装首次启动设置当前用户登录项；记录人工开关选择，防止关闭后反弹 |
 
 运行态 JSON 不存进源码目录。桥接进程随窗口关闭退出；观察器仅在启用跟随启动后运行。
+
+### Windows 桌宠的语言和架构
+
+- `windows-exe/setup/UiText.cs` 集中管理 Windows EXE、安装程序和卸载工具共用的中英文文案，编译进各自的可执行文件。共享 XAML 继续使用简体中文，`ViewLanguage.cs` 在第一次接收任务前记录界面标签和提示。切换语言仅重新渲染已有的任务、额度和诊断结果，保留面板、缩放、当前会话和跟随状态。
+- `ui-settings.json` 中的 `language` 使用 `zh-CN` 或 `en`，缺失和未知值回退到简体中文。EXE 通过 `Preferences.cs` 合并设置。`SetupLanguage.cs` 在安装或保留设置卸载成功、且用户明确切换了语言时才写入。升级、迁移或安装失败都不会因语言支持重写原有设置。
+- 安装包和便携包按架构区分。`UpdateDownload.Arch` 读取当前程序的进程架构，`Build.Arch` 记录安装包的编译目标。两者共同决定更新附件名、校验项和载荷目录。使用模拟执行的 x64 程序仍匹配 x64 安装包。
+- `windows-exe/PanelTests.cs`、`SelfTest.cs` 与 `ToolTests.cs` 验证中英文切换、长英文布局、面板状态、脱敏错误、更新说明与诊断。`tests/SetupTests.cs` 和安装向导内置检查覆盖安装、重装、卸载、重试、语言持久化及旧设置兼容。
 
 ## 状态与刷新频率
 

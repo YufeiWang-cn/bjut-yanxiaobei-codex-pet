@@ -40,7 +40,7 @@ function renderReleaseDocs(root, from, to) {
     }
     for (const version of new Set([published, from])) {
       for (const prefix of ['YanXiaoBei-', 'bjut-yanxiaobei-macos-', 'bjut-yanxiaobei-repair-0.2.6-0.2.7-to-']) {
-        for (const suffix of ['-win-x64', '-arm64', '-x64', '.zip']) {
+        for (const suffix of ['-win-x64', '-win-arm64', '-arm64', '-x64', '.zip']) {
           text = text.replaceAll(prefix + version + suffix, prefix + to + suffix);
         }
       }
@@ -48,7 +48,7 @@ function renderReleaseDocs(root, from, to) {
     if (patch) {
       for (const prefix of ['当前源码 **', '当前源码 ', '当前版本 **', '当前版本 ', '共享脚本版本 ',
         'Windows EXE 正式版 ', 'macOS 正式版 ', 'Windows EXE · ', 'macOS 使用说明 · ', 'macOS · ',
-        'WINDOWS x64　 /　', '应用版本为 ', '规范源同步为 ', '经校验的 ', '下面以 ', 'dist/', '.test-output/build/']) {
+        'WINDOWS x64 / ARM64　 /　', '应用版本为 ', '规范源同步为 ', '经校验的 ', '下面以 ', 'dist/', '.test-output/build/']) {
         text = text.replaceAll(prefix + from, prefix + to);
       }
     }

@@ -3,6 +3,7 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 $outputRoot = Join-Path $PSScriptRoot '..\.test-output'
 $null = New-Item -ItemType Directory -Path $outputRoot -Force
 $appRoot=Join-Path $PSScriptRoot '..\windows-companion'
+. (Join-Path $appRoot 'Runtime.ps1')
 $parseTokens=$null; $parseErrors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $appRoot 'CodexQuotaPet.ps1'),[ref]$parseTokens,[ref]$parseErrors)
 if($parseErrors.Count){throw ($parseErrors | Out-String)}

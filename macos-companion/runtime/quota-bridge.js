@@ -624,9 +624,9 @@ function rememberThreads(result, query) {
     // versions omit the source field from the returned summary, so trust the
     // filtered app-server result after the explicit child/ephemeral checks.
     if (scope === 'unknown') scope = sessionReader.classify(thread.id, {...thread, source:'appServer'});
-    // macOS desktop log paths vary by client. Recent local root sessions provide
+    // macOS and Linux desktop log paths vary by client. Recent local root sessions provide
     // lifecycle-only fallback; sub-agent sessions are not separate tray tasks.
-    if (process.platform === 'darwin' && Number.isFinite(thread.updatedAt)
+    if (['darwin', 'linux'].includes(process.platform) && Number.isFinite(thread.updatedAt)
         && Date.now() - thread.updatedAt * 1000 < ACTIVE_STALE_MS
         && scope === 'root') observedThreads.add(thread.id);
     const existing = threadMetadata.get(thread.id);

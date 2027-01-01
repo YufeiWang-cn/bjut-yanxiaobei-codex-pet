@@ -2,6 +2,24 @@
 param([Parameter(Mandatory=$true)][string]$InstallRoot,[int]$ParentProcessId=0,[ValidateSet('Ask','Keep','Clear')][string]$Mode='Ask',[switch]$NonInteractive,[string]$DataDirectory,[string]$StartupDirectory)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
+# This script may be copied to a temporary directory. Read only the saved
+# language, without loading or running any script from the source folder.
+$script:maintenanceEnglish = $false
+try {
+    $prefRoot = if ($DataDirectory) { $DataDirectory }
+        elseif ($env:YANXIAOBEI_DATA_DIR) { $env:YANXIAOBEI_DATA_DIR }
+        else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'BJUT-YanXiaoBei' }
+    $prefFile = Join-Path $prefRoot 'ui-settings.json'
+    if ([IO.File]::Exists($prefFile)) {
+        $prefs = [IO.File]::ReadAllText($prefFile) | ConvertFrom-Json
+        $script:maintenanceEnglish = ($prefs.language -is [string] -and $prefs.language -ceq 'en')
+    }
+} catch {}
+function Get-UninstallText([string]$Chinese, [string]$English) {
+    if ($script:maintenanceEnglish) { return $English }
+    return $Chinese
+}
+
 function Remove-SafeTree([string]$target) {
     # Files first; externally held empty directories may remain harmlessly.
     foreach ($file in @(Get-ChildItem -LiteralPath $target -Recurse -Force -File)) {
@@ -16,14 +34,14 @@ function Remove-SafeTree([string]$target) {
             try { Remove-Item -LiteralPath $directory.FullName -Force }
             catch { $script:remainingDirectories=$true }
         }elseif(@(Get-ChildItem -LiteralPath $directory.FullName -Recurse -Force -File).Count -gt 0){
-            throw ('目录中仍有文件，未删除：'+$directory.FullName)
+            throw ((Get-UninstallText '目录中仍有文件，未删除：' 'The folder still contains files. Left in place. ')+$directory.FullName)
         }else{$script:remainingDirectories=$true}
     }
 }
 function Assert-UnlinkedTree([string]$target) {
     if (-not(Test-Path -LiteralPath $target)) { return }
     foreach($item in @(Get-Item -LiteralPath $target -Force)+@(Get-ChildItem -LiteralPath $target -Recurse -Force)){
-        if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw ('拒绝删除链接目录或文件：'+$item.FullName)}
+        if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw ((Get-UninstallText '拒绝删除链接目录或文件：' 'Cannot delete a linked file or folder. ')+$item.FullName)}
     }
 }
 function Stop-InstalledPet([string]$root, [int]$parentId) {
@@ -85,12 +103,12 @@ $updateMutex=$null; $ownsUpdateMutex=$false; $script:remainingDirectories=$false
 try {
     $InstallRoot=[IO.Path]::GetFullPath($InstallRoot).TrimEnd('\','/')
     if (-not (Test-Path -LiteralPath (Join-Path $InstallRoot 'VERSION.txt') -PathType Leaf) -or
-        -not (Test-Path -LiteralPath (Join-Path $InstallRoot 'windows-companion\CodexQuotaPet.ps1') -PathType Leaf)) { throw '安装目录不是完整的燕小北 Windows 版本。' }
-    if(Test-Path -LiteralPath (Join-Path $InstallRoot '.git')){throw '源码仓库不能使用发布包卸载程序。'}
-    if((Get-Item -LiteralPath $InstallRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw '安装目录是链接目录，未执行卸载。'}
+        -not (Test-Path -LiteralPath (Join-Path $InstallRoot 'windows-companion\CodexQuotaPet.ps1') -PathType Leaf)) { throw (Get-UninstallText '安装目录不是完整的燕小北 Windows 版本。' 'This is not a complete YanXiaoBei Windows installation.') }
+    if(Test-Path -LiteralPath (Join-Path $InstallRoot '.git')){throw (Get-UninstallText '源码仓库不能使用发布包卸载程序。' 'The uninstaller cannot remove a source repository.')}
+    if((Get-Item -LiteralPath $InstallRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw (Get-UninstallText '安装目录是链接目录，未执行卸载。' 'The installation folder is a link. Uninstall cancelled.')}
     if ($Mode -eq 'Ask') {
-        if($NonInteractive){throw '非交互卸载必须明确指定 Keep 或 Clear。'}
-        $answer=[Windows.Forms.MessageBox]::Show("是否保留燕小北的设置和缓存？"+[Environment]::NewLine+"是：保留习惯和数据，只删除核心文件。否：同时删除设置和缓存。取消：不卸载。",'卸载燕小北',[Windows.Forms.MessageBoxButtons]::YesNoCancel,[Windows.Forms.MessageBoxIcon]::Question)
+        if($NonInteractive){throw (Get-UninstallText '非交互卸载必须明确指定 Keep 或 Clear。' 'Non-interactive uninstall requires Keep or Clear.')}
+        $answer=[Windows.Forms.MessageBox]::Show((Get-UninstallText "是否保留燕小北的设置和缓存？" "Keep your YanXiaoBei settings and cache?")+[Environment]::NewLine+(Get-UninstallText "是：保留习惯和数据，只删除核心文件。否：同时删除设置和缓存。取消：不卸载。" "Yes removes only program files. No also deletes settings and cache. Cancel stops the uninstall."),(Get-UninstallText '卸载燕小北' 'Uninstall YanXiaoBei'),[Windows.Forms.MessageBoxButtons]::YesNoCancel,[Windows.Forms.MessageBoxIcon]::Question)
         if ($answer -eq [Windows.Forms.DialogResult]::Cancel) { return }
         $Mode=if($answer -eq [Windows.Forms.DialogResult]::Yes){'Keep'}else{'Clear'}
     }
@@ -98,7 +116,7 @@ try {
     try{$rootHash=[BitConverter]::ToString($hasher.ComputeHash([Text.Encoding]::UTF8.GetBytes($InstallRoot.ToLowerInvariant()))).Replace('-','')}finally{$hasher.Dispose()}
     $updateMutex=[Threading.Mutex]::new($false,('Local\YanXiaoBeiUpdate-'+$rootHash))
     try{$ownsUpdateMutex=$updateMutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$ownsUpdateMutex=$true}
-    if(-not $ownsUpdateMutex){throw '这个安装目录已有更新或卸载程序正在运行。'}
+    if(-not $ownsUpdateMutex){throw (Get-UninstallText '这个安装目录已有更新或卸载程序正在运行。' 'An update or uninstall is already running in this folder.')}
     Set-Location -LiteralPath ([IO.Path]::GetTempPath())
     [Environment]::CurrentDirectory=[IO.Path]::GetTempPath()
     $shared=(Test-Path -LiteralPath (Join-Path $InstallRoot 'macos-companion')) -or (Test-Path -LiteralPath (Join-Path $InstallRoot 'codex-native'))
@@ -108,7 +126,7 @@ try {
     $data=if($DataDirectory){[IO.Path]::GetFullPath($DataDirectory)}elseif($env:YANXIAOBEI_DATA_DIR){[IO.Path]::GetFullPath($env:YANXIAOBEI_DATA_DIR)}else{Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'BJUT-YanXiaoBei'}
     $data=$data.TrimEnd('\','/')
     if(Test-Path -LiteralPath $data){
-        if((Split-Path -Leaf $data)-ne'BJUT-YanXiaoBei' -or $InstallRoot.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase) -or $data.StartsWith($InstallRoot+'\',[StringComparison]::OrdinalIgnoreCase) -or $data -eq $InstallRoot){throw '本地数据目录路径异常，未执行卸载。'}
+        if((Split-Path -Leaf $data)-ne'BJUT-YanXiaoBei' -or $InstallRoot.StartsWith($data+'\',[StringComparison]::OrdinalIgnoreCase) -or $data.StartsWith($InstallRoot+'\',[StringComparison]::OrdinalIgnoreCase) -or $data -eq $InstallRoot){throw (Get-UninstallText '本地数据目录路径异常，未执行卸载。' 'The data folder is invalid. Uninstall cancelled.')}
         Assert-UnlinkedTree $data
     }
     $hadWatcher=Stop-InstalledPet $InstallRoot $ParentProcessId
@@ -142,13 +160,13 @@ try {
     if(Test-Path -LiteralPath $InstallRoot){
         if(@(Get-ChildItem -LiteralPath $InstallRoot -Force).Count -eq 0){try{Remove-Item -LiteralPath $InstallRoot -Force}catch{$script:remainingDirectories=$true}}
     }
-    $detail=if($Mode -eq 'Keep'){'核心文件已删除；设置和缓存已保留。'}else{'核心文件、设置和缓存均已删除。'}
-    if($script:remainingDirectories){$detail+=' 部分空目录被其他程序占用，可关闭相关程序后手动删除。'}
-    if($shared){$detail+=' 同目录的其他版本和共享文档已保留。'}
-    if($NonInteractive){Write-Output $detail}else{[Windows.Forms.MessageBox]::Show($detail,'燕小北卸载完成',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information)|Out-Null}
+    $detail=if($Mode -eq 'Keep'){(Get-UninstallText '核心文件已删除；设置和缓存已保留。' 'Program files removed. Settings and cache kept.')}else{(Get-UninstallText '核心文件、设置和缓存均已删除。' 'Program files, settings and cache removed.')}
+    if($script:remainingDirectories){$detail+=(Get-UninstallText ' 部分空目录被其他程序占用，可关闭相关程序后手动删除。' ' Some empty folders are in use. Close the apps using them and delete those folders manually.')}
+    if($shared){$detail+=(Get-UninstallText ' 同目录的其他版本和共享文档已保留。' ' Other versions and shared documents in this folder were kept.')}
+    if($NonInteractive){Write-Output $detail}else{[Windows.Forms.MessageBox]::Show($detail,(Get-UninstallText '燕小北卸载完成' 'YanXiaoBei uninstalled'),[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Information)|Out-Null}
 }catch{
     if($NonInteractive){throw}
-    [Windows.Forms.MessageBox]::Show($_.Exception.Message,'燕小北卸载程序',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Error)|Out-Null
+    [Windows.Forms.MessageBox]::Show($_.Exception.Message,(Get-UninstallText '燕小北卸载程序' 'YanXiaoBei uninstaller'),[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Error)|Out-Null
 }
 finally{
     if($ownsUpdateMutex){try{$updateMutex.ReleaseMutex()}catch{}}

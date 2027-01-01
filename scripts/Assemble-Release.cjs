@@ -1,6 +1,7 @@
 'use strict';
 // Assemble only existing build products. No git, network or signing side effects.
 // --version X.Y.Z[-rc.N] --windows DIR --arm64 DIR --x64 DIR [--legacy DIR] --out NEW_DIR
+// Optional: --windows-arm64 DIR and/or both --linux-arm64 DIR --linux-x64 DIR
 // --version X.Y.Z[-rc.N] --verify DIR
 const fs = require('node:fs');
 const path = require('node:path');
@@ -15,7 +16,7 @@ const scriptZip = 'bjut-yanxiaobei-windows.zip';
 const mib = 1024 * 1024;
 function check(ok, message) { if (!ok) throw new Error(message); }
 
-function names(version) {
+function names(version, extra = {}) {
   check(parse(version) && !version.includes('-beta.'), 'Expected X.Y.Z or X.Y.Z-rc.N');
   const win = 'YanXiaoBei-' + version + '-win-x64';
   const windows = [win + '-Setup.exe', win + '.zip'];
@@ -24,8 +25,10 @@ function names(version) {
     'bjut-yanxiaobei-codex-pet.zip', 'bjut-yanxiaobei-native.zip', scriptZip,
     'bjut-yanxiaobei-macos.zip', 'bjut-yanxiaobei-repair-0.2.6-0.2.7-to-' + version + '.zip'
   ];
-  const payloads = [...windows, ...mac.flatMap(base => [base + '.dmg', base + '.zip']), ...legacy];
-  return { windows, mac, legacy, payloads, all: [...payloads, ...mac.map(b => b + '.dmg.sha256'), sums] };
+  const armWindows = extra.arm ? windows.map(name=>name.replace("win-x64","win-arm64")) : [];
+  const linux = extra.linux ? architectures.map(arch=>"bjut-yanxiaobei-linux-"+version+"-"+arch+".tar.gz") : [];
+  const payloads = [...windows, ...armWindows, ...linux, ...mac.flatMap(base => [base + '.dmg', base + '.zip']), ...legacy];
+  return { windows, armWindows, linux, mac, legacy, payloads, all: [...payloads, ...linux.map(b=>b+".sha256"), ...mac.map(b => b + '.dmg.sha256'), sums] };
 }
 
 function file(dir, name, limit = 384 * mib) {
@@ -109,11 +112,13 @@ function slice(filename, offset, length) {
   } finally { fs.closeSync(fd); }
 }
 
-function inspectPackages(dir, version, plan, hashes) {
-  const [setup, portable] = plan.windows;
-  const stamp = "const BRIDGE_VERSION = '" + version + "';";
+function inspectWindows(dir, version, stamp, hashes, [setup, portable]) {
   const root = portable.slice(0, -4) + '/';
   const exe = fs.readFileSync(file(dir, setup, 256 * mib));
+  if (portable.endsWith('-arm64.zip')) {
+    const pe = exe.length >= 64 ? exe.readUInt32LE(60) : 0;
+    check(pe>=64 && pe+6<=exe.length && exe.readUInt32LE(pe)===0x4550 && exe.readUInt16LE(pe+4)===0xaa64, 'Wrong Windows ARM64 installer');
+  }
   // The installer contains the exact ZIP as a length-prefixed managed resource.
   const archive = path.join(dir, portable);
   const start = exe.indexOf(slice(archive, 0, 128)), size = fs.statSync(archive).size;
@@ -126,6 +131,68 @@ function inspectPackages(dir, version, plan, hashes) {
       get(root + 'VERSION.txt').toString().trim() === version &&
       get(root + 'runtime/quota-bridge.js').includes(stamp), 'Wrong Windows application version');
   });
+}
+
+// Read the generated USTAR subset in a stream, without extracting untrusted names.
+async function inspectLinux(filename, version, arch) {
+  const {createGunzip}=require('node:zlib');
+  const root=path.basename(filename,'.tar.gz')+'/';
+  const keep=new Map([['yanxiaobei',20],['resources/app/package.json',4096],
+    ['resources/runtime/quota-bridge.js',mib],['install.sh',1024],['uninstall.sh',1024],['manage.py',65536]]);
+  const found=new Map(),seen=new Set();
+  const stream=fs.createReadStream(filename), gzip=createGunzip();
+  stream.on('error',error=>gzip.destroy(error));
+  stream.pipe(gzip);
+  let buffer=Buffer.alloc(0), skip=0, left=0, name='', total=0, ended=false;
+  try {
+    for await(const chunk of gzip){
+      total+=chunk.length;
+      check(total<=768*mib,'Oversized Linux archive');
+      buffer=buffer.length?Buffer.concat([buffer,chunk]):chunk;
+      while(buffer.length){
+        if(skip){
+          const n=Math.min(buffer.length,skip);
+          if(left){
+            const take=Math.min(left,n);
+            found.get(name).push(buffer.subarray(0,take));
+            left-=take;
+          }
+          skip-=n;buffer=buffer.subarray(n);continue;
+        }
+        if(buffer.length<512)break;
+        const header=buffer.subarray(0,512);buffer=buffer.subarray(512);
+        if(!header.some(Boolean)){ended=true;continue;}
+        const key=header.toString('utf8',0,100).split('\0')[0];
+        const size=parseInt(header.toString('ascii',124,136),8);
+        const mode=parseInt(header.toString('ascii',100,108),8);
+        const type=header[156];
+        check(!ended&&key.startsWith(root)&&!seen.has(key)&&!key.includes('\\')&&!key.split('/').includes('..')&&
+          (type===48||type===53)&&Number.isSafeInteger(size)&&size>=0,'Invalid Linux archive member: '+key);
+        seen.add(key);
+        name=key.slice(root.length);
+        skip=Math.ceil(size/512)*512;
+        if(!keep.has(name))continue;
+        check(type===48&&size>0&&(name==='yanxiaobei'||size<=keep.get(name)),'Invalid Linux file: '+name);
+        if(name==='yanxiaobei'||name.endsWith('.sh'))check(mode&0o100,'Not executable: '+name);
+        found.set(name,[]);
+        left=Math.min(keep.get(name),size);
+      }
+    }
+  } finally {stream.destroy();}
+  check(ended&&!skip&&!buffer.length&&found.size===keep.size,'Incomplete Linux package');
+  const elf=Buffer.concat(found.get('yanxiaobei'));
+  check(elf.length===20&&elf.readUInt32LE(0)===0x464c457f&&elf[4]===2&&elf[5]===1&&
+    elf.readUInt16LE(18)===(arch==='arm64'?183:62),'Wrong Linux architecture: '+arch);
+  const pkg=JSON.parse(Buffer.concat(found.get('resources/app/package.json')));
+  check(pkg.name==='bjut-yanxiaobei-linux'&&pkg.version===version&&
+    Buffer.concat(found.get('resources/runtime/quota-bridge.js')).includes("const BRIDGE_VERSION = '"+version+"';"),
+    'Wrong Linux package version');
+}
+
+function inspectPackages(dir, version, plan, hashes) {
+  const stamp = "const BRIDGE_VERSION = '" + version + "';";
+  inspectWindows(dir,version,stamp,hashes,plan.windows);
+  if(plan.armWindows.length)inspectWindows(dir,version,stamp,hashes,plan.armWindows);
   for (const [i, base] of plan.mac.entries()) {
     const arch = architectures[i];
     const image = path.join(dir, base + '.dmg');
@@ -164,8 +231,8 @@ function inspectPackages(dir, version, plan, hashes) {
 }
 
 async function verify(version, dir) {
-  const plan = names(version);
   const files = fs.readdirSync(dir);
+  const plan = names(version,{arm:files.some(n=>n.includes('-win-arm64')),linux:files.some(n=>n.startsWith('bjut-yanxiaobei-linux-'))});
   check(files.length === plan.all.length && plan.all.every(f => files.includes(f)),
     'Expected exactly ' + plan.all.length + ' release files for ' + version);
   const hashes = manifest(dir, plan.payloads);
@@ -176,12 +243,17 @@ async function verify(version, dir) {
     const dmg = base + '.dmg';
     check(manifest(dir, [dmg], dmg + '.sha256').get(dmg) === hashes.get(dmg), 'DMG checksum mismatch: ' + dmg);
   }
+  for (const [i, name] of plan.linux.entries()) {
+    check(manifest(dir,[name],name+'.sha256').get(name)===hashes.get(name),'Linux checksum mismatch');
+    await inspectLinux(file(dir,name),version,architectures[i]);
+  }
   inspectPackages(dir, version, plan, hashes);
   return plan.all.length;
 }
 
-async function assemble({ version, windows, arm64, x64, legacy, out }) {
-  const plan = names(version);
+async function assemble({ version, windows, arm64, x64, legacy, out, 'windows-arm64': winArm, 'linux-x64': linuxX64, 'linux-arm64': linuxArm }) {
+  check(!!linuxX64===!!linuxArm,'Supply both Linux architectures');
+  const plan = names(version,{arm:!!winArm,linux:!!linuxArm});
   check(windows && arm64 && x64 && out, 'Required: --windows DIR --arm64 DIR --x64 DIR --out NEW_DIR');
   check(Boolean(legacy) === Boolean(plan.legacy.length), 'Use --legacy DIR for stable releases only');
   check(!fs.existsSync(out), 'Output already exists: ' + out);
@@ -194,6 +266,14 @@ async function assemble({ version, windows, arm64, x64, legacy, out }) {
       fs.copyFileSync(file(dir, name), path.join(temp, name), fs.constants.COPYFILE_EXCL);
     }
     for (const name of plan.windows) copy(windows, name);
+    if(winArm)for(const [name,sha] of manifest(winArm,plan.armWindows)){
+      hashes.set(name,sha);copy(winArm,name);
+    }
+    for (const [i,name] of plan.linux.entries()) {
+      const dir = [linuxArm,linuxX64][i];
+      copy(dir,name);copy(dir,name+'.sha256');
+      hashes.set(name,manifest(dir,[name],name+'.sha256').get(name));
+    }
     for (const name of plan.legacy) copy(legacy, name);
     for (const [i, dir] of [arm64, x64].entries()) {
       const base = plan.mac[i], dmg = base + '.dmg', zip = base + '.zip';
@@ -215,7 +295,7 @@ async function assemble({ version, windows, arm64, x64, legacy, out }) {
 }
 
 if (require.main === module) {
-  const options = Object.fromEntries(['version', 'windows', 'arm64', 'x64', 'legacy', 'out', 'verify']
+  const options = Object.fromEntries(['version', 'windows', 'windows-arm64', 'linux-arm64', 'linux-x64', 'arm64', 'x64', 'legacy', 'out', 'verify']
     .map(name => [name, { type: 'string' }]));
   (async () => {
     const { values } = parseArgs({ options });
@@ -224,4 +304,4 @@ if (require.main === module) {
     console.log('PASS ' + values.version + ': ' + count + ' release files and all checksums verified.');
   })().catch(error => { console.error(error.message); process.exitCode = 1; });
 }
-module.exports = { verify, assemble, names };
+module.exports = { verify, assemble, names, inspectLinux };

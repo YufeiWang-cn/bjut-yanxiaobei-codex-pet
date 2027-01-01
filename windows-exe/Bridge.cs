@@ -36,7 +36,7 @@ internal sealed class Bridge : IDisposable
     {
         foreach (var name in new[] { "node.exe", "quota-bridge.js", "activity-state.js", "platform-paths.js" })
             if (!File.Exists(Path.Combine(Program.RuntimeRoot, name)))
-                throw new FileNotFoundException("缺少 runtime 下的 " + name + "，请完整解压后再启动。");
+                throw new FileNotFoundException(UiText.Get("缺少 runtime 下的 ") + name + UiText.Get("，请完整解压后再启动。"));
     }
 
     internal static ProcessStartInfo StartInfo(string dataRoot)
@@ -72,7 +72,7 @@ internal sealed class Bridge : IDisposable
             using var child = new Process { StartInfo = factory() };
             try
             {
-                if (!child.Start()) throw new IOException("Node 启动失败");
+                if (!child.Start()) throw new IOException(UiText.Get("Node 启动失败"));
                 lock (gate)
                 {
                     if (token.IsCancellationRequested) break;

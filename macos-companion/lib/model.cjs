@@ -1,8 +1,10 @@
 'use strict';
+const {translate}=require('../ui/locale.js');
 const STATES = new Set(['idle','running','waiting','failed','review','running-left','running-right','waving','jumping']);
-const DEFAULTS = {quotaVisible:true,tasksVisible:false,followCodex:true,launchAtLogin:true,notify:false,hideTaskTitles:false,scale:100,codexApp:'',codexExecutable:'',codexHome:'',logRoot:'',x:null,y:null};
+const DEFAULTS = {language:'zh-CN',quotaVisible:true,tasksVisible:false,followCodex:true,launchAtLogin:true,notify:false,hideTaskTitles:false,scale:100,codexApp:'',codexExecutable:'',codexHome:'',logRoot:'',x:null,y:null};
 function preferences(input={}) {
   const result={...DEFAULTS};
+  if(input.language==='en')result.language='en';
   if([80,100,120].includes(input.scale))result.scale=input.scale;
   for(const key of ['quotaVisible','tasksVisible','followCodex','launchAtLogin','notify','hideTaskTitles']) if(typeof input[key]==='boolean') result[key]=input[key];
   for(const key of ['codexApp','codexExecutable','codexHome','logRoot']) if(typeof input[key]==='string' && input[key].length<2048 && !input[key].includes('\0')) result[key]=input[key];
@@ -38,9 +40,10 @@ function samePetView(a,b) {
     return row.id===other.id&&row.title===other.title&&row.state===other.state&&row.label===other.label&&row.kindLabel===other.kindLabel;
   });
 }
-function quotaTooltip(quota) {
+function quotaTooltip(quota,language='zh-CN') {
   const five=remaining(quota?.primary), week=remaining(quota?.secondary);
-  const short=quota?.proWeeklyOnly===true&&quota.primary==null?' · 无 5H 限制':five==null?'':` · 5H 剩余 ${five}%`;
-  return short+(week==null?'':` · 7D 剩余 ${week}%`);
+  const short=quota?.proWeeklyOnly===true&&quota.primary==null?' · '+translate(language,'无 5H 限制'):
+    five==null?'':' · '+translate(language,'5H 剩余 {n}%',{n:five});
+  return short+(week==null?'':' · '+translate(language,'7D 剩余 {n}%',{n:week}));
 }
 module.exports={preferences,sizeFor,clampBounds,threadURI,fresh,remaining,quotaTooltip,dragState,safeSnapshot,samePetView};

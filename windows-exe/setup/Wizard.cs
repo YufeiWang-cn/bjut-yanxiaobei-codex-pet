@@ -18,7 +18,7 @@ internal sealed class Wizard : Window
     private enum Page { Options, Working, Failed, Done }
 
     private readonly bool uninstall, needsRecovery;
-    private readonly string operation;
+    private readonly string operation, summary, details;
     private readonly Action<bool, bool, bool, Action<string, int>> execute;
     private readonly Grid view;
     private readonly Button primary, secondary, browse;
@@ -38,7 +38,7 @@ internal sealed class Wizard : Window
         this.needsRecovery = !uninstall && needsRecovery;
         this.execute = execute;
         operation = uninstall ? "卸载" : existing ? "重新安装" : "安装";
-        Title = "燕小北 · " + operation;
+        this.summary = summary;
         FontFamily = new FontFamily("Microsoft YaHei UI");
         FontSize = 14;
         Background = new SolidColorBrush(Color.FromRgb(20, 36, 53));
@@ -53,7 +53,7 @@ internal sealed class Wizard : Window
         Content = view = (Grid)XamlReader.Parse(Layout);
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("pet.png"))
         {
-            if (stream == null) throw new InvalidDataException("安装程序缺少燕小北图像。请重新下载。");
+            if (stream == null) throw new InvalidDataException(UiText.Get("安装程序缺少燕小北图像。请重新下载。"));
             var pet = new BitmapImage();
             pet.BeginInit();
             pet.CacheOption = BitmapCacheOption.OnLoad;
@@ -62,7 +62,7 @@ internal sealed class Wizard : Window
             pet.Freeze();
             Find<Image>("Pet").Source = pet;
         }
-        Find<TextBlock>("VersionLabel").Text = "Windows x64   ·   v" + version.Trim().TrimStart('v');
+        Find<TextBlock>("VersionLabel").Text = "Windows " + Build.Arch + "   ·   v" + version.Trim().TrimStart('v');
         directory = Find<TextBox>("Directory");
         directory.Text = InstallDirectory = installDir;
         directory.TextChanged += (_, _) =>
@@ -74,8 +74,7 @@ internal sealed class Wizard : Window
         browse = Find<Button>("Browse");
         browse.Visibility = Visible(!uninstall);
         browse.Click += (_, _) => BrowseDirectory();
-        Find<TextBlock>("Summary").Text = summary;
-        Find<TextBlock>("Details").Text = uninstall
+        details = uninstall
             ? "移除安装版和快捷方式。默认保留个人设置，重新安装时可继续使用。"
             : existing ? "沿用原位置可修复或更新，改选目录可迁移。保留个人设置。"
             : "仅为当前用户安装，沿用已有设置。可从开始菜单打开燕小北。";
@@ -93,6 +92,57 @@ internal sealed class Wizard : Window
         secondary.Click += (_, _) => Close();
         primary.Click += (_, _) => Proceed();
         Closing += (_, e) => { if (page == Page.Working) e.Cancel = true; };
+        Find<Button>("LanguageChoice").Click += (_, _) =>
+        {
+            if (page is Page.Working or Page.Done) return;
+            UiText.English = !UiText.English;
+            ApplyLanguage();
+            ShowPage(page, UiText.RefreshError(Find<TextBlock>("ErrorText").Text));
+        };
+        ApplyLanguage();
+        ShowPage(Page.Options);
+    }
+
+    private void ApplyLanguage()
+    {
+        Title = UiText.Get("燕小北 · ") + UiText.Get(operation);
+        Find<Button>("LanguageChoice").Content = UiText.English ? "简体中文" : "English";
+        const string switched = " 保持勾选会将跟随入口切换到安装版。";
+        Find<TextBlock>("Summary").Text = summary.EndsWith(switched, StringComparison.Ordinal)
+            ? UiText.Get(summary.Substring(0, summary.Length - switched.Length)) + UiText.Get(switched)
+            : UiText.Get(summary);
+        Find<TextBlock>("Details").Text = UiText.Get(details);
+        Find<TextBlock>("LocationLabel").Text = UiText.Get("安装位置");
+        System.Windows.Automation.AutomationProperties.SetName(directory, UiText.Get("安装位置"));
+        System.Windows.Automation.AutomationProperties.SetName(browse, UiText.Get("浏览安装位置"));
+        browse.Content = UiText.Get("浏览");
+        ((TextBlock)follow.Content).Text = UiText.Get("由安装版跟随 Codex 启动");
+        ((TextBlock)shortcut.Content).Text = UiText.Get("在桌面创建快捷方式");
+        ((TextBlock)clear.Content).Text = UiText.Get("同时清除燕小北个人设置（影响旧版）");
+    }
+
+    internal void TestLanguage(bool english)
+    {
+        string path = directory.Text;
+        var options = (follow.IsChecked, shortcut.IsChecked, clear.IsChecked);
+        Find<Button>("LanguageChoice").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (UiText.English != english || !Equals(browse.Content, english ? "Browse" : "浏览") ||
+            !Equals(primary.Content, UiText.Get(operation)) || directory.Text != path ||
+            (follow.IsChecked, shortcut.IsChecked, clear.IsChecked) != options ||
+            english && Regex.IsMatch(Find<TextBlock>("Summary").Text + Find<TextBlock>("Details").Text +
+                Find<TextBlock>("Heading").Text + ((TextBlock)clear.Content).Text, @"[\u4e00-\u9fff]"))
+            throw new InvalidOperationException("Wizard language or selections changed incorrectly.");
+        const string failure = "文件被占用，请关闭相关程序后重试。\n";
+        string issue = UiText.Get(failure) + path;
+        ShowPage(Page.Failed, issue);
+        var button = Find<Button>("LanguageChoice");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (Find<TextBlock>("ErrorText").Text != UiText.Get(failure) + path || !Equals(primary.Content, UiText.Get("重试")))
+            throw new InvalidOperationException("Wizard retry prompt or path changed incorrectly.");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (Find<TextBlock>("ErrorText").Text != issue || directory.Text != path ||
+            (follow.IsChecked, shortcut.IsChecked, clear.IsChecked) != options)
+            throw new InvalidOperationException("Wizard retry lost its original message or choices.");
         ShowPage(Page.Options);
     }
 
@@ -121,7 +171,7 @@ internal sealed class Wizard : Window
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or UnauthorizedAccessException or IOException)
         {
-            MessageBox.Show(this, "无法打开文件夹选择窗口。请直接输入完整安装路径。", "燕小北 · 安装位置",
+            MessageBox.Show(this, UiText.Get("无法打开文件夹选择窗口。请直接输入完整安装路径。"), UiText.Get("燕小北 · 安装位置"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -131,6 +181,7 @@ internal sealed class Wizard : Window
         page = next;
         bool busy = next == Page.Working, done = next == Page.Done, failed = next == Page.Failed;
         if (failed) ConfirmRecovery = false;
+        Find<Button>("LanguageChoice").IsEnabled = !busy && !done;
         directory.IsReadOnly = uninstall || busy || done;
         browse.IsEnabled = !directory.IsReadOnly;
         Find<FrameworkElement>("Options").Visibility = Visible(!busy && !done);
@@ -139,16 +190,16 @@ internal sealed class Wizard : Window
         Find<FrameworkElement>("ErrorBox").Visibility = Visible(failed);
         Find<FrameworkElement>("Details").Visibility = Visible(!failed);
         Find<TextBlock>("ErrorText").Text = error;
-        Find<TextBlock>("Heading").Text = done ? operation + "完成" : busy ? "正在" + operation + "…" : operation + "燕小北";
+        Find<TextBlock>("Heading").Text = UiText.Get(done ? operation + "完成" : busy ? "正在" + operation + "…" : operation + "燕小北");
         Find<TextBlock>("Outcome").Text = !uninstall
-            ? "请先打开 Codex 并登录。以后也可以从开始菜单启动燕小北。"
-            : clear.IsChecked == true ? "已移除安装版并清除个人设置。"
-            : "已移除安装版。个人设置已保留。";
-        primary.Content = done ? "立即启动" : failed ? "重试" : operation;
+            ? UiText.Get("请先打开 Codex 并登录。以后也可以从开始菜单启动燕小北。")
+            : clear.IsChecked == true ? UiText.Get("已移除安装版并清除个人设置。")
+            : UiText.Get("已移除安装版。个人设置已保留。");
+        primary.Content = done ? UiText.Get("立即启动") : failed ? UiText.Get("重试") : UiText.Get(operation);
         primary.Visibility = Visible(!busy && !(done && uninstall));
         primary.Background = (Brush)view.Resources[uninstall ? "Remove" : "Accent"];
         primary.IsDefault = !uninstall && !busy && !done;
-        secondary.Content = done ? "完成" : "取消";
+        secondary.Content = done ? UiText.Get("完成") : UiText.Get("取消");
         secondary.IsDefault = done;
         primary.IsEnabled = secondary.IsEnabled = !busy;
         Find<ScrollViewer>("Body").ScrollToTop();
@@ -167,8 +218,8 @@ internal sealed class Wizard : Window
         }
         bool reset = uninstall && clear.IsChecked == true;
         if (reset && MessageBox.Show(this,
-            "确定清除本机的燕小北个人设置？\n\n窗口位置、面板开关等设置与旧版共用，清除后无法恢复。已切回旧版的跟随入口将保留。Codex 账号和会话不受影响。",
-            "燕小北 · 确认清除设置", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            UiText.Get("确定清除本机的燕小北个人设置？\n\n窗口位置、面板开关等设置与旧版共用，清除后无法恢复。已切回旧版的跟随入口将保留。Codex 账号和会话不受影响。"),
+            UiText.Get("燕小北 · 确认清除设置"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
 
         bool enable = !uninstall && follow.IsChecked == true, desktop = !uninstall && shortcut.IsChecked == true;
@@ -176,13 +227,13 @@ internal sealed class Wizard : Window
         if (needsRecovery)
         {
             ConfirmRecovery = MessageBox.Show(this,
-                "如果只是移动了安装目录，请选“否”，退出安装程序后先从新位置启动 YanXiaoBei.exe。\n\n" +
-                "确认在以下位置重新安装并更新系统安装记录吗？原文件和个人设置会保留。\n\n" + InstallDirectory,
-                "燕小北 · 确认重新安装", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+                UiText.Get("如果只是移动了安装目录，请选“否”，退出安装程序后先从新位置启动 YanXiaoBei.exe。\n\n") +
+                UiText.Get("确认在以下位置重新安装并更新系统安装记录吗？原文件和个人设置会保留。\n\n") + InstallDirectory,
+                UiText.Get("燕小北 · 确认重新安装"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
             if (!ConfirmRecovery) return;
         }
         ShowPage(Page.Working);
-        SetProgress("正在准备…", 0);
+        SetProgress(UiText.Get("正在准备…"), 0);
         // Shell shortcuts require STA. Only immutable options cross the thread boundary.
         var worker = new Thread(() =>
         {
@@ -236,8 +287,8 @@ internal sealed class Wizard : Window
         foreach (var size in new[] { new Size(502, 457), new Size(502, 425), new Size(306, 226) })
         foreach (var state in new[] { Page.Options, Page.Working, Page.Failed, Page.Done })
         {
-            ShowPage(state, "请先右键燕小北，选择“关闭桌宠”，然后重试。");
-            SetProgress("正在校验并复制运行环境…", 50);
+            ShowPage(state, UiText.Get("请先右键燕小北，选择“关闭桌宠”，然后重试。"));
+            SetProgress(UiText.Get("正在校验并复制运行环境…"), 50);
             view.Measure(size);
             view.Arrange(new Rect(size));
             view.UpdateLayout();
@@ -352,6 +403,7 @@ internal sealed class Wizard : Window
         <StackPanel VerticalAlignment="Center">
           <TextBlock Name="Heading" Foreground="#F7F9FC" FontWeight="SemiBold" FontSize="26"/>
           <TextBlock Name="VersionLabel" Foreground="{StaticResource Accent}" FontSize="13" Margin="0,6,0,0"/>
+          <Button Name="LanguageChoice" HorizontalAlignment="Left" FontSize="12" MinWidth="72" Padding="8,3" Margin="0,6,0,0"/>
         </StackPanel>
         <Image Name="Pet" Grid.Column="1" Width="93" Height="101" Stretch="Uniform"
                RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -363,10 +415,10 @@ internal sealed class Wizard : Window
         <TextBlock Name="Details" Margin="0,0,0,14"/>
         <Border CornerRadius="11" Background="#14FFFFFF" Padding="15,12">
           <StackPanel>
-            <TextBlock Text="安装位置" Foreground="#ABBACD" FontSize="12"/>
+            <TextBlock Name="LocationLabel" Foreground="#ABBACD" FontSize="12"/>
             <Grid Margin="0,5,0,9">
               <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBox Name="Directory" AutomationProperties.Name="安装位置" TextWrapping="Wrap"
+              <TextBox Name="Directory" TextWrapping="Wrap"
                        Background="#122334" Foreground="#F7F9FC" CaretBrush="#7AE0BD" BorderBrush="#637F99"
                        MaxHeight="76" Padding="7,5" FontSize="13" VerticalContentAlignment="Center"
                        VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -384,17 +436,17 @@ internal sealed class Wizard : Window
                   </ControlTemplate>
                 </TextBox.Template>
               </TextBox>
-              <Button Grid.Column="1" Name="Browse" Content="浏览" AutomationProperties.Name="浏览安装位置"
+              <Button Grid.Column="1" Name="Browse"
                       Margin="8,0,0,0" MinWidth="64" Padding="10,5" VerticalAlignment="Center"/>
             </Grid>
             <TextBlock Name="Summary" Foreground="#A8EDF5" FontSize="13"/>
           </StackPanel>
         </Border>
         <StackPanel Margin="0,10,0,0">
-          <CheckBox Name="Follow" Content="由安装版跟随 Codex 启动"/>
-          <CheckBox Name="Shortcut" Content="在桌面创建快捷方式"/>
+          <CheckBox Name="Follow"><TextBlock Foreground="#F7F9FC"/></CheckBox>
+          <CheckBox Name="Shortcut"><TextBlock Foreground="#F7F9FC"/></CheckBox>
           <CheckBox Name="Clear">
-            <TextBlock Text="同时清除燕小北个人设置（影响旧版）" TextWrapping="Wrap" Foreground="#F7F9FC"/>
+            <TextBlock TextWrapping="Wrap" Foreground="#F7F9FC"/>
           </CheckBox>
         </StackPanel>
       </StackPanel>
@@ -443,8 +495,8 @@ internal static class FolderPicker
         {
             dialog.GetOptions(out uint options);
             dialog.SetOptions(options | PickFolders | ForceFileSystem | NoChangeDir | NoRecent);
-            dialog.SetTitle("选择燕小北安装目录");
-            dialog.SetOkButtonLabel("选择文件夹");
+            dialog.SetTitle(UiText.Get("选择燕小北安装目录"));
+            dialog.SetOkButtonLabel(UiText.Get("选择文件夹"));
             SetInitialFolder(dialog, initial);
             int hr = dialog.Show(owner);
             if (hr == Cancelled) return null;

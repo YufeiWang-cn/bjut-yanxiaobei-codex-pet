@@ -203,7 +203,7 @@ test('a late list cannot reopen or close a task after a newer status push or ter
   run("readThreads(); ledger.finish(id,'failed',Date.now()+1); respond(waiting)");
   assert.equal(run('activity.get(id).state'),'failed');
 });
-for (const platform of ['win32','darwin']) test(platform+' shows only the parent while child/guardian runs or completes', () => {
+for (const platform of ['win32','darwin','linux']) test(platform+' shows only the parent while child/guardian runs or completes', () => {
   const run = bridge(platform); trust(run);
   run(`rememberThreads({data:[{id:'${child}',source:{subagent:{other:'guardian'}},parentThreadId:'${root}',updatedAt:Date.now()/1000}]})`);
   log(run, 'Reasoning summary turn-start config resolved conversationId='+root);
@@ -272,7 +272,7 @@ try {
     fs.writeFileSync(path.join(home,'session_index.jsonl'),JSON.stringify({id:root,thread_name:'deleted-title',updated_at:new Date().toISOString()})+'\n');
     return { home, file, sessions, at };
   }
-  for (const platform of ['win32','darwin']) test(platform+' drops deleted rollout and ignores stale log, title, status and rollout across restart', () => {
+  for (const platform of ['win32','darwin','linux']) test(platform+' drops deleted rollout and ignores stale log, title, status and rollout across restart', () => {
     const { home, file } = fixture();
     const { run, cache } = monitor(home,{},platform);
     assert.equal(run('combinedState.pet.tasks[0].title'),'deleted-title');

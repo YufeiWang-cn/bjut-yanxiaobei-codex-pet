@@ -3,22 +3,29 @@ const {app,BrowserWindow,Menu,Tray,nativeImage,ipcMain,protocol,screen,utilityPr
 const fs=require('fs'),path=require('path'),os=require('os');
 const {execFile}=require('child_process');
 const {preferences,sizeFor,clampBounds,threadURI,dragState,safeSnapshot,quotaTooltip,samePetView,fresh}=require('./lib/model.cjs');
+const {translate}=require('./ui/locale.js');
 const {UserError,actionError,bridgeError,updateError,diagnosticReport}=require('./lib/diagnostics.cjs');
-const {checkRelease,downloadDmg,electronFetcher,RELEASES}=require('./lib/releases.cjs');
+const {checkRelease,downloadDmg,electronFetcher,RELEASES,assetName}=require('./lib/releases.cjs');
 // electron-builder excludes extraResources from app.asar. Both the main
 // process and the detached updater must use the same signed file on disk.
-const maintenance=require(app.isPackaged?path.join(process.resourcesPath,'maintenance.cjs'):'./lib/maintenance.cjs');
+const linuxHost=process.platform==='linux'?require('./lib/linux.cjs'):null;
+// Wayland does not allow clients to position top-level windows.
+if(linuxHost&&process.env.DISPLAY)app.commandLine.appendSwitch('ozone-platform','x11');
+const maintenance=linuxHost?null:require(app.isPackaged?path.join(process.resourcesPath,'maintenance.cjs'):'./lib/maintenance.cjs');
 const local=require('./package.json').version;
 const smoke=process.argv.includes('--smoke-test'),demo=smoke||process.argv.includes('--demo');
 const root=__dirname;
-const dataRoot=process.env.YANXIAOBEI_DATA_DIR || path.join(os.homedir(),'Library','Application Support','BJUT-YanXiaoBei');
+const runtime=app.isPackaged?path.join(process.resourcesPath,'runtime'):path.join(root,'runtime');
+const {macCliRunning}=require('./lib/host-process.cjs');
+let followingMacCli=false,openedAtLogin=false;
+const dataRoot=process.env.YANXIAOBEI_DATA_DIR || linuxHost?.dataRoot || path.join(os.homedir(),'Library','Application Support','BJUT-YanXiaoBei');
 app.setPath('userData',dataRoot);
 protocol.registerSchemesAsPrivileged([{scheme:'pet',privileges:{standard:true,secure:true,supportFetchAPI:true}}]);
 let win,tray,bridge,heartbeat,watcher,demoTimer,bridgeRestartTimer,drag=null,quitting=false,watching=false,codexWasRunning=null,watchError=false;
 let state={pet:null,quota:null,error:null},prefs=preferences(),toast=null;
 let quotaError=null;
 const entry='pet://app/index.html';
-const settingsFile=path.join(dataRoot,'mac-settings.json');
+const settingsFile=path.join(dataRoot,linuxHost?'linux.json':'mac-settings.json');
 const settings=require('./lib/settings.cjs').settingsStore(settingsFile,fs);
 const updatePreferencesFile=path.join(dataRoot,'update-preferences.json');
 let updateCheckPromise=null,manualUpdateRequested=false,refreshTimer=null,autoUpdateAttempts=0,bridgeRestartAttempts=0;
@@ -26,6 +33,20 @@ let updateRetryTimer=null,retryPending=false,wakeTimer=null,refreshManual=false,
 let updateStatus=null,diagnosticsOpen=false,lastPacket=null,lastTooltip='',lastSettings='',restartPromise=null;
 let downloadController=null,uninstalling=false;
 const packagedMac=!!app.isPackaged&&!demo&&process.platform==='darwin';
+function t(source,values){return translate(prefs.language,source,values);}
+let installLanguage=null;
+function launchLanguage(){return installLanguage?['--pet-language='+installLanguage]:[];}
+// Button positions describe the operation, never the translated display text.
+// Do not persist anything if the visitor simply cancels the installation.
+async function installPrompt(choices,describe,cancelId){
+  while(true){
+    const labels=choices.map(key=>t(key));
+    labels.push(prefs.language==='en'?'简体中文':'English');
+    const {response}=await dialog.showMessageBox({...describe(),buttons:labels,defaultId:0,cancelId});
+    if(response!==choices.length)return response;
+    installLanguage=prefs.language=prefs.language==='en'?'zh-CN':'en';
+  }
+}
 let activeInstallation=null;
 const installedBundle=()=>packagedMac&&!!activeInstallation;
 async function offerInstall(){
@@ -41,21 +62,20 @@ async function offerInstall(){
   }
   catch(error){
     if(updating)throw error;
-    const {response}=await dialog.showMessageBox({type:'warning',message:'无法安全替换现有应用',
-      detail:actionError(error,'请核对已安装的燕小北、版本、架构和签名。要迁移应用，请先退出并移动原应用，再从新位置打开。已有文件未改动。'),
-      buttons:['退出','仅本次运行'],defaultId:0,cancelId:0});
+    const response=await installPrompt(['退出','仅本次运行'],()=>({type:'warning',message:t('无法安全替换现有应用'),
+      detail:t(actionError(error,'请核对已安装的燕小北、版本、架构和签名。要迁移应用，请先退出并移动原应用，再从新位置打开。已有文件未改动。'))}),0);
     if(response===1)return false;
     app.quit();return true;
   }
   const buttons=existing?['升级并启动']:['安装并启动','选择文件夹…'];
   if(location.canAdopt)buttons.push('使用当前位置');
   buttons.push('仅本次运行','退出');
-  const {response}=await dialog.showMessageBox({type:'question',
-    message:existing?'升级燕小北 '+existing.local+' → '+local+'？':'将燕小北安装到个人应用程序目录？',
-    detail:existing?existing.target+'\n\n将保留个人设置，确认新版启动后清理旧版。':
-      '默认安装到 '+personal+'，也可选择可写文件夹。保留已有设置，不会覆盖同名应用。'+
-      (location.canAdopt?'\n\n旧位置已失效。如已移动原应用，选择“使用当前位置”登记并管理此副本：\n'+current:''),
-    buttons,defaultId:0,cancelId:buttons.length-1});
+  const response=await installPrompt(buttons,()=>({type:'question',
+    message:existing?t('升级燕小北 {from} → {to}？',{from:existing.local,to:local}):t('将燕小北安装到个人应用程序目录？'),
+    detail:existing?existing.target+'\n\n'+t('将保留个人设置，确认新版启动后清理旧版。'):
+      t('默认安装到 {folder}，也可选择可写文件夹。保留已有设置，不会覆盖同名应用。',{folder:personal})+
+      (location.canAdopt?'\n\n'+t('旧位置已失效。如已移动原应用，选择“使用当前位置”登记并管理此副本：')+'\n'+current:''),
+  }),buttons.length-1);
   const choice=buttons[response];
   if(choice==='仅本次运行')return false;
   if(choice && choice!=='退出'){
@@ -70,26 +90,26 @@ async function offerInstall(){
         try{
           await maintenance.swap(tx,async()=>{
             app.releaseSingleInstanceLock();
-            await maintenance.startAndWait(tx,local);
+            await maintenance.startAndWait(tx,local,launchLanguage());
           });
         }finally{
-          await maintenance.cleanup(tx).catch(()=>dialog.showErrorBox('请检查升级备份','请先保留并核对 '+tx.stage+' 下的备份。'));
+          await maintenance.cleanup(tx).catch(()=>dialog.showErrorBox(t('请检查升级备份'),t('请先保留并核对 {folder} 下的备份。',{folder:tx.stage})));
         }
       }else{
         let root=personal;
         if(choice==='选择文件夹…'){
-          const pick=await dialog.showOpenDialog({title:'选择燕小北安装文件夹',buttonLabel:'安装并启动',
+          const pick=await dialog.showOpenDialog({title:t('选择燕小北安装文件夹'),buttonLabel:t('安装并启动'),
             properties:['openDirectory','createDirectory']});
           if(pick.canceled||pick.filePaths.length!==1){app.quit();return true;}
           [root]=pick.filePaths;
         }
         const target=await maintenance.install(current,local,root,{data:dataRoot,prior:location.prior});
         app.releaseSingleInstanceLock();
-        await execute('/usr/bin/open',['-n',target]);
+        await execute('/usr/bin/open',['-n',target,...(installLanguage?['--args',...launchLanguage()]:[])]);
       }
     }catch(error){
-      dialog.showErrorBox('燕小北安装未完成',error.code==='EEXIST'?'安装目录已有同名应用，请先检查或备份原版。':
-        actionError(error,'请检查版本、架构、签名和安装目录权限，确认旧桌宠已退出。'));
+      dialog.showErrorBox(t('燕小北安装未完成'),t(error.code==='EEXIST'?'安装目录已有同名应用，请先检查或备份原版。':
+        actionError(error,'请检查版本、架构、签名和安装目录权限，确认旧桌宠已退出。')));
     }
   }
   app.quit();return true;
@@ -101,13 +121,13 @@ async function uninstallApp(){
   try{
     const buttons=['卸载并保留设置','取消'];
     if(dataRoot===maintenance.defaultData)buttons.push('同时清除设置…');
-    const {response}=await dialog.showMessageBox(win,{type:'warning',message:'将燕小北移到废纸篓？',
-      detail:maintenance.current+'\n\n会关闭燕小北登录项。不会退出 Codex 或删除会话。',buttons,defaultId:0,cancelId:1});
+    const {response}=await dialog.showMessageBox(win,{type:'warning',message:t('将燕小北移到废纸篓？'),
+      detail:maintenance.current+'\n\n'+t('会关闭燕小北登录项。不会退出 Codex 或删除会话。'),buttons:buttons.map(text=>t(text)),defaultId:0,cancelId:1});
     if(quitting||response===1)return;
     if(response===2){
-      const confirm=await dialog.showMessageBox(win,{type:'warning',message:'确定清除本机燕小北设置？',
-        detail:'位置、面板偏好、连接设置和已知缓存将永久删除。源码版也共用这些设置。',
-        buttons:['取消','卸载并清除设置'],defaultId:0,cancelId:0});
+      const confirm=await dialog.showMessageBox(win,{type:'warning',message:t('确定清除本机燕小北设置？'),
+        detail:t('位置、面板偏好、连接设置和已知缓存将永久删除。源码版也共用这些设置。'),
+        buttons:[t('取消'),t('卸载并清除设置')],defaultId:0,cancelId:0});
       if(quitting||confirm.response!==1)return;
     }
     savePosition();
@@ -119,16 +139,16 @@ async function uninstallApp(){
         setLogin:openAtLogin=>app.setLoginItemSettings({openAtLogin}),
         trash:file=>shell.trashItem(file)
       });
-      if(registrationError)dialog.showErrorBox('燕小北已卸载','应用已移入废纸篓，但未能清理安装位置记录。请核对设置目录权限。');
+      if(registrationError)dialog.showErrorBox(t('燕小北已卸载'),t('应用已移入废纸篓，但未能清理安装位置记录。请核对设置目录权限。'));
     }catch(error){
       if(!quitting)startBridge();
-      dialog.showErrorBox('燕小北卸载未完成',actionError(error,'请检查应用和登录项权限，或退出后在 Finder 手动移到废纸篓。'));
+      dialog.showErrorBox(t('燕小北卸载未完成'),t(actionError(error,'请检查应用和登录项权限，或退出后在 Finder 手动移到废纸篓。')));
       return;
     }
     quitting=true;
     if(response===2&&dataRoot===maintenance.defaultData){
       try{await maintenance.clearData();}
-      catch{dialog.showErrorBox('燕小北已卸载','部分个人设置未清除，请检查配置目录权限。');}
+      catch{dialog.showErrorBox(t('燕小北已卸载'),t('部分个人设置未清除，请检查配置目录权限。'));}
     }
     app.quit();
   }finally{uninstalling=false;}
@@ -144,7 +164,7 @@ async function applyUpdate(result){
     file=await downloadDmg({local,version:result.latest,folder,fetcher:electronFetcher(net),signal:controller.signal,
       onProgress:percent=>{
         if(quitting)return;
-        if(percent%5===0)notice('正在下载更新 '+percent+'% · 可在菜单取消');
+        if(percent%5===0)notice('正在下载更新 {percent}% · 可在菜单取消',undefined,{percent});
         win.setProgressBar(percent/100);
       }});
     controller.signal.throwIfAborted();
@@ -154,16 +174,16 @@ async function applyUpdate(result){
         team:activeInstallation.team,local,data:dataRoot,prior:activeInstallation},result.latest);
     });
     controller.signal.throwIfAborted();
-    await maintenance.handoff(tx,local,result.latest);
+    await maintenance.handoff(tx,local,result.latest,{language:prefs.language});
     handedOff=true;
   }catch(error){
     updateStatus=controller.signal.aborted?'cancelled':'install-failed';
     if(!quitting){
       if(controller.signal.aborted)notice('已取消下载');
       else{
-        const {response}=await dialog.showMessageBox(win,{type:'warning',title:'更新未完成',
-          message:actionError(error,'无法安装更新，请核对应用签名、架构和安装目录权限。'),
-          detail:'当前版本仍可使用。也可以从 GitHub 下载完整应用。',buttons:['打开发布页','关闭'],defaultId:1,cancelId:1});
+        const {response}=await dialog.showMessageBox(win,{type:'warning',title:t('更新未完成'),
+          message:t(actionError(error,'无法安装更新，请核对应用签名、架构和安装目录权限。')),
+          detail:t('当前版本仍可使用。也可以从 GitHub 下载完整应用。'),buttons:[t('打开发布页'),t('关闭')],defaultId:1,cancelId:1});
         if(response===0)await shell.openExternal(result.link);
       }
     }
@@ -214,7 +234,7 @@ async function performUpdateCheck(startup) {
   updateStatus='checking';
   let result;
   try {
-    result=await checkRelease(local,electronFetcher(net));
+    result=await checkRelease(local,electronFetcher(net),process.arch,{platform:process.platform,language:prefs.language});
     updateStatus=result.limited?'limited':result.status;
   } catch(error) {
     updateStatus=error?.limited?'limited':'failed';
@@ -223,9 +243,9 @@ async function performUpdateCheck(startup) {
     if(manual){
       const message=updateError(error);
       notice(message);
-      const {response}=await dialog.showMessageBox(win,{type:'warning',title:'检查更新失败',
-        message,detail:'可以打开 GitHub 发布页手动查看。',
-        buttons:['打开发布页','关闭'],defaultId:1,cancelId:1,noLink:true});
+      const {response}=await dialog.showMessageBox(win,{type:'warning',title:t('检查更新失败'),
+        message:t(message),detail:t('可以打开 GitHub 发布页手动查看。'),
+        buttons:[t('打开发布页'),t('关闭')],defaultId:1,cancelId:1,noLink:true});
       if(response===0)await shell.openExternal(RELEASES);
     }
     if(startup&&!error?.limited&&(error?.retryable||!(error instanceof UserError)))scheduleUpdateRetry();
@@ -235,8 +255,8 @@ async function performUpdateCheck(startup) {
   if(quitting)return;
   if(result.status==='partial'){
     if(manual){
-      const {response}=await dialog.showMessageBox(win,{type:'warning',message:result.summary,
-        buttons:['打开发布页','关闭'],defaultId:1,cancelId:1});
+      const {response}=await dialog.showMessageBox(win,{type:'warning',message:t(result.summary),
+        buttons:[t('打开发布页'),t('关闭')],defaultId:1,cancelId:1});
       if(response===0)await shell.openExternal(RELEASES);
     }
     if(startup&&result.retryable&&!result.limited)scheduleUpdateRetry();
@@ -246,23 +266,24 @@ async function performUpdateCheck(startup) {
     if(manual){
       notice(result.latest?'没有更高的新版本':'GitHub 暂无可检查的发布包');
       await dialog.showMessageBox(win,{type:'info',message:result.latest
-        ?`当前版本 ${local}，GitHub 最新发布版本 ${result.latest}。没有更高的新版本。`
-        :`当前版本 ${local}，GitHub 暂无可检查的发布包。`});
+        ?t('当前版本 {local}，GitHub 最新发布版本 {latest}。没有更高的新版本。',{local,latest:result.latest})
+        :t('当前版本 {local}，GitHub 暂无可检查的发布包。',{local})});
     }
     return;
   }
   let ignored='';try{ignored=JSON.parse(fs.readFileSync(updatePreferencesFile,'utf8')).ignoredVersion;}catch{}
   if(!manual&&ignored===result.latest)return;
-  if(manual)notice('已发现新版本 '+result.latest);
+  if(manual)notice('已发现新版本 {version}',undefined,{version:result.latest});
   const automatic=installedBundle();
-  const hint=automatic?'将下载并校验对应架构的 DMG，完成后自动重启并保留个人设置。':
+  const hint=process.platform==='linux'?
+    t('请下载 {archive}，校验后解压到新目录并运行 install.sh。保留原设置。',{archive:assetName(result.latest,process.arch,'linux')}):automatic?'将下载并校验对应架构的 DMG，完成后自动重启并保留个人设置。':
     app.isPackaged?'请在发布页下载对应架构的 DMG，打开后选择安装位置。':
     '请选择 bjut-yanxiaobei-macos.zip，完整解压并重新安装依赖。也可以使用 DMG 或重新构建应用。';
   const buttons=automatic?['立即更新','打开发布页','忽略此版本','暂时忽略']:['前往更新','忽略此版本','暂时忽略'];
-  const {response}=await dialog.showMessageBox(win,{type:'info',title:'燕小北发现新版本',
-    message:`当前版本 ${local} → 最新版本 ${result.latest}`,
-    detail:'更新内容：\n'+result.summary+'\n\n'+hint,
-    buttons,defaultId:0,cancelId:buttons.length-1,noLink:true});
+  const {response}=await dialog.showMessageBox(win,{type:'info',title:t('燕小北发现新版本'),
+    message:t('当前版本 {local} → 最新版本 {latest}',{local,latest:result.latest}),
+    detail:t('更新内容：')+'\n'+result.summary+'\n\n'+t(hint),
+    buttons:buttons.map(text=>t(text)),defaultId:0,cancelId:buttons.length-1,noLink:true});
   if(quitting)return;
   if(automatic&&response===0)return applyUpdate(result);
   if(response===buttons.length-3)await shell.openExternal(result.link);
@@ -275,18 +296,19 @@ async function showDiagnostics() {
     while(!quitting){
       let writable=true;
       try{fs.accessSync(dataRoot,fs.constants.W_OK);}catch{writable=false;}
-      let login;
+      let login=linuxHost?.loginEnabled();
       if(installedBundle())try{
         const info=app.getLoginItemSettings();
         login=info.status==='requires-approval'?'approval':info.openAtLogin;
       }catch{}
-      const report=diagnosticReport({version:local,node:process.versions.node,
-        installed:installedBundle(),follow:prefs.followCodex,login,
-        packaged:app.isPackaged,demo,appFound:!demo&&!!codexApp(),running:watchError?null:codexWasRunning,writable,
+      const report=diagnosticReport({version:local,node:process.versions.node,language:prefs.language,platform:process.platform,
+        installed:linuxHost?linuxHost.installedPath===process.execPath:installedBundle(),follow:prefs.followCodex,login,
+        packaged:app.isPackaged,demo,appFound:!demo&&!!(linuxHost?linuxHost.desktop(prefs):codexApp()),
+        cliFound:!demo&&!!(linuxHost?linuxHost.cli(prefs):macCli()),running:watchError?null:codexWasRunning,writable,
         alive:!!bridge,...state,update:updateStatus});
-      const {response}=await dialog.showMessageBox({type:'info',title:'燕小北 · 运行诊断',message:'燕小北 · 运行诊断',
-        detail:report+'\n\n仅在本机检测，不上传数据。报告不含路径、账号、任务内容和原始错误。',
-        buttons:['复制诊断报告','重新检测','关闭'],defaultId:2,cancelId:2,noLink:true});
+      const {response}=await dialog.showMessageBox({type:'info',title:t('燕小北 · 运行诊断'),message:t('燕小北 · 运行诊断'),
+        detail:report+'\n\n'+t('仅在本机检测，不上传数据。报告不含路径、账号、任务内容和原始错误。'),
+        buttons:[t('复制诊断报告'),t('重新检测'),t('关闭')],defaultId:2,cancelId:2,noLink:true});
       if(response===1)continue;
       if(response===0){
         try{clipboard.writeText(report);notice('已复制诊断报告');}
@@ -304,26 +326,49 @@ function save() {
     fs.mkdirSync(dataRoot,{recursive:true});settings.save(prefs);lastSettings=text;
   }catch(error){notice(actionError(error,'设置未保存，请检查本地配置目录的写入权限。'));}
 }
+function taskTitle(task){
+  const n=String(task.id).slice(-6);
+  if(task.title==='任务 '+n)return t('任务 {n}',{n});
+  if(task.title==='Codex 任务 '+n)return t('Codex 任务 {n}',{n});
+  return demo&&task.title==='检查桌宠状态与界面'?t(task.title):task.title;
+}
 function packet() {
   const now=Date.now();
   const pet=safeSnapshot(state.pet,now,demo||!!bridge);
-  if(prefs.hideTaskTitles&&pet.tasks?.length)pet.tasks=pet.tasks.map((task,index)=>({...task,title:'任务 '+(index+1)}));
+  if((prefs.hideTaskTitles||prefs.language==='en')&&pet.tasks?.length)pet.tasks=pet.tasks.map((task,index)=>({...task,title:prefs.hideTaskTitles?t('任务 {n}',{n:index+1}):taskTitle(task)}));
   if(toast&&(toast.until<=now||toast.taskId&&!pet.counts))toast=null;
-  return {pet,quota:state.quota,error:state.error,
-    preferences:{quotaVisible:prefs.quotaVisible,tasksVisible:prefs.tasksVisible,scale:prefs.scale},toast,demo,dragState:drag?.animation};
+  return {pet,quota:state.quota,error:state.error?{...state.error,message:t(state.error.message)}:null,
+    preferences:{language:prefs.language,quotaVisible:prefs.quotaVisible,tasksVisible:prefs.tasksVisible,scale:prefs.scale},toast,demo,dragState:drag?.animation};
 }
 function broadcast() {
   const current=packet();
-  if(lastPacket&&lastPacket.toast===current.toast&&lastPacket.error===current.error&&lastPacket.quota===current.quota&&
-     lastPacket.dragState===current.dragState&&lastPacket.preferences.quotaVisible===prefs.quotaVisible&&
+  if(lastPacket&&lastPacket.toast===current.toast&&lastPacket.error?.scope===current.error?.scope&&lastPacket.error?.message===current.error?.message&&lastPacket.quota===current.quota&&
+     lastPacket.dragState===current.dragState&&lastPacket.preferences.language===prefs.language&&lastPacket.preferences.quotaVisible===prefs.quotaVisible&&
      lastPacket.preferences.tasksVisible===prefs.tasksVisible&&lastPacket.preferences.scale===prefs.scale&&
      samePetView(lastPacket.pet,current.pet))return;
   lastPacket=current;
   if(win&&!win.isDestroyed())win.webContents.send('pet:state',current);
-  const tooltip='燕小北 · '+current.pet.label+quotaTooltip(state.quota);
+  const tooltip=t('燕小北')+' · '+t(current.pet.label)+quotaTooltip(state.quota,prefs.language);
   if(tray&&tooltip!==lastTooltip){tray.setToolTip(tooltip);lastTooltip=tooltip;}
 }
-function notice(text,taskId) { toast={text:String(text).slice(0,160),until:Date.now()+7000,taskId}; broadcast(); }
+// Keep the source out of IPC. A language change redraws an existing notice
+// without extending its deadline or retriggering a system notification.
+const noticeSource=new WeakMap();
+function translatedNotice(source,taskId,until) {
+  const item={text:String(t(source.text,source.values)).slice(0,160),until,taskId};
+  noticeSource.set(item,source);
+  return item;
+}
+function notice(text,taskId,values) {
+  toast=translatedNotice({text,values},taskId,Date.now()+7000);
+  broadcast();
+}
+function setLanguage(language) {
+  if(!['en','zh-CN'].includes(language)||prefs.language===language)return;
+  prefs.language=language;
+  if(toast&&noticeSource.has(toast))toast=translatedNotice(noticeSource.get(toast),toast.taskId,toast.until);
+  save();broadcast();rebuildMenus();
+}
 function boundsFor(size) {
   const old=win?win.getBounds():{x:prefs.x,y:prefs.y,...size};
   const display=Number.isFinite(old.x)&&Number.isFinite(old.y)?screen.getDisplayMatching({...old,...size}):screen.getPrimaryDisplay();
@@ -338,9 +383,29 @@ function codexApp() {
   const candidates=[prefs.codexApp,process.env.CODEX_APP_PATH,'/Applications/Codex.app',path.join(os.homedir(),'Applications','Codex.app'),'/Applications/ChatGPT.app',path.join(os.homedir(),'Applications','ChatGPT.app')];
   return candidates.find(p=>p&&p.endsWith('.app')&&fs.existsSync(p)) || null;
 }
+function macCli(){
+  const env={...process.env};
+  if(prefs.codexExecutable)env.CODEX_EXE=prefs.codexExecutable;
+  if(prefs.codexApp)env.CODEX_APP_PATH=prefs.codexApp;
+  const {macCodexCandidates}=require(path.join(runtime,'platform-paths.js'));
+  const candidates=macCodexCandidates(env,os.homedir());
+  for(const dir of (env.PATH||'').split(path.delimiter)){
+    if(path.isAbsolute(dir))candidates.push(path.join(dir,'codex'));
+  }
+  return candidates.find(file=>{
+    if(!path.isAbsolute(file)||!fs.existsSync(file))return false;
+    try{fs.accessSync(file,fs.constants.X_OK);return fs.statSync(file).isFile();}catch{return false;}
+  });
+}
 async function openCodex() {
   if(demo) return notice('演示模式：不会打开真实 Codex');
-  const target=codexApp(); if(!target) throw new UserError('未找到 Codex.app，请从右键菜单选择你的 Codex 应用。');
+  if(linuxHost){
+    const host=linuxHost.desktop(prefs);
+    if(!host)throw new UserError('未找到桌面应用，请通过终端启动 Codex CLI');
+    return linuxHost.launch(host);
+  }
+  const target=codexApp();
+  if(!target)throw new UserError(macCli()?'未找到桌面应用，请通过终端启动 Codex CLI':'未找到 Codex，请从菜单选择 CLI 或桌面程序');
   // Activate the existing app, never navigate to a new task/home URL.
   try{await execute('/usr/bin/open',['-a',target]);}
   catch{throw new UserError('无法打开 Codex，请从菜单重新选择应用。');}
@@ -349,6 +414,7 @@ async function openTask(id) {
   if(!packet().pet.tasks?.some(task=>task.id===id)) throw new UserError('任务已不在当前活动列表中，请刷新后再试。');
   const uri=threadURI(id);
   if(demo) return notice('演示模式：不会打开真实任务');
+  if(!(linuxHost?linuxHost.desktop(prefs):codexApp()))throw new UserError('任务跳转需要 Codex 桌面端，请在终端查看会话。');
   await shell.openExternal(uri);
 }
 async function openGuide() {
@@ -358,15 +424,22 @@ async function openGuide() {
 }
 async function choose(kind) {
   if(demo) return notice('演示模式不会改变本机配置');
-  const chosen=await dialog.showOpenDialog(win,{title:kind==='app'?'选择 Codex.app':'选择 Codex CLI 可执行文件',
-    properties:kind==='app'?['openFile','openDirectory']:['openFile']});
+  const chosen=await dialog.showOpenDialog(win,{title:t(kind==='app'?(linuxHost?'选择 Codex 桌面程序':'选择 Codex.app'):'选择 Codex CLI 可执行文件'),
+    properties:kind==='app'&&!linuxHost?['openFile','openDirectory']:['openFile']});
   if(chosen.canceled) return;
   const selected=chosen.filePaths[0];
-  if(kind==='app') { if(!selected.endsWith('.app')) throw new UserError('请选择 .app 应用包');prefs.codexApp=selected; }
+  if(linuxHost){
+    if(!linuxHost.executable(selected))throw new UserError('请选择可执行文件');
+    prefs[kind==='app'?'codexApp':'codexExecutable']=selected;
+  }else if(kind==='app') { if(!selected.endsWith('.app')) throw new UserError('请选择 .app 应用包');prefs.codexApp=selected; }
   else { fs.accessSync(selected,fs.constants.X_OK); if(!fs.statSync(selected).isFile()) throw new UserError('请选择可执行文件');prefs.codexExecutable=selected; }
   notice('路径已更新，正在重新连接');save();await restartBridge();
 }
 async function loginToggle() {
+  if(linuxHost){
+    prefs.launchAtLogin=linuxHost.toggleLogin();save();rebuildMenus();
+    return notice(prefs.launchAtLogin?'已设置登录时启动；请重登录验证':'登录启动已关闭');
+  }
   if(!installedBundle()) return notice('请先安装燕小北');
   await maintenance.bound(maintenance.current,local,dataRoot,activeInstallation);
   const enabled=app.getLoginItemSettings().openAtLogin;
@@ -396,6 +469,8 @@ function toggleTaskTitles(){
 function rebuildMenus() {
   const template=[
     {label:'BJUT 燕小北 · 个人制作',enabled:false},
+    {label:'语言 / Language',submenu:[['zh-CN','简体中文'],['en','English']].map(([language,label])=>({
+      type:'radio',label,checked:prefs.language===language,click:()=>setLanguage(language)}))},
     {label:'显示桌宠 / 找回位置',click:()=>{win.show();layout();}},
     {label:'打开 Codex（保留原页面）',click:menuClick(openCodex)},
     {type:'separator'},
@@ -405,6 +480,7 @@ function rebuildMenus() {
     {label:'桌宠缩放',submenu:[80,100,120].map(scale=>({label:scale+'%',type:'radio',checked:prefs.scale===scale,
       click:()=>{if(prefs.scale!==scale){prefs.scale=scale;layout();}}}))},
     {label:'跟随 Codex 显示',type:'checkbox',checked:prefs.followCodex,enabled:!demo,click:toggleFollowCodex},
+    linuxHost?{label:'登录时启动',type:'checkbox',checked:linuxHost.loginEnabled(),enabled:!demo&&linuxHost.installedPath===process.execPath,click:menuClick(loginToggle)}:
     {label:'登录时启动（安装的 .app）',type:'checkbox',checked:installedBundle()&&app.getLoginItemSettings().openAtLogin,enabled:installedBundle(),click:menuClick(loginToggle)},
     {label:'系统完成通知',type:'checkbox',checked:prefs.notify,enabled:!demo,click:()=>{prefs.notify=!prefs.notify;save();}},
     {type:'separator'},
@@ -422,8 +498,9 @@ function rebuildMenus() {
     ...(installedBundle()?[{label:'卸载燕小北…',enabled:!downloadController,click:menuClick(uninstallApp)}]:[]),
     {label:'关闭桌宠',click:()=>app.quit()},
   ];
+  for(const item of template)if(item.label)item.label=t(item.label);
   const menu=Menu.buildFromTemplate(template); tray?.setContextMenu(menu);
-  Menu.setApplicationMenu(Menu.buildFromTemplate([{label:'燕小北',submenu:template}]));
+  Menu.setApplicationMenu(Menu.buildFromTemplate([{label:t('燕小北'),submenu:template}]));
   return menu;
 }
 function finishRefresh(){
@@ -502,9 +579,10 @@ function receive(payload) {
        (state.error?.scope==='bridge'&&payload.bridgeConnected)||
        (state.error?.scope==='threads'&&payload.bridgeConnected&&!payload.threadsError))state.error=quotaError;
     if(completed) {
-      notice(prefs.hideTaskTitles?'任务已完成':'已完成 · '+completed.title,completed.id);
-      if(prefs.notify&&Notification.isSupported())new Notification({title:'燕小北 · 任务完成',
-        body:prefs.hideTaskTitles?'请在 Codex 查看结果':String(completed.title).slice(0,100),silent:true}).show();
+      if(prefs.hideTaskTitles)notice('任务已完成',completed.id);
+      else notice('已完成 · {title}',completed.id,{title:taskTitle(completed)});
+      if(prefs.notify&&Notification.isSupported())new Notification({title:t('燕小北 · 任务完成'),
+        body:prefs.hideTaskTitles?t('请在 Codex 查看结果'):String(taskTitle(completed)).slice(0,100),silent:true}).show();
     }
   } else if(payload.type==='snapshot') {
     lastSnapshotAt=Date.now();
@@ -536,11 +614,11 @@ function scheduleBridgeRestart() {
 function startBridge() {
   const env={...process.env,YANXIAOBEI_DATA_DIR:dataRoot};
   for(const [setting,key] of [['codexExecutable','CODEX_EXE'],['codexApp','CODEX_APP_PATH'],['codexHome','CODEX_HOME'],['logRoot','CODEX_LOG_DIR']]) if(prefs[setting])env[key]=prefs[setting];
+  if(linuxHost)env.CODEX_EXE=linuxHost.cli(prefs)||'';
   env.PATH=[path.join(os.homedir(),'.local','bin'),'/opt/homebrew/bin','/usr/local/bin',env.PATH||'/usr/bin:/bin'].join(path.delimiter);
-  const runtime=app.isPackaged?path.join(process.resourcesPath,'runtime'):path.join(root,'runtime');
   let child;
   try{
-    child=utilityProcess.fork(path.join(runtime,'quota-bridge.js'),[],{env,cwd:runtime,stdio:'ignore',serviceName:'燕小北数据桥'});
+    child=utilityProcess.fork(path.join(runtime,'quota-bridge.js'),[],{env,cwd:runtime,stdio:'ignore',serviceName:t('燕小北数据桥')});
   }catch{
     state.error={scope:'bridge',message:'数据桥启动失败，正在重试。请检查安装包是否完整'};
     broadcast();scheduleBridgeRestart();return;
@@ -561,15 +639,42 @@ function restartBridge() {
   if(!restartPromise)restartPromise=stopBridge().then(()=>{if(!quitting)startBridge();}).finally(()=>{restartPromise=null;});
   return restartPromise;
 }
+// Terminal sessions can be short-lived. Keep the pet available for the next
+// session while preserving the original macOS desktop exit behavior.
+async function followSession(host){
+  const cli=host?null:linuxHost?linuxHost.cli(prefs):macCli();
+  if(!host&&!cli){
+    if(codexWasRunning!=='missing'){
+      win.showInactive();notice('未找到 Codex，请从菜单选择 CLI 或桌面程序');codexWasRunning='missing';
+    }
+    return;
+  }
+  const flags=linuxHost?['-u']:['-xww','-U'];
+  const listing=await execute('/bin/ps',[...flags,String(process.getuid()),'-o','pid=,ppid=,comm=']);
+  if(quitting)return;
+  const running=linuxHost?linuxHost.isRunning(listing,process.pid,host):macCliRunning(listing,process.pid,cli);
+  if(prefs.followCodex&&(running!==codexWasRunning||watchError)){
+    const login=linuxHost?process.argv.includes('--follow-login'):openedAtLogin;
+    if(running)win.showInactive();
+    else if(codexWasRunning===true||login)win.hide();
+    else if(!host&&(codexWasRunning===null||codexWasRunning==='missing'))notice('已找到 Codex CLI，可在终端启动。任务跳转需要桌面端。');
+  }
+  codexWasRunning=running;watchError=false;
+}
 async function checkCodex() {
   if(demo||watching||quitting)return;
   watching=true;
   try {
+    if(linuxHost){await followSession(linuxHost.desktop(prefs));return;}
     const target=codexApp();
     if(!target){
-      if(codexWasRunning!=='missing'){win.showInactive();notice('未找到 Codex.app；请从菜单选择 Codex 应用');codexWasRunning='missing';}
+      if(!followingMacCli){codexWasRunning=null;followingMacCli=true;}
+      await followSession(null);
       return;
     }
+    // A CLI session ending while a desktop host is being installed is not a
+    // desktop quit event. Start tracking the newly found app independently.
+    if(followingMacCli){followingMacCli=false;codexWasRunning=null;}
     const listing=await execute('/bin/ps',['-axo','comm=']);
     if(quitting)return;
     const recovered=watchError;
@@ -707,6 +812,42 @@ async function smokeTest() {
       throw new Error('Panel clipping: '+q+','+t+' '+JSON.stringify(result));
     if(scale===100)report.layouts.push([q,t]);else report.scaledLayouts.push([scale,q,t]);
   }
+  // Exercise the real renderer and its translated labels at every supported
+  // scale. User titles are ellipsized by design, with the full text on hover.
+  report.englishLayouts=[];
+  const longTitle='Review project settings and preserve the original task title '.repeat(5);
+  state.pet={...original,label:'需要确认',petState:'waiting',fetchedAt:Date.now()/1000,
+    tasks:[{...many[0],title:longTitle,label:'需要确认',state:'waiting'}],
+    counts:{total:499,running:120,waiting:130,ready:140,failed:109}};
+  state.quota={...dualQuota,primary:null,proWeeklyOnly:true,resetCredits:{availableCount:999}};
+  state.error={scope:'quota',message:'额度查询过于频繁，请稍后重试'};
+  toast=null;
+  setLanguage('en');
+  for(const scale of [80,120,100]){
+    prefs.scale=scale;layout();
+    const {width,height}=sizeFor(prefs);
+    const result=await win.webContents.executeJavaScript(`(async()=>{
+      for(let i=0;i<60;i++){
+        if(document.documentElement.lang==='en'&&Math.abs(innerWidth-${width})<=1&&Math.abs(innerHeight-${height})<=1)break;
+        await new Promise(resolve=>setTimeout(resolve,50));
+      }
+      const ids=['summary','state-label','caption','pro-weekly-note','quota-status','reset','week-value','week-time'];
+      const clipped=ids.filter(id=>{
+        const el=document.getElementById(id);
+        const box=el.getBoundingClientRect();
+        return !box.width||box.right>innerWidth+1||box.bottom>innerHeight+1||el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1;
+      });
+      const row=document.querySelector('.task');
+      const text=document.querySelector('#shell').innerText;
+      return {clipped,english:document.documentElement.lang==='en'&&text.includes('Needs approval')&&
+        text.includes('No 5H cap')&&text.includes('50% left')&&!/[一-龥]/.test(text),
+        intact:row?.title===${JSON.stringify(longTitle+' · Needs approval')}};
+    })()`);
+    if(!result.english||!result.intact||result.clipped.length)throw new Error('English layout '+scale+'% '+JSON.stringify(result));
+    report.englishLayouts.push(scale);
+  }
+  state.quota=dualQuota;state.error=null;
+  setLanguage('zh-CN');
   state.pet={...original,fetchedAt:Date.now()/1000};toast=null;broadcast();
   await new Promise(resolve=>setTimeout(resolve,100));
   const shot=await win.webContents.capturePage();
@@ -720,24 +861,34 @@ else {
   if(smoke)console.log('Smoke: loaded '+(app.isPackaged?'packaged':'source')+' entry and updater');
   app.on('second-instance',()=>{win?.show();win?.focus();});
   app.whenReady().then(async()=>{
-    if(process.platform!=='darwin'&&!demo) {dialog.showErrorBox('macOS 版本','Windows 请使用 windows-companion；开发预览可使用 --demo。');app.quit();return;}
+    if(process.platform!=='darwin'&&!linuxHost&&!demo) {dialog.showErrorBox(t('macOS 版本'),t('Windows 请使用 windows-companion；开发预览可使用 --demo。'));app.quit();return;}
     fs.mkdirSync(dataRoot,{recursive:true});
+    if(packagedMac)prefs.language=settings.load().value.language;
     if(await offerInstall())return;
     let settingsStatus='demo';
     const checkSettings=smoke&&process.argv.includes('--verify-preferences')&&!!process.env.YANXIAOBEI_DATA_DIR;
-    if(checkSettings&&app.isPackaged&&process.argv.includes('--verify-installation')){
+    if(!linuxHost&&checkSettings&&app.isPackaged&&process.argv.includes('--verify-installation')){
       await maintenance.bound(maintenance.current,local,dataRoot);
     }
     if(!demo||checkSettings){
       let previousLogin=false;
-      if(!demo)try{previousLogin=!!app.getLoginItemSettings().openAtLogin;}catch{}
+      if(!demo)try{
+        if(linuxHost)previousLogin=linuxHost.loginEnabled();
+        else{
+          const info=app.getLoginItemSettings();
+          previousLogin=!!info.openAtLogin;openedAtLogin=!!info.wasOpenedAtLogin;
+        }
+      }catch{}
       const loaded=settings.load(previousLogin);
       settingsStatus=loaded.status;prefs=loaded.value;
+      if(linuxHost&&!demo)prefs.launchAtLogin=previousLogin;
+      const picked=installLanguage||process.argv.find(arg=>/^--pet-language=(en|zh-CN)$/.test(arg))?.split('=')[1];
+      if(!demo&&picked)prefs.language=picked;
       if(settingsStatus==='new'&&installedBundle()){
         try{app.setLoginItemSettings({openAtLogin:true});prefs.launchAtLogin=!!app.getLoginItemSettings().openAtLogin;}
         catch{prefs.launchAtLogin=false;}
       }
-      if(settingsStatus==='new')save();
+      if(settingsStatus==='new'||(!demo&&picked&&settingsStatus!=='blocked'))save();
       else lastSettings=JSON.stringify(prefs,null,2)+'\n';
     }
     protocol.handle('pet',request=>{
@@ -750,7 +901,7 @@ else {
       }catch{return new Response('Not found',{status:404});}
     });
     win=new BrowserWindow({...boundsFor(sizeFor(prefs)),show:false,frame:false,transparent:true,hasShadow:false,resizable:false,
-      skipTaskbar:true,alwaysOnTop:true,title:'BJUT 燕小北 · macOS',webPreferences:{preload:path.join(root,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
+      skipTaskbar:true,alwaysOnTop:true,title:linuxHost?t('燕小北')+' · Linux':t('BJUT 燕小北 · macOS'),webPreferences:{preload:path.join(root,'preload.cjs'),contextIsolation:true,sandbox:true,nodeIntegration:false,webSecurity:true,backgroundThrottling:false}});
     win.setAlwaysOnTop(true,'floating');win.setVisibleOnAllWorkspaces(true,{visibleOnFullScreen:true});
     win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     win.webContents.on('will-navigate',event=>event.preventDefault());
@@ -790,14 +941,14 @@ else {
     if(demo){demoState();demoTimer=setInterval(demoState,4000);}else startBridge();
     if(settingsStatus==='blocked')notice('无法读取个人设置，已保留原文件。请检查配置目录后重新启动。');
     if(settingsStatus==='recovered')notice('已从上一次有效备份读取设置，原文件已保留。');
-    if(stageName&&(installedBundle()||smoke&&app.isPackaged)){
+    if(!linuxHost&&stageName&&(installedBundle()||smoke&&app.isPackaged)){
       if(!smoke)await maintenance.bound(maintenance.current,local,dataRoot,activeInstallation);
       await maintenance.acknowledge(maintenance.current,stageName,local,[path.dirname(maintenance.current)]);
-      if(!smoke)notice('燕小北已更新到 '+local);
+      if(!smoke)notice('燕小北已更新到 {version}',undefined,{version:local});
     }else if(!demo&&!smoke)setTimeout(()=>{if(!updateStatus)checkUpdates(false);},1500);
     heartbeat=setInterval(broadcast,1000);watcher=setInterval(checkCodex,1000);checkCodex();
     if(smoke) await smokeTest();
-  }).catch(error=>{if(smoke||process.argv.some(arg=>arg.startsWith('--yanxiaobei-updated='))){console.error(error);app.exit(1);}else {dialog.showErrorBox('燕小北启动失败',actionError(error,'请重新安装完整应用或检查源码依赖。'));app.quit();}});
+  }).catch(error=>{if(smoke||process.argv.some(arg=>arg.startsWith('--yanxiaobei-updated='))){console.error(error);app.exit(1);}else {dialog.showErrorBox(t('燕小北启动失败'),t(actionError(error,'请重新安装完整应用或检查源码依赖。')));app.quit();}});
   app.on('activate',()=>win?.show());
   app.on('window-all-closed',()=>app.quit());
   app.on('before-quit',event=>{

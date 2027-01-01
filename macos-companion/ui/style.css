@@ -14,3 +14,11 @@
 #shell.scale-small{transform:scale(.8)}
 #shell.scale-large{transform:scale(1.2)}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+/* English labels fit the same 410px window at every supported zoom. */
+:lang(en) #summary{font-size:10px;gap:2px;font-family:Arial,Helvetica,sans-serif}
+:lang(en) #pro-weekly-note{gap:4px;padding-inline:5px}
+:lang(en) #pro-weekly-note strong{font-size:11px}
+:lang(en) #quota-status{white-space:normal;line-height:12px;max-height:24px;overflow-wrap:anywhere}
+:lang(en) #reset{padding-inline:6px;flex-shrink:0}
+:lang(en) #toast{overflow-wrap:anywhere;line-height:15px;max-height:94px}
+:lang(en) .pet-only #toast{max-height:166px}

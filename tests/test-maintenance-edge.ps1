@@ -12,6 +12,7 @@ function New-Fixture([string]$name){
     Copy-Item -LiteralPath (Join-Path $repoRoot 'windows-companion\Runtime.ps1') -Destination (Join-Path $root 'windows-companion')
     return $root
 }
+$oldDataOverride=$env:YANXIAOBEI_DATA_DIR
 $uninstaller=Join-Path $repoRoot 'windows-companion\Uninstaller.ps1'
 $oldLocation=Get-Location; $oldNative=[Environment]::CurrentDirectory
 Add-Type -TypeDefinition @'
@@ -24,6 +25,7 @@ public static class UninstallDirectoryLock {
 }
 '@
 try{
+    $env:YANXIAOBEI_DATA_DIR=Join-Path $testRoot 'fixture\BJUT-YanXiaoBei'
     $query=New-Fixture 'query'
     $runtime='function Get-CompanionNode { return '''+$node.Replace("'","''")+''' }'
     [IO.File]::WriteAllText((Join-Path $query 'windows-companion\Runtime.ps1'),$runtime,[Text.UTF8Encoding]::new($true))
@@ -47,6 +49,24 @@ try{
         try{& (Join-Path $repoRoot 'windows-companion\Updater.ps1') -InstallRoot $query -NonInteractive -NoRestart|Out-Null}catch{$failed=$true}
         Assert $failed 'Invalid checker output was reported as current'
     }
+    # The detached updater and uninstaller must honor the same preference even
+    # without the full application UI. Never consult the real user profile.
+    $englishData=Join-Path $testRoot 'english-data\BJUT-YanXiaoBei'
+    $null=[IO.Directory]::CreateDirectory($englishData)
+    $pref=Join-Path $englishData 'ui-settings.json'
+    [IO.File]::WriteAllText($pref,'{"language":"en","futurePref":3}')
+    $english=New-Fixture 'English'
+    $env:YANXIAOBEI_DATA_DIR=$englishData
+    [IO.File]::WriteAllText((Join-Path $english 'windows-companion\update-check.js'),'console.log(JSON.stringify({status:process.env.YANXIAOBEI_LANGUAGE === "en" ? "current" : "error"}))')
+    $output=& (Join-Path $repoRoot 'windows-companion\Updater.ps1') -InstallRoot $english -NonInteractive -NoRestart
+    Assert ($output -match 'up to date') 'Detached updater did not apply English'
+    $env:YANXIAOBEI_DATA_DIR=Join-Path $testRoot 'fixture\BJUT-YanXiaoBei'
+    $output=& $uninstaller -InstallRoot $english -Mode Keep -NonInteractive -DataDirectory $englishData -StartupDirectory (Join-Path $testRoot 'startup')
+    Assert ($output -match 'Settings and cache kept' -and [IO.File]::ReadAllText($pref) -ceq '{"language":"en","futurePref":3}') 'Uninstaller did not use English or preserve the profile'
+    $reason=''
+    try { & (Join-Path $repoRoot 'scripts\Repair-Legacy.ps1') -InstallRoot $english -Language en -NonInteractive -NoRestart }
+    catch { $reason=$_.Exception.Message }
+    Assert ($reason -match 'Extract the complete legacy repair package|VERSION.txt is missing') 'English legacy repair guidance missing'
     $cwd=New-Fixture 'cwd (1)'
     Set-Location -LiteralPath (Join-Path $cwd 'windows-companion');[Environment]::CurrentDirectory=(Get-Location).Path
     & $uninstaller -InstallRoot $cwd -Mode Keep -NonInteractive -StartupDirectory (Join-Path $testRoot 'startup')|Out-Null
@@ -149,6 +169,7 @@ try{
     Assert (-not(Test-Path -LiteralPath $data)) 'Retry failed to clear settings'
     'PASS: checker error/current/ahead/no-release/invalid JSON/exit status, uninstall cwd, Git guards, mixed package and locked-file retry'
 }finally{
+    $env:YANXIAOBEI_DATA_DIR=$oldDataOverride
     Set-Location -LiteralPath $oldLocation.Path;[Environment]::CurrentDirectory=$oldNative
     if(Test-Path -LiteralPath $testRoot){Remove-Item -LiteralPath $testRoot -Recurse -Force}
 }

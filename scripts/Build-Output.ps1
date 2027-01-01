@@ -34,7 +34,7 @@ function Remove-YxbBuildWork([string]$Parent, [string]$Work, [string]$Id,
 function Invoke-YxbBuild {
     param(
         [string]$Repository, [string]$Version,
-        [ValidateSet('windows','legacy','unpacked')][string]$Kind,
+        [ValidateSet('windows','windows-arm64','legacy','unpacked','unpacked-arm64')][string]$Kind,
         [string]$Destination, [scriptblock]$BuildAction
     )
     if (!$Destination) { $Destination = Join-Path $Repository ".test-output/build/$Version/$Kind" }
@@ -76,4 +76,17 @@ function Invoke-YxbBuild {
     } finally {
         Remove-YxbBuildWork $parent $work $id
     }
+}
+
+function Assert-YxbMachine([string]$File, [string]$Arch) {
+    $stream = [IO.BinaryReader]::new([IO.File]::OpenRead($File))
+    try {
+        if ($stream.ReadUInt16() -ne 0x5a4d) { throw "Invalid executable: $File" }
+        $stream.BaseStream.Position = 60
+        $stream.BaseStream.Position = $stream.ReadUInt32()
+        $machine = if ($Arch -eq 'arm64') { 0xaa64 } else { 0x8664 }
+        if ($stream.ReadUInt32() -ne 0x4550 -or $stream.ReadUInt16() -ne $machine) {
+            throw "Expected a $Arch executable: $File"
+        }
+    } finally { $stream.Dispose() }
 }

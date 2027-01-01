@@ -76,6 +76,15 @@ jobs:
           node ../tests/test-pet-bridge.js
           node --test ../tests/test-bridge-modules.cjs ../tests/test-source-audit.cjs ../tests/test-release-assets.cjs ../tests/test-release-version.cjs
           node ../scripts/Audit-Source.cjs
+      - name: Verify the native Codex CLI bridge with an empty profile
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit @openai/codex@0.180.0
+          export CODEX_HOME="$RUNNER_TEMP/codex-home"
+          export CODEX_EXE="$RUNNER_TEMP/cli/node_modules/.bin/codex"
+          mkdir -m 700 "$CODEX_HOME"
+          "$CODEX_EXE" --version
+          node ../tests/test-native-bridge.cjs
       - name: Syntax-check source commands
         run: |
           zsh -n Start.command

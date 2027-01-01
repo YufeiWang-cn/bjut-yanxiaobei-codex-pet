@@ -1,5 +1,6 @@
 ﻿$ErrorActionPreference = 'Stop'
 $appRoot = Join-Path $PSScriptRoot '..\windows-companion'
+. (Join-Path $appRoot 'Runtime.ps1')
 . (Join-Path $appRoot 'CodexDesktop.ps1')
 function Assert($condition, [string]$message) { if (-not $condition) { throw $message } }
 Initialize-CodexWindowApi

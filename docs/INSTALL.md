@@ -1,5 +1,7 @@
 # 安装与使用
 
+[English guide](BEGINNER.md#english)
+
 本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
 
 [返回首页](../README.md)
@@ -9,6 +11,10 @@
 第一次安装请先看 [零基础安装步骤](BEGINNER.md)，或双击解压根目录的 START-HERE.html。下面是补充细节，不要求普通用户先理解 PATH、CLI 或 PowerShell。
 
 ## 先选版本
+
+以下说明适用于带有语言菜单的构建。请以所选发布页实际列出的包和功能为准。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。
+
+Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
 
 本项目为个人制作。只想换 Codex 自带桌宠外观：选原生素材版；要同时看额度和任务，按系统选 Windows 或 macOS 增强版。三种版本互不依赖，不需要都安装。
 
@@ -62,10 +68,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 ## Windows EXE
 
-下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) 校验。程序适用于 Windows x64，内置 .NET 10 和 Node.js。安装、更新和卸载需系统提供 .NET Framework 4.8，更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
+下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) 校验。此处下载的是 x64 版，内置 .NET 10 和 Node.js。安装、更新和卸载需系统提供 .NET Framework 4.8，更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
 
 1. 保持 Codex 运行，右键关闭旧桌宠。脚本版自动更新仅替换脚本，切换到 EXE 时需要手动安装一次。
-2. **安装版**运行 `YanXiaoBei-0.3.2-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
+2. 以 x64 为例。**安装版**运行 `YanXiaoBei-0.3.2-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
 3. 位置、面板开关和跟随选择沿用同一用户的 `%LOCALAPPDATA%\BJUT-YanXiaoBei`。不必删除旧程序或清除设置。升级后请从右键菜单核实跟随选择和诊断中的版本号。
 4. 以后从右键选择“检查更新”，发现更高正式版后点“立即更新”。安装版和便携版都使用同一份 Setup 和 `SHA256SUMS.txt`，只更新各自的程序文件。不要用 `Update.vbs` 更新 EXE。
 5. 卸载安装版时，关闭桌宠后从 Windows“设置 → 应用 → 已安装的应用”中选择燕小北。默认保留个人设置。移走便携版前，若它正在跟随，请先取消跟随，等待至少 3 秒再关闭桌宠。
@@ -172,3 +178,18 @@ Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`。未�
 4. 混合源码包卸载只移除 Windows 核心和入口，保留其他平台目录与共享文档；Git 仓库或链接目录拒绝卸载。被占用的空目录会保留并提示，文件无法删除则明确报错且不清除设置；关闭占用程序后可重新执行。卸载不会回滚已删除的核心文件。
 
 以上操作不需要删除 `.codex` 目录，不应触碰其中的登录信息、任务或其他宠物。
+
+## Linux
+
+目标系统为 Ubuntu 22.04、24.04 和 Debian，架构为 x64、ARM64。需要 Python 3、X11 或 XWayland 图形会话、允许用户命名空间的 Electron 沙箱环境及能正常登录的 Codex CLI。无图形界面的服务器不能显示桌宠。不要为了启动桌宠关闭沙箱。
+
+[ChatGPT Linux 桌面版支持列表](https://learn.chatgpt.com/docs/linux/linux-app)包含 Ubuntu 24.04、Debian 13 等。Ubuntu 22.04 或没有兼容桌面客户端时可使用已登录的 CLI。在终端运行 `uname -m`，x86_64 选 x64，aarch64 选 arm64。
+
+- 对照同一构建的 .sha256 校验 .tar.gz，完整解压到新目录。打开该目录下的终端，便携运行用 `./yanxiaobei`，安装到当前用户目录用 `./install.sh --lang zh-CN`，英文用 `./install.sh --lang en`。
+- 在右键或托盘菜单中选择“选择 Codex CLI…”指定路径。安装版可勾选“登录时启动”。“跟随 Codex 显示”会观察桌面客户端或独立 CLI 进程。双击打开和跳转到具体会话需要桌面客户端支持。
+- 右键“检查更新”，有新版时点“前往更新”打开发布页。先退出桌宠，校验同架构新包，解压到新目录，再运行 `./install.sh`。便携版改从新目录启动。
+- 退出后运行 `~/.local/share/BJUT-YanXiaoBei/uninstall.sh` 卸载安装版。保留 `$XDG_CONFIG_HOME/BJUT-YanXiaoBei/linux.json`，默认在 `~/.config/BJUT-YanXiaoBei/linux.json`。便携版只需移除自己解压的目录。
+
+## Windows 7 SP1
+
+Windows 7 SP1 的 x86 和 x64 均无本地增强版。[Windows 7 已结束支持](https://learn.microsoft.com/lifecycle/products/windows-7)，[Node.js 22 的 Windows 运行条件](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)也不包含 Windows 7。若已有受管理的远程桌面环境，可以连接到兼容主机，在远端同一账户中登录 Codex 并启动燕小北。跟随、拖动、额度、任务和设置均在远端会话内生效。请勿把登录文件复制到旧电脑。

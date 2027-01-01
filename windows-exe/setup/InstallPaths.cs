@@ -11,7 +11,7 @@ internal sealed partial class Installation
     {
         path = Destination(path, Data, Startup, MenuLink, DesktopLink);
         if (isolated && !Contains(Path.GetFullPath(testRoot), path))
-            throw new IOException("测试目录越界。");
+            throw new IOException(UiText.Get("测试目录越界。"));
         return path;
     }
 
@@ -41,17 +41,17 @@ internal sealed partial class Installation
         using var key = Registry.CurrentUser.OpenSubKey(RegistryPath);
         string registered = Location(key);
         if (registered == null) return new Installation(testRoot, null, path, null, null);
-        if (!Same(Home, registered)) throw new IOException("安装记录已变化，请重新打开安装程序。");
+        if (!Same(Home, registered)) throw new IOException(UiText.Get("安装记录已变化，请重新打开安装程序。"));
         if (!Same(Home, path) && (Contains(path, Home) || Contains(Home, path)))
-            throw new IOException("请选择原安装目录以外的独立文件夹。");
+            throw new IOException(UiText.Get("请选择原安装目录以外的独立文件夹。"));
         if (!Existing)
         {
             if (Info(Home) == null && ReadId(path) != null) return FromDirectory(path, testRoot);
             if (!confirmRecovery)
-                throw new IOException("原安装目录或标记缺失。请重新打开安装程序，核对位置并确认重装。");
+                throw new IOException(UiText.Get("原安装目录或标记缺失。请重新打开安装程序，核对位置并确认重装。"));
             return new Installation(testRoot, null, path, registered, null, recovery: true);
         }
-        if (confirmRecovery) throw new IOException("原安装已恢复，请重新打开安装程序。");
+        if (confirmRecovery) throw new IOException(UiText.Get("原安装已恢复，请重新打开安装程序。"));
         if (Same(Home, path)) return this;
         return new Installation(testRoot, null, path, registered, this);
     }

@@ -12,7 +12,7 @@ internal static class ShellLinks
     internal static (string Target, string Arguments, string Description) Read(string file)
     {
         if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("快捷方式为重解析点，已停止操作。");
+            throw new IOException(UiText.Get("快捷方式为重解析点，已停止操作。"));
         var link = (IShellLink)new ShellLink();
         try
         {

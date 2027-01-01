@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {setTimeout: delay} = require('node:timers/promises');
 const {PassThrough} = require('node:stream');
+const {translate}=require('../ui/locale.js');
 const {UserError, actionError} = require('./diagnostics.cjs');
 
 const project = 'YufeiWang-cn/bjut-yanxiaobei-codex-pet';
@@ -18,7 +19,11 @@ const metadataLimit = 1024 * 1024;
 const dmgLimit = 384 * 1024 * 1024;
 
 const {parse,compare,eligible}=require('./version.cjs');
-function assetName(version,arch=process.arch) {
+function assetName(version,arch=process.arch,platform='darwin') {
+  if(platform==='linux'){
+    if(!parse(version)||!['arm64','x64'].includes(arch))throw new UserError('版本号或 Linux 架构无效。请核对安装包。');
+    return 'bjut-yanxiaobei-linux-'+version+'-'+arch+'.tar.gz';
+  }
   if (!parse(version) || !['arm64','x64'].includes(arch)) throw new UserError('版本号或 Mac 芯片架构无效。请核对安装包。');
   return 'bjut-yanxiaobei-macos-'+version+'-'+arch+'.dmg';
 }
@@ -26,10 +31,11 @@ const assetURL = (version,name)=>RELEASES+'/download/v'+version+'/'+name;
 
 // The same runtime file ships in source ZIPs and in the installed app's
 // Resources directory. Load it only when a release has passed channel/asset checks.
-function notes(body, atom = false) {
+function notes(body, atom, language) {
   const root = process.versions.electron && require('electron').app.isPackaged
     ? process.resourcesPath : path.join(__dirname, '..');
-  return require(path.join(root, 'runtime', 'update-check.js')).summarizeReleaseNotes(body, atom);
+  const summary=require(path.join(root,'runtime','update-check.js')).summarizeReleaseNotes(body,atom,language);
+  return summary==='此版本没有填写更新说明。'?translate(language,summary):summary;
 }
 
 // Electron's manual redirects are surfaced before a new request is sent.
@@ -99,7 +105,7 @@ async function transfer(fetcher,url,{signal,timeout=5000,method='GET',write,limi
   const deadline = setTimeout(timedOut,timeout);
   const idle = setTimeout(timedOut,30000);
   const operation = async()=>{
-    const headers = {'User-Agent':'BJUT-YanXiaoBei-macOS','Accept':accept};
+    const headers = {'User-Agent':process.platform==='linux'?'BJUT-YanXiaoBei-Linux':'BJUT-YanXiaoBei-macOS','Accept':accept};
     let res;
     for (let n=0;;n++) {
       res = await fetcher(url,{signal:controller.signal,headers,method,redirect:'manual',credentials:'omit',cache:'no-store'});
@@ -144,7 +150,7 @@ async function transfer(fetcher,url,{signal,timeout=5000,method='GET',write,limi
   }
 }
 
-function fromAPI(items,local,arch,single=false) {
+function fromAPI(items,local,arch,single,{platform,language}) {
   if (!Array.isArray(items)) throw new UserError('发布列表格式错误。');
   let best;
   for (const item of items) {
@@ -152,15 +158,16 @@ function fromAPI(items,local,arch,single=false) {
         !Array.isArray(item.assets) || (item.prerelease!==false && !local.includes('-'))) continue;
     const version = item.tag_name.slice(1);
     if (!eligible(version,local) || item.html_url!==tag+version || (best && compare(version,best.latest)<=0)) continue;
-    const file = assetName(version,arch);
+    const file = assetName(version,arch,platform);
+    const strict = single || platform==='linux';
     if (![file,file+'.sha256'].every(name=>{
       const found = item.assets.filter(a=>a?.name===name);
-      return found.length===1 && (found[0].state==='uploaded' || (!single && !found[0].state)) &&
-        (found[0].browser_download_url===assetURL(version,name) || (!single && !found[0].browser_download_url));
+      return found.length===1 && (found[0].state==='uploaded' || (!strict && !found[0].state)) &&
+        (found[0].browser_download_url===assetURL(version,name) || (!strict && !found[0].browser_download_url));
     })) continue;
-    best = {latest:version,link:tag+version,summary:notes(item.body)};
+    best = {latest:version,link:tag+version,summary:notes(item.body,false,language)};
   }
-  if (!best) return {status:'no-release',link:RELEASES,summary:'暂未找到适用于此 Mac 的发布包。'};
+  if (!best) return {status:'no-release',link:RELEASES,summary:translate(language,platform==='linux'?'暂未找到适用于此 Linux 的发布包。':'暂未找到适用于此 Mac 的发布包。')};
   const diff = compare(best.latest,local);
   return {...best,status:diff>0?'update':diff<0?'ahead':'current'};
 }
@@ -172,12 +179,12 @@ async function checksum(fetcher,version,name,signal,timeout=15000) {
   return match[1].toLowerCase();
 }
 
-async function checkAPI(local,fetcher,arch,signal) {
+async function checkAPI(local,fetcher,arch,signal,options) {
   const deadline = performance.now()+8000;
   const load = async url=>{
     const body = await transfer(fetcher,url,{signal,timeout:Math.max(1,deadline-performance.now()),accept:'application/vnd.github+json'});
     const data = JSON.parse(body);
-    return fromAPI(url===latest?[data]:data,local,arch,url===latest);
+    return fromAPI(url===latest?[data]:data,local,arch,url===latest,options);
   };
   if (local.includes('-')) return load(api);
 
@@ -212,8 +219,8 @@ async function checkAPI(local,fetcher,arch,signal) {
   return all;
 }
 
-async function checkRelease(local,fetcher,arch=process.arch) {
-  assetName(local,arch);
+async function checkRelease(local,fetcher,arch=process.arch,{platform='darwin',language='zh-CN'}={}) {
+  assetName(local,arch,platform);
   const controller = new AbortController();
   const {signal} = controller;
   let atom,xml,failure;
@@ -221,7 +228,7 @@ async function checkRelease(local,fetcher,arch=process.arch) {
   const readFeed = ()=>atom ??= transfer(fetcher,feed,{signal,accept:'application/atom+xml',timeout:5000}).catch(error=>error);
   const timer = setTimeout(readFeed,4000);
   try {
-    return await checkAPI(local,fetcher,arch,signal);
+    return await checkAPI(local,fetcher,arch,signal,{platform,language});
   } catch (error) {
     failure = error instanceof UserError ? error : new UserError('发布列表格式错误。');
     xml = await readFeed();
@@ -243,10 +250,10 @@ async function checkRelease(local,fetcher,arch=process.arch) {
       const version = link.slice(tag.length);
       if (!eligible(version,local) || (best && compare(version,best.latest)<=0)) continue;
       const body = /<content\b[^>]*>([\s\S]*?)<\/content>/.exec(entry)?.[1];
-      best = {latest:version,link:tag+version,summary:notes(body,true)};
+      best = {latest:version,link:tag+version,summary:notes(body,true,language)};
     }
     if (best && local.includes('-') && compare(best.latest,local)>0) {
-      const name = assetName(best.latest,arch);
+      const name = assetName(best.latest,arch,platform);
       try {
         await checksum(fetcher,best.latest,name,undefined,4500);
         await transfer(fetcher,assetURL(best.latest,name),{method:'HEAD',limit:dmgLimit,timeout:4500});
@@ -256,7 +263,7 @@ async function checkRelease(local,fetcher,arch=process.arch) {
       }
     }
     return {status:'partial',link:RELEASES,latest:best?.latest,retryable:failure instanceof Temporary,limited:failure instanceof Limited,
-      summary:failure.message+' 未能核实完整的 Mac 发布列表。'};
+      summary:translate(language,failure.message)+' '+translate(language,platform==='linux'?'未能核实完整的 Linux 发布列表。':'未能核实完整的 Mac 发布列表。')};
   } catch { throw failure; }
 }
 

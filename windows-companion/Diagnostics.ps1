@@ -3,6 +3,7 @@
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Runtime.ps1')
 . (Join-Path $PSScriptRoot 'CodexDesktop.ps1')
+Set-CompanionLanguage (Get-CompanionLanguage)
 
 # Only fixed labels, advice and validated software versions may reach either
 # the window or the clipboard. Never serialize a snapshot or exception.
@@ -23,36 +24,36 @@ function Get-BridgeDiagnostics($snapshot, [long]$now, [switch]$Unreadable) {
     $pet = $snapshot.pet
     $fresh = Test-DiagnosticAge $pet.fetchedAt $now 15
     if ($Unreadable) {
-        New-DiagnosticRow '数据桥' '状态文件读取失败。请重新检测，仍失败时重启桌宠。' -Warning
+        New-DiagnosticRow $script:petText.Service $script:petText.ReadError -Warning
     } elseif ($null -eq $pet) {
-        New-DiagnosticRow '数据桥' '等待首次心跳。请先启动桌宠，稍后再检测。' -Warning
+        New-DiagnosticRow $script:petText.Service $script:petText.FirstHeartbeat -Warning
     } elseif (-not $fresh) {
-        New-DiagnosticRow '数据桥' '心跳已过期或时间异常。请检查系统时间并重启桌宠。' -Warning
+        New-DiagnosticRow $script:petText.Service $script:petText.OldHeartbeat -Warning
     } elseif ($snapshot.error.scope -eq 'bridge' -or $pet.bridgeConnected -isnot [bool] -or -not $pet.bridgeConnected) {
-        New-DiagnosticRow '数据桥' '心跳正常，Codex 服务未连接。请打开 Codex 或选择“重新连接数据服务”。' -Warning
+        New-DiagnosticRow $script:petText.Service $script:petText.NoService -Warning
     } else {
-        New-DiagnosticRow '数据桥' '心跳正常，已连接 Codex 服务。'
+        New-DiagnosticRow $script:petText.Service $script:petText.Connected
     }
     if (-not $fresh) {
-        New-DiagnosticRow '任务信号' '等待数据桥恢复后重新检测。' -Warning
-        New-DiagnosticRow '额度数据' '等待数据桥恢复后重新检测。' -Warning
+        New-DiagnosticRow $script:petText.Signals $script:petText.Retry -Warning
+        New-DiagnosticRow $script:petText.Quota $script:petText.Retry -Warning
         return
     }
 
-    $labels = [ordered]@{ appServer = '服务'; session = '会话'; desktopLog = '日志' }
+    $labels = [ordered]@{ appServer = $script:petText.Server; session = $script:petText.Session; desktopLog = $script:petText.Logs }
     $signals = foreach ($key in $labels.Keys) {
         $available = $snapshot.diagnostics.sources.$key.available
         if ($null -eq $available) { $available = $pet.sources.$key }
         if ($available -is [bool] -and $available) { $labels[$key] }
     }
     if ($snapshot.error.scope -eq 'activity') {
-        New-DiagnosticRow '任务信号' '活动记录读取失败。请检查当前用户对 Codex 数据的读取权限。' -Warning
+        New-DiagnosticRow $script:petText.Signals $script:petText.SignalFailure -Warning
     } elseif ($snapshot.error.scope -eq 'threads' -or $pet.threadsError -eq $true) {
-        New-DiagnosticRow '任务信号' '服务未能返回会话列表。请在 Codex 中打开任务后重新检测。' -Warning
+        New-DiagnosticRow $script:petText.Signals $script:petText.TaskFailure -Warning
     } elseif (-not $signals) {
-        New-DiagnosticRow '任务信号' '尚未检测到信号。请在 Codex 中发起任务后重新检测。' -Warning
+        New-DiagnosticRow $script:petText.Signals $script:petText.NoSignals -Warning
     } else {
-        New-DiagnosticRow '任务信号' ('可用来源 · ' + ($signals -join '、'))
+        New-DiagnosticRow $script:petText.Signals ($script:petText.Sources + ($signals -join $script:petText.Separator))
     }
 
     $quota = $snapshot.quota
@@ -62,13 +63,13 @@ function Get-BridgeDiagnostics($snapshot, [long]$now, [switch]$Unreadable) {
             $percent -ge 0 -and $percent -le 100) { $hasQuota = $true }
     }
     if ($snapshot.error.scope -eq 'quota') {
-        New-DiagnosticRow '额度数据' '读取失败。请确认 Codex 已登录，再刷新额度。' -Warning
+        New-DiagnosticRow $script:petText.Quota $script:petText.QuotaFailure -Warning
     } elseif (-not $hasQuota) {
-        New-DiagnosticRow '额度数据' '尚未收到额度。请确认 Codex 已登录，再刷新额度。' -Warning
+        New-DiagnosticRow $script:petText.Quota $script:petText.NoQuota -Warning
     } elseif (-not (Test-DiagnosticAge $quota.fetchedAt $now 150)) {
-        New-DiagnosticRow '额度数据' '数据已过期。请在桌宠菜单中刷新额度。' -Warning
+        New-DiagnosticRow $script:petText.Quota $script:petText.QuotaStale -Warning
     } else {
-        New-DiagnosticRow '额度数据' ('已收到近期额度数据，距今 {0} 秒。' -f [math]::Max([long]0, $now - [long]$quota.fetchedAt))
+        New-DiagnosticRow $script:petText.Quota ($script:petText.QuotaOk -f [math]::Max([long]0, $now - [long]$quota.fetchedAt))
     }
 }
 
@@ -82,27 +83,27 @@ function Test-DiagnosticWrite([string]$folder) {
 function Get-UpdateDiagnostics([string]$app) {
     foreach ($name in 'Updater.ps1','CodexQuotaPet.ps1','Get-ReleaseJson.ps1','update-check.js') {
         if (-not [IO.File]::Exists((Join-Path $app $name))) {
-            return New-DiagnosticRow '更新环境' '更新文件缺失。请重新下载并完整解压 Windows 包。' -Warning
+            return New-DiagnosticRow $script:petText.Updater $script:petText.FilesMissing -Warning
         }
     }
     try {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         [Security.Cryptography.SHA256]::Create().Dispose()
     } catch {
-        return New-DiagnosticRow '更新环境' '解压或校验组件不可用。请检查 Windows 的 .NET Framework。' -Warning
+        return New-DiagnosticRow $script:petText.Updater $script:petText.Framework -Warning
     }
     try {
         Test-DiagnosticWrite ([IO.Path]::GetTempPath())
     } catch {
-        return New-DiagnosticRow '更新环境' '临时目录不可写。请检查临时目录权限和磁盘空间。' -Warning
+        return New-DiagnosticRow $script:petText.Updater $script:petText.Temp -Warning
     }
     try {
         Test-DiagnosticWrite (Split-Path -Parent $app)
         Test-DiagnosticWrite $app
     } catch {
-        return New-DiagnosticRow '更新环境' '安装目录不可写。请将完整安装包解压到个人可写目录。' -Warning
+        return New-DiagnosticRow $script:petText.Updater $script:petText.Extract -Warning
     }
-    New-DiagnosticRow '更新环境' '更新组件可用，安装目录和临时目录可写。'
+    New-DiagnosticRow $script:petText.Updater $script:petText.UpdateOk
 }
 
 function Invoke-DiagnosticNode([string]$node, [string]$arguments, [int]$timeoutMs) {
@@ -129,16 +130,16 @@ function Get-ReleaseDiagnostics($node, [string]$checker) {
         $json = Invoke-DiagnosticNode $node ('"' + $checker + '"') 10000
         $result = ConvertFrom-Json -InputObject $json
         if ($result.status -is [string] -and $result.status -in 'update','current','ahead','no-release') {
-            return New-DiagnosticRow 'GitHub' '可以读取项目发布列表。'
+            return New-DiagnosticRow 'GitHub' $script:petText.Released
         }
         if ($result.message -like '*限制了更新查询*') {
-            return New-DiagnosticRow 'GitHub' '查询频率受限。请稍后重试。' -Warning
+            return New-DiagnosticRow 'GitHub' $script:petText.Limited -Warning
         }
         if ($result.message -like '*超时*') { throw [TimeoutException]::new() }
     } catch [TimeoutException] {
-        return New-DiagnosticRow 'GitHub' '连接超时。请检查网络和系统代理。' -Warning
+        return New-DiagnosticRow 'GitHub' $script:petText.Timeout -Warning
     } catch {}
-    New-DiagnosticRow 'GitHub' '无法读取发布列表。请检查网络和系统代理后重试。' -Warning
+    New-DiagnosticRow 'GitHub' $script:petText.GitHubError -Warning
 }
 
 function Invoke-CompanionDiagnostics {
@@ -147,10 +148,10 @@ function Invoke-CompanionDiagnostics {
     try {
         $version = [IO.File]::ReadAllText($versionPath).Trim()
         if ($version -cnotmatch '\A[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}\z') { throw 'Invalid version' }
-        New-DiagnosticRow '燕小北版本' "Windows · v$version"
+        New-DiagnosticRow $script:petText.Version "Windows · v$version"
     } catch {
         $version = $null
-        New-DiagnosticRow '燕小北版本' '无法读取版本号。请完整解压安装包。' -Warning
+        New-DiagnosticRow $script:petText.Version $script:petText.NoVersion -Warning
     }
     try {
         $node = Get-CompanionNode
@@ -158,22 +159,22 @@ function Invoke-CompanionDiagnostics {
         if ($nodeVersion -cnotmatch '\Av([0-9]{1,4})\.[0-9]{1,4}\.[0-9]{1,4}\z') { throw 'Invalid version' }
         if ([int]$Matches[1] -lt 22) {
             $node = $null
-            New-DiagnosticRow 'Node.js' "$nodeVersion，请升级到 Node.js 22 或更高版本。" -Warning
+            New-DiagnosticRow 'Node.js' ($script:petText.UpgradeNode -f $nodeVersion) -Warning
         } else {
             New-DiagnosticRow 'Node.js' $nodeVersion
         }
     } catch {
         $node = $null
-        New-DiagnosticRow 'Node.js' '无法运行。请安装 Node.js 22 或更高版本并添加到 PATH。' -Warning
+        New-DiagnosticRow 'Node.js' $script:petText.InstallNode -Warning
     }
     try {
         if (@(Get-CodexDesktopProcesses -IncludeHidden).Count) {
-            New-DiagnosticRow 'Codex 桌面端' '正在运行。'
+            New-DiagnosticRow $script:petText.Desktop $script:petText.RunningApp
         } else {
-            New-DiagnosticRow 'Codex 桌面端' '未检测到。请在当前 Windows 用户下启动 Codex。' -Warning
+            New-DiagnosticRow $script:petText.Desktop $script:petText.Stopped -Warning
         }
     } catch {
-        New-DiagnosticRow 'Codex 桌面端' '无法检查进程。请确认桌宠和 Codex 使用相同权限。' -Warning
+        New-DiagnosticRow $script:petText.Desktop $script:petText.Access -Warning
     }
     $snapshot = $null
     $unreadable = $false
@@ -188,7 +189,7 @@ function Invoke-CompanionDiagnostics {
     if ($node -and $version -and [IO.File]::Exists($checker)) {
         Get-ReleaseDiagnostics $node $checker
     } else {
-        New-DiagnosticRow 'GitHub' '未检测。请先修复 Node.js 或安装文件。' -Warning
+        New-DiagnosticRow 'GitHub' $script:petText.Skipped -Warning
     }
 }
 
@@ -199,9 +200,9 @@ function Get-DiagnosticReport($rows) {
 
 function New-DiagnosticWindow {
     Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
-    [Windows.Markup.XamlReader]::Parse(@'
+    $dialog = [Windows.Markup.XamlReader]::Parse(@'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        Title="燕小北 · 运行诊断" Width="600" Height="553" MinWidth="420" MinHeight="330"
+        Width="600" Height="553" MinWidth="420" MinHeight="330"
         WindowStartupLocation="CenterScreen" Background="#142435" Foreground="#F7F9FC"
         FontFamily="Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True">
   <Window.Resources>
@@ -228,16 +229,16 @@ function New-DiagnosticWindow {
   </Window.Resources>
   <DockPanel Margin="22">
     <StackPanel DockPanel.Dock="Top">
-      <TextBlock Text="运行诊断" FontWeight="SemiBold" FontSize="19"/>
+      <TextBlock Name="Heading" FontWeight="SemiBold" FontSize="19"/>
       <TextBlock Margin="0,6,0,16" Foreground="#BBC9D8" TextWrapping="Wrap"
-                 Text="检测时会查询 GitHub 公开发布列表。诊断结果仅在本机显示，复制后可自行分享。"/>
+                 Name="Caption"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom">
       <TextBlock Name="Status" Margin="0,14" Foreground="#BBC9D8" TextWrapping="Wrap"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-        <Button Name="Repeat" Content="重新检测"/>
-        <Button Name="Copy" Content="复制诊断报告" Background="#275C67" Foreground="#B4F7EA"/>
-        <Button Name="Dismiss" Content="关闭" IsCancel="True"/>
+        <Button Name="Repeat"/>
+        <Button Name="Copy" Background="#275C67" Foreground="#B4F7EA"/>
+        <Button Name="Dismiss" IsCancel="True"/>
       </StackPanel>
     </StackPanel>
     <Border Background="#1B3045" CornerRadius="11" Padding="12,4">
@@ -258,6 +259,11 @@ function New-DiagnosticWindow {
   </DockPanel>
 </Window>
 '@)
+    $dialog.Title = $script:petText.DiagTitle
+    $dialog.FindName('Heading').Text = $script:petText.DiagHeading
+    $dialog.FindName('Caption').Text = $script:petText.DiagCaption
+    foreach ($name in 'Repeat','Copy','Dismiss') { $dialog.FindName($name).Content = $script:petText[$name] }
+    return $dialog
 }
 
 # Run even the local probes off the dispatcher. Stream rows as they are ready
@@ -266,7 +272,7 @@ function Start-DiagnosticScan($window) {
     $window.FindName('Repeat').IsEnabled = $false
     $window.FindName('Copy').IsEnabled = $false
     $window.FindName('Rows').Items.Clear()
-    $window.FindName('Status').Text = '正在检测本机环境和 GitHub…'
+    $window.FindName('Status').Text = $script:petText.Scanning
     $scan = $window.Tag
     $scan.Queue = [Collections.Concurrent.ConcurrentQueue[object]]::new()
     $scan.Worker = [PowerShell]::Create()
@@ -277,7 +283,7 @@ function Start-DiagnosticScan($window) {
     } catch {
         $scan.Worker.Dispose()
         $scan.Worker = $null
-        $window.FindName('Status').Text = '无法启动检测。请重新打开诊断窗口。'
+        $window.FindName('Status').Text = $script:petText.ScanFailure
         $window.FindName('Repeat').IsEnabled = $true
     }
 }
@@ -293,10 +299,10 @@ function Update-DiagnosticScan($window) {
     try {
         $null = $scan.Worker.EndInvoke($scan.Pending)
         if ($rows.Count -ne 8) { throw 'Incomplete report' }
-        $window.FindName('Status').Text = '检测完成。报告仅包含上方结果。'
+        $window.FindName('Status').Text = $script:petText.ScanComplete
         $window.FindName('Copy').IsEnabled = $true
     } catch {
-        $window.FindName('Status').Text = '检测未完成，请重新检测。'
+        $window.FindName('Status').Text = $script:petText.Incomplete
     } finally {
         $scan.Worker.Dispose()
         $scan.Worker = $null
@@ -320,9 +326,9 @@ $window.FindName('Repeat').add_Click({ Start-DiagnosticScan $window })
 $window.FindName('Copy').add_Click({
     try {
         [Windows.Clipboard]::SetText((Get-DiagnosticReport $window.FindName('Rows').Items))
-        $window.FindName('Status').Text = '已复制诊断报告。'
+        $window.FindName('Status').Text = $script:petText.Copied
     } catch {
-        $window.FindName('Status').Text = '剪贴板被占用，请稍后重新复制。'
+        $window.FindName('Status').Text = $script:petText.ClipboardBusy
     }
 })
 $window.FindName('Dismiss').add_Click({ $window.Close() })

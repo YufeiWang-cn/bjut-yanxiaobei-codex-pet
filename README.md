@@ -4,7 +4,7 @@
 
 **写代码时看一眼桌角，就知道哪个任务在跑、哪个在等你确认，还剩多少额度。**
 
-[下载正式版 v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2)　·　[第一次安装](docs/BEGINNER.md)　·　[常见问题](docs/FAQ.md)
+[English setup and usage](docs/BEGINNER.md#english)　·　[下载正式版 v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2)　·　[第一次安装](docs/BEGINNER.md)　·　[常见问题](docs/FAQ.md)
 
 ![燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度](docs/images/hero.png)
 
@@ -14,7 +14,7 @@
 
 ## 选择下载包
 
-**只想换角色**，用下表中的原生素材包。**想看任务和额度**，打开并登录 Codex 桌面端，按系统选一种增强版即可。两种桌宠可以独立使用。
+**只想换角色**，用下表中的原生素材包。**想看任务和额度**，先确认这台电脑能正常使用 Codex，再按系统选一种增强版。两种桌宠可以独立使用。
 
 ### 正式版
 
@@ -31,6 +31,21 @@
 Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer ID 签名和 Apple 公证。下载后核对来源及对应版本的校验清单（[SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt)）。遇到系统拦截，请保留系统安全保护。
 
 > **Windows 0.2.6 / 0.2.7 用户请点“暂时忽略”，不要点旧弹窗的“立即更新”。** 升到正式版请把[离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)解压到旧目录外，保留内层 ZIP。关闭旧桌宠，运行 `Repair.cmd` 并选中含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。要切换到 EXE，请保留设置并手动运行 Setup。脚本版原地更新后仍使用 Start.vbs。
+
+### 语言和桌面环境
+
+右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。 Windows 安装与卸载向导、Mac 安装窗口也可切换语言。旧版可能没有语言菜单。
+
+| 平台 | 选择和使用 |
+| --- | --- |
+| Windows 10 / 11 x64、Windows 11 ARM64 | 根据系统架构选择 Setup 或 ZIP，参阅[安装与迁移](docs/INSTALL.md)。 |
+| macOS 13+ Intel、Apple Silicon | 按芯片选择 x64 或 arm64。客户端和 CLI 的支持范围见 [Mac 指南](docs/MACOS.md)。 |
+| Ubuntu 22.04 / 24.04、Debian x64 与 ARM64 | 在 X11 或 XWayland 下使用已登录的 CLI，解压后运行 `./yanxiaobei` 或 [安装到个人目录](docs/INSTALL.md#linux)。 |
+| Windows 7 SP1 x86 / x64 | 仅提供[远程桌面使用说明](docs/INSTALL.md#windows-7-sp1)，无本地增强版。 |
+
+请核对所选发布页的附件。上表列出本分支的目标环境，测试构建不通过正式版自动更新分发。
+
+**English** · Right-click the pet → **语言 / Language → English**. For installation, updates, removal and platform requirements, see the [English guide](docs/BEGINNER.md#english). Use only packages listed for your platform in the selected release.
 
 ### 脚本、源码和原生素材
 

@@ -110,6 +110,16 @@ try {
     $timedOut = $false
     try { $null = Invoke-DiagnosticNode $node '-e "setTimeout(()=>{},5000)"' 150 } catch [TimeoutException] { $timedOut = $true }
     Assert $timedOut 'Hung Node process was not stopped'
+    [IO.File]::WriteAllText((Join-Path $fixture 'ui-settings.json'),'{"language":"en"}')
+    . (Join-Path $app 'Diagnostics.ps1')
+    $english = New-DiagnosticWindow
+    try {
+        Assert ($english.Title -eq 'YanXiaoBei · Diagnostics' -and $english.FindName('Copy').Content -eq 'Copy report') 'English diagnostics window not loaded'
+        $englishRows = @(Invoke-CompanionDiagnostics)
+        $report = Get-DiagnosticReport $englishRows
+        Assert ($englishRows.Count -eq 8 -and $report -match 'Task signals' -and $report -notmatch 'PRIVATE|[\u4e00-\u9fff]') 'English report leaked private data or contained untranslated text'
+    } finally { $english.Close() }
+    Set-CompanionLanguage 'zh-CN'
     function Invoke-DiagnosticNode { throw [TimeoutException]::new('PRIVATE') }
     Assert ((Get-ReleaseDiagnostics $node $checker).Message -match '连接超时') 'GitHub deadline reported as success'
     'PASS: isolated async diagnostics, repeat scan, write probes, privacy, stale and missing signals, weekly quota, GitHub errors and hard timeout'

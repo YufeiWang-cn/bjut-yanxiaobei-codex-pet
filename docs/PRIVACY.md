@@ -1,5 +1,7 @@
 # 隐私与本地数据
 
+[English guide](BEGINNER.md#english)
+
 [返回首页](../README.md)
 
 ## 分享诊断信息前
@@ -21,6 +23,8 @@
 0.1.2 起还读取 `CODEX_HOME/sessions`（默认 `.codex/sessions`）下的 Codex 任务会话文件：首次取最多 4 MiB 尾部，后续增量读取，提取开始、完成、中止等生命周期字段。0.2.2 另读取最多 256 KiB 头部中的会话元数据，确认主任务来源并排除子 agent、内部临时会话；0.2.3 读取结构化工具调用的名称、明确的权限/用户输入请求标记和请求 ID，用于显示及解除“等待批准”。0.2.6 优先读取 App Server 的任务 `status`、`activeFlags` 和状态通知，并采用它返回的真实 `codexHome`；会话与桌面日志作为回退。发布版不读取普通 ChatGPT 聊天的窗口控件、窗口标题或 `idle / streaming` 生命周期，也不申请用于 Chat 探测的辅助功能权限。程序只缓存 Codex 来源分类和生命周期状态，不保存完整头部、工具参数或输出。读取的字节范围可能同时包含对话和工具输出，但这些内容不另存、不发送；已完成历史在首次读取时保持静默。会话记录与原始桌面日志都不要上传到 GitHub。
 
 ## 保存在哪里
+
+Windows 的语言选择保存在 ui-settings.json。Mac 使用 mac-settings.json。Linux 使用 $XDG_CONFIG_HOME/BJUT-YanXiaoBei/linux.json，未设置 XDG_CONFIG_HOME 时使用 ~/.config/BJUT-YanXiaoBei/linux.json。此项只决定本机界面语言，无需把任务标题发送给翻译服务。Linux 卸载默认保留个人设置。
 
 0.2.12 起，删除或归档的会话会从活动列表中移除。为防止重启后旧日志恢复任务，`bridge-state.json` 中的 `removedThreads` 最多保留 256 条标记，包含会话 ID 的 SHA256 摘要、时间和状态，不含会话标题或 ID 原文。标记在运行或下次启动时清理，保留窗口为 12 小时。对已核实本地文件的可见任务，`rolloutParents` 记录会话 ID 和父目录路径的摘要，供重启后确认文件是否已移走。任务移除后该条映射随之清理。桌宠不会删除 Codex 自己的会话文件。
 
@@ -59,3 +63,7 @@ Mac 源码首次 npm 安装和 Electron 构建需要从软件分发服务下载�
 - 不要上传 `.codex`、`auth.json`、`.env`、会话记录、数据库或原始桌面日志。
 - 不要上传 `bridge-state.json`；它可能含真实任务标题和 ID。
 - 截图前隐藏个人任务和账号信息。本仓库的展示图使用虚构数据。
+
+## English
+
+YanXiaoBei reads local task metadata, session status and account quota through Codex. Titles and IDs may appear in the local state files. Hiding titles changes what is displayed. It does not erase the underlying data. Language changes are local. Update checks and some diagnostics contact GitHub. Review a copied report before sharing. Do not send login files, session logs, full paths or unredacted screenshots. Other copies under the same account may share preferences and cached data. Keep settings during removal if you still need them.

@@ -35,9 +35,21 @@ function asciiJSON(value) {
 }
 // Shared by the script updater and the Mac application. Only return bounded
 // plain text. An Atom content element has one extra layer of XML escaping.
-function summarizeReleaseNotes(value, atom = false) {
+// An English section is optional. Do not mix the two lists or translate user text.
+function releaseSection(body, language) {
+  const headings = [...body.matchAll(/^ {0,3}(#{1,6})[ \t]+([^\n]+)|<h([1-6])\b[^>]*>(.*?)<\/h\3>/gim)];
+  const title = h => (h[2] || h[4] || '').replace(/<[^>]*>/g, '').trim();
+  const level = h => h[1]?.length ?? Number(h[3]);
+  const start = headings.find(h => /^(?:English(?: Release Notes)?|EN)$/i.test(title(h)));
+  if (!start) return body;
+  const before = body.slice(0,start.index).trim();
+  const end = headings.find(h => h.index > start.index && level(h) <= level(start));
+  const english = body.slice(start.index + start[0].length, end?.index).trim();
+  return language === 'en' && english ? english : before || english || body;
+}
+function summarizeReleaseNotes(value, atom = false, language = process.env.YANXIAOBEI_LANGUAGE) {
   const input = typeof value === 'string' ? value : '';
-  const content = (atom ? decodeEntities(input) : input).slice(0, 16384)
+  const content = releaseSection((atom ? decodeEntities(input) : input).slice(0, 16384), language)
     .replace(/<\/?(?:p|li|h[1-6]|ul|div|br)\b[^>]*>/gi, '\n')
     .replace(/<[^>]*>/g, '')
     .replace(/\[([^\]\n]+)\]\([^)]*\)/g, '$1');
@@ -49,11 +61,11 @@ function summarizeReleaseNotes(value, atom = false) {
     if (line.length > 90) line = line.slice(0, /[\uD800-\uDBFF]/.test(line[88]) ? 88 : 89) + '…';
     if (lines.has(line)) continue;
     lines.add(line);
-    if (/^(?:修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve)/i.test(line))
+    if (/^(?:修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve|add\b)/i.test(line))
       changes.push(line);
     if (changes.length === 5) break;
   }
-  return (changes.length ? changes : [...lines].slice(0, 5)).join('\n') || '此版本没有填写更新说明。';
+  return (changes.length ? changes : [...lines].slice(0, 5)).join('\n') || (language==='en'?'No release notes were provided.':'此版本没有填写更新说明。');
 }
 function selectRelease(items, local) {
   if (!Array.isArray(items)) throw new Error('发布列表格式错误');

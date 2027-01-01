@@ -1,6 +1,7 @@
 ﻿param([string]$Fixture)
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent $PSScriptRoot
+. (Join-Path $repo 'windows-companion\Runtime.ps1')
 function Assert($condition,[string]$message){if(-not $condition){throw $message}}
 if ($Fixture) {
     # Run the actual WPF button and its detached installer from a disposable instance.
@@ -88,12 +89,12 @@ function Receive-File([string]$url,[string]$destination,[int]$seconds=45) {
 }
 '@
 $scriptText=$original.Replace('function Receive-File(', 'function Original-ReceiveFile(').Replace('function Expand-TrustedArchive(',($local+"`r`nfunction Expand-TrustedArchive("))
-$scriptText=$scriptText.Replace("else { Show-Info `"更新完成，当前版本为 v`$TargetVersion。`" }",'else { [IO.File]::WriteAllText((Join-Path $InstallRoot ''done''),''ok'') }')
+$scriptText=$scriptText.Replace("else { Show-Info (Get-UpdateText `"更新完成，当前版本为 v`$TargetVersion。`" `"Update completed. Current version v`$TargetVersion.`") }",'else { [IO.File]::WriteAllText((Join-Path $InstallRoot ''done''),''ok'') }')
 $scriptText=$scriptText.Replace('if ($NonInteractive -or $TestExtractOnly) { return }','return')
 $scriptText=$scriptText.Replace('$temporary = Join-Path ([IO.Path]::GetTempPath())', '$temporary = Join-Path $InstallRoot')
-$scriptText=$scriptText.Replace('$choice = [Windows.Forms.MessageBox]::Show($prompt,''燕小北 · 下载中断'',''YesNo'',''Question'',''Button2'')','$choice = ''Yes''')
+$scriptText=$scriptText.Replace('$choice = [Windows.Forms.MessageBox]::Show($prompt,(Get-UpdateText ''燕小北 · 下载中断'' ''YanXiaoBei · Download interrupted''),''YesNo'',''Question'',''Button2'')','$choice = ''Yes''')
 $scriptText=$scriptText.Replace('if ($picker.ShowDialog() -ne ''OK'') { return $false }','$picker.FileName = Join-Path $InstallRoot ''fixture.zip''')
-$scriptText=$scriptText.Replace("[Windows.Forms.MessageBox]::Show(`$_.Exception.Message,'燕小北更新失败',[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Error) | Out-Null",'[IO.File]::WriteAllText((Join-Path $InstallRoot ''error.txt''),$_.Exception.Message)')
+$scriptText=$scriptText.Replace("[Windows.Forms.MessageBox]::Show(`$_.Exception.Message,(Get-UpdateText '燕小北更新失败' 'YanXiaoBei update failed'),[Windows.Forms.MessageBoxButtons]::OK,[Windows.Forms.MessageBoxIcon]::Error) | Out-Null",'[IO.File]::WriteAllText((Join-Path $InstallRoot ''error.txt''),$_.Exception.Message)')
 foreach($case in @('network-error','checksum','discovery-error','success','local-fallback','no-signal')){
     $install=Join-Path $dir ($case+' 下载 (1)')
     $old=Join-Path $install 'windows-companion'

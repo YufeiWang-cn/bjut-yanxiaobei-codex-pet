@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { crc32, deflateRawSync } = require('node:zlib');
-const { verify, assemble } = require('../scripts/Assemble-Release.cjs');
+const { verify, assemble, names } = require('../scripts/Assemble-Release.cjs');
 
 const stable = fs.readFileSync(path.resolve(__dirname, '../VERSION.txt'), 'utf8').trim();
 const sums = 'SHA256SUMS.txt';
@@ -189,3 +189,19 @@ for (const [issue, expected] of [
     assert(!fs.existsSync(opts.out));
   });
 }
+
+test('Windows ARM64 and Linux artifacts are distinct and never replace the stable compatibility set',async t=>{
+  const plan=names(stable,{arm:true,linux:true});
+  assert.equal(new Set(plan.all).size,20);
+  assert.equal(plan.payloads.length,15);
+  assert.deepEqual(plan.legacy,names(stable).legacy);
+  assert.equal(names('0.3.3-rc.1',{arm:true,linux:true}).all.length,15);
+  const options=example(t,stable);
+  await assert.rejects(assemble({...options,'linux-x64':options.x64}),/both Linux/);
+  const arm=path.join(path.dirname(options.windows),'win-arm');
+  fs.mkdirSync(arm);
+  for(const name of plan.armWindows)put(arm,name,read(options.windows,name.replace('-arm64','-x64')));
+  setSums(arm,plan.armWindows);
+  await assert.rejects(assemble({...options,'windows-arm64':arm}),/Wrong Windows ARM64/);
+  assert(!fs.existsSync(options.out));
+});

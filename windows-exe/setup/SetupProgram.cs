@@ -18,6 +18,13 @@ internal static class SetupProgram
         string removalHome = null;
         try
         {
+            if (args.Length == 2 && args[0] == "--update" && Environment.GetEnvironmentVariable("YANXIAOBEI_LANGUAGE") is string language)
+                UiText.English = language == "en";
+            else if (!test && !(args.Length == 1 && args[0] == "--check-ui"))
+            {
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (Path.IsPathRooted(local)) UiText.English = SetupLanguage.IsEnglish(Path.Combine(local, Installation.FolderName));
+            }
 #if REMOVE
             // Run outside Home so Windows can release the original Uninstall.exe.
             if (args.Length == 0 || test) return Handoff(test);
@@ -34,14 +41,14 @@ internal static class SetupProgram
             bool remove = false;
 #endif
             using var gate = new Mutex(true, SetupMutex, out bool owner);
-            if (!owner) throw new IOException("燕小北安装或卸载程序已打开，请先完成当前操作。");
+            if (!owner) throw new IOException(UiText.Get("燕小北安装或卸载程序已打开，请先完成当前操作。"));
             try { return Run(remove, removalHome); }
             finally { gate.ReleaseMutex(); }
         }
         catch (Exception ex)
         {
             if (test || args.Length == 1 && args[0] == "--check-ui") Console.Error.WriteLine(ex);
-            else MessageBox.Show(ex.Message, "燕小北", MessageBoxButton.OK, MessageBoxImage.Error);
+            else MessageBox.Show(ex.Message, UiText.Get("燕小北"), MessageBoxButton.OK, MessageBoxImage.Error);
             return 1;
         }
     }
@@ -51,8 +58,9 @@ internal static class SetupProgram
         var app = remove ? Installation.FromDirectory(removalHome) : Installation.Discover();
         var preferences = app.Preferences();
         bool existing = app.Existing;
-        if (remove && !existing) throw new IOException("未找到本用户的燕小北安装记录。没有修改任何文件。");
-        bool installed = false, autoFollow = false;
+        if (remove && !existing) throw new IOException(UiText.Get("未找到本用户的燕小北安装记录。没有修改任何文件。"));
+        bool installed = false, autoFollow = false, languageSaved = true;
+        bool initialEnglish = UiText.English;
         bool needsRecovery = !remove && app.NeedsRecovery;
         string summary = preferences.Summary;
         if (needsRecovery)
@@ -67,12 +75,14 @@ internal static class SetupProgram
             (follow, desktop, clear, progress) =>
             {
                 var target = remove ? app : app.SelectDirectory(wizard.InstallDirectory, wizard.ConfirmRecovery);
-                target.Execute(remove, follow, desktop, clear, progress);
+                target.Execute(remove, follow, desktop, clear, progress, initialEnglish != UiText.English && !clear
+                    ? () => { languageSaved = SetupLanguage.TrySave(target.Data); } : null);
                 app = target;
                 installed = !remove;
                 autoFollow = follow;
             }, needsRecovery);
         wizard.ShowDialog();
+        if (!languageSaved) MessageBox.Show(UiText.Get("已完成操作，但无法保存语言。请从桌宠右键菜单重新选择。"), UiText.Get("燕小北"));
         if (installed && (wizard.Launch || autoFollow))
         {
             try
@@ -86,7 +96,7 @@ internal static class SetupProgram
             }
             catch (Exception ex)
             {
-                MessageBox.Show("安装已完成。请从开始菜单打开燕小北。\n" + ex.Message, "燕小北");
+                MessageBox.Show(UiText.Get("安装已完成。请从开始菜单打开燕小北。\n") + ex.Message, UiText.Get("燕小北"));
             }
         }
         return 0;
@@ -101,7 +111,13 @@ internal static class SetupProgram
                 @"C:\Users\中文路径 (1)\AppData\Local\Programs\BJUT-YanXiaoBei",
                 "已检测到个人设置，原来已开启跟随。 保持勾选会将跟随入口切换到安装版。",
                 true, false, (_, _, _, _) => throw new InvalidOperationException("unexpected operation"));
-            try { window.TestLayout(); }
+            try
+            {
+                window.TestLayout();
+                window.TestLanguage(true);
+                window.TestLayout();
+                window.TestLanguage(false);
+            }
             finally { window.Close(); }
         }
     }
@@ -119,15 +135,15 @@ internal static class SetupProgram
         string image = parent.MainModule.FileName;
         using var current = Process.GetCurrentProcess();
         if (parent.SessionId != current.SessionId || !InstallIdentity.Same(Path.GetFileName(image), ImageName))
-            throw new IOException("请直接打开原安装目录中的卸载程序。");
+            throw new IOException(UiText.Get("请直接打开原安装目录中的卸载程序。"));
         using (var original = File.OpenRead(image))
         using (var copy = File.OpenRead(Assembly.GetExecutingAssembly().Location))
         using (var sha = System.Security.Cryptography.SHA256.Create())
             if (!System.Linq.Enumerable.SequenceEqual(sha.ComputeHash(original), sha.ComputeHash(copy)))
-                throw new IOException("卸载工具版本不一致，请从原安装目录重试。");
+                throw new IOException(UiText.Get("卸载工具版本不一致，请从原安装目录重试。"));
         TempCleanup.Schedule(directory, ImageName);
         ready.Set();
-        if (!test && !parent.WaitForExit(10000)) throw new IOException("原卸载程序尚未退出，请稍后重试。");
+        if (!test && !parent.WaitForExit(10000)) throw new IOException(UiText.Get("原卸载程序尚未退出，请稍后重试。"));
         return Path.GetDirectoryName(image);
     }
 
@@ -137,7 +153,7 @@ internal static class SetupProgram
         string directory = Path.Combine(Path.GetTempPath(), TempCleanup.Prefix + id);
         string temporary = Path.Combine(directory, ImageName);
         using var ready = new EventWaitHandle(false, EventResetMode.ManualReset, HandoffEvent + id, out bool created);
-        if (!created || Directory.Exists(directory)) throw new IOException("卸载临时目录已在使用中。");
+        if (!created || Directory.Exists(directory)) throw new IOException(UiText.Get("卸载临时目录已在使用中。"));
         Directory.CreateDirectory(directory);
         bool copied = false;
         try
@@ -158,9 +174,9 @@ internal static class SetupProgram
             while (!ready.WaitOne(100))
             {
                 if (child.HasExited && !ready.WaitOne(0))
-                    throw new IOException("无法准备卸载和临时文件清理，请检查 Windows PowerShell 和临时目录后重试。");
+                    throw new IOException(UiText.Get("无法准备卸载和临时文件清理，请检查 Windows PowerShell 和临时目录后重试。"));
                 if (elapsed.ElapsedMilliseconds > 60000 && !ready.WaitOne(0))
-                    throw new TimeoutException("启动卸载程序超时，请稍后重试。");
+                    throw new TimeoutException(UiText.Get("启动卸载程序超时，请稍后重试。"));
             }
             if (!test) return 0;
             if (!child.WaitForExit(60000)) throw new TimeoutException("Uninstaller test timeout");

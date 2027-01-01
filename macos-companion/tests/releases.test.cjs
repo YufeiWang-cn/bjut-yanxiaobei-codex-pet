@@ -421,3 +421,39 @@ test('cancellation interrupts a stalled transfer and never overwrites a concurre
   assert.deepEqual(await fs.readdir(folder),[name]);
   assert.equal(await fs.readFile(target,'utf8'),'private');
 });
+
+test('Linux requires both official uploaded files for this architecture and honors the release channel and language',async()=>{
+  const platform='linux';
+  const published=(v,chip)=>{
+    const file=assetName(v,chip,platform);
+    assert.equal(file,'bjut-yanxiaobei-linux-'+v+'-'+chip+'.tar.gz');
+    return {...entry(v,chip),body:'- 修复界面\n\n## English\n- Fix panel layout',
+      assets:[file,file+'.sha256'].map(name=>({name,state:'uploaded',browser_download_url:RELEASES+'/download/v'+v+'/'+name}))};
+  };
+  assert.throws(()=>assetName('0.4.0','ia32',platform));
+  for(const chip of ['x64','arm64']){
+    const row=published('0.4.0',chip),other=published('0.4.1',chip==='arm64'?'x64':'arm64');
+    const query=(item,language='en')=>checkRelease('0.3.3',async url=>{
+      assert.ok([latest,listAPI].includes(url));
+      return Response.json(url===latest?item:[item]);
+    },chip,{platform,language});
+    const result=await query(row);
+    assert.equal(result.status,'update');
+    assert.equal(result.link,row.html_url);
+    assert.equal(result.summary,'Fix panel layout');
+    assert.equal((await query(row,'zh-CN')).summary,'修复界面');
+    for(const unsuitable of [other,entry('0.4.2',chip),published('0.5.0-rc.1',chip),
+      {...row,assets:row.assets.slice(0,1)}, {...row,assets:[...row.assets,row.assets[0]]},
+      {...row,assets:[row.assets[0],{...row.assets[1],state:'uploading'}]},
+      {...row,assets:[row.assets[0],{...row.assets[1],browser_download_url:'https://example.invalid/'}]}]){
+      const absent=await query(unsuitable);
+      assert.equal(absent.status,'no-release');
+      assert.match(absent.summary,/Linux/);
+      assert.doesNotMatch(absent.summary,/\p{Script=Han}/u);
+    }
+    const partial=await checkRelease('0.3.3',async url=>url.endsWith('.atom')?new Response(feed('0.4.0')):denied(),chip,{platform,language:'en'});
+    assert.equal(partial.status,'partial');
+    assert.match(partial.summary,/Linux/);
+    assert.doesNotMatch(partial.summary,/\p{Script=Han}/u);
+  }
+});

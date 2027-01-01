@@ -24,7 +24,7 @@ internal sealed partial class PetWindow
         using var timings = Program.Resource("animation-timing.json");
         using var json = JsonDocument.Parse(timings);
         if (json.RootElement.GetProperty("schemaVersion").GetInt32() != 1)
-            throw new InvalidDataException("动画时间表版本无效");
+            throw new InvalidDataException(UiText.Get("动画时间表版本无效"));
         var resources = typeof(Program).Assembly.GetManifestResourceNames();
         foreach (var state in States)
         {
@@ -33,7 +33,7 @@ internal sealed partial class PetWindow
             int[] durations = json.RootElement.GetProperty("companion").GetProperty(state)
                 .EnumerateArray().Select(value => value.GetInt32()).ToArray();
             if (names.Length == 0 || names.Length != durations.Length || durations.Any(d => d is < 40 or > 5000))
-                throw new InvalidDataException($"动画帧与时间表不匹配 {state} ({names.Length}/{durations.Length})");
+                throw new InvalidDataException(UiText.Format("动画帧与时间表不匹配 {0} ({1}/{2})", state, names.Length, durations.Length));
             // Embedded streams avoid dozens of filesystem probes and never lock the portable directory.
             var images = new BitmapImage[names.Length];
             for (int i = 0; i < names.Length; i++)

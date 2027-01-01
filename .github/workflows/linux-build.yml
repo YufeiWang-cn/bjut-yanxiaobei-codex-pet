@@ -1,0 +1,120 @@
+name: Build and verify Linux
+on:
+  push:
+    branches: ['develop/v*', 'release/v*', 'main']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }} · ${{ github.ref_name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Require native architecture and matching version
+        id: package
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict'), fs = require('node:fs');
+          const version = fs.readFileSync('VERSION.txt','utf8').trim();
+          assert.equal(process.platform,'linux');
+          assert.equal(process.arch,process.env.ARCH);
+          assert.equal(require('./macos-companion/package.json').version,version);
+          assert.equal(require('./macos-companion/package-lock.json').version,version);
+          const branch = process.env.GITHUB_REF_NAME;
+          if (/^(develop|release)\/v/.test(branch)) assert.equal(branch.split('/v')[1],version);
+          const {assetName} = require('./macos-companion/lib/releases.cjs');
+          const archive = assetName(version,process.arch,'linux');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'name='+archive.slice(0,-7)+'\n');
+          fs.appendFileSync(process.env.GITHUB_ENV,'ARCHIVE='+archive+'\n');
+          NODE
+      - name: Test Electron models, updates, menus, settings and both languages
+        run: node --test macos-companion/tests/*.test.cjs
+      - name: Verify the native Codex CLI bridge with an empty profile
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/cli" --no-fund --no-audit @openai/codex@0.180.0
+          export CODEX_HOME="$RUNNER_TEMP/codex-home"
+          export CODEX_EXE="$RUNNER_TEMP/cli/node_modules/.bin/codex"
+          mkdir -m 700 "$CODEX_HOME"
+          "$CODEX_EXE" --version
+          node tests/test-native-bridge.cjs
+      - name: Build once and verify installation, upgrade and removal in a temporary home
+        run: |
+          set -euo pipefail
+          python3 scripts/Build-Linux.py --arch "$ARCH" --out "$RUNNER_TEMP/dist-linux"
+          cd "$RUNNER_TEMP/dist-linux"
+          sha256sum --strict -c "$ARCHIVE.sha256"
+          test "$(id -u)" -ne 0
+          cd "$GITHUB_WORKSPACE"
+          HOME="$(mktemp -d)" python3 tests/test-linux.py "$RUNNER_TEMP/dist-linux/$ARCHIVE"
+      - name: Smoke-test the same archive on Ubuntu 22.04, Ubuntu 24.04 and Debian 13
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/dist-linux/$ARCHIVE"
+          chmod 644 "$archive"
+          for image in ubuntu:22.04 ubuntu:24.04 debian:13; do
+            echo "::group::Native $ARCH on $image"
+            if [[ "$image" == ubuntu:22.04 ]]; then abi=''; else abi=t64; fi
+            docker build --build-arg "image=$image" --build-arg "abi=$abi" -t pet-smoke - <<'DOCKERFILE'
+          ARG image
+          FROM ${image}
+          ARG abi
+          RUN apt-get -o Acquire::Retries=3 update && \
+              DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+              "libgtk-3-0${abi}" "libasound2${abi}" libnss3 libxss1 libxtst6 libgbm1 libxkbcommon0 "libcups2${abi}" \
+              xvfb xauth dbus-x11 fonts-noto-cjk fonts-liberation python3 && \
+              useradd --create-home --uid 10001 tester
+          USER tester
+          ENV HOME=/home/tester
+          WORKDIR /home/tester
+          DOCKERFILE
+            # This disposable container has no network, credentials, or workspace mount.
+            # Only the smoke-test process needs --no-sandbox under Docker.
+            docker run --rm -i --network none --cap-drop ALL --security-opt=no-new-privileges \
+              --mount "type=bind,src=$archive,dst=/package.tar.gz,readonly" \
+              -e "BUNDLE=${ARCHIVE%.tar.gz}" pet-smoke bash -seu <<'VERIFY'
+          export YANXIAOBEI_DATA_DIR="$HOME/smoke" XDG_RUNTIME_DIR="$HOME/run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          tar -xzf /package.tar.gz
+          cd "$BUNDLE"
+          test -x ./yanxiaobei
+          test -x ./install.sh
+          test -x ./uninstall.sh
+          timeout 90s dbus-run-session -- xvfb-run -a ./yanxiaobei --no-sandbox --disable-gpu --smoke-test
+          python3 - <<'PY'
+          import json, os, pathlib
+          report = json.loads((pathlib.Path(os.environ['YANXIAOBEI_DATA_DIR']) / 'smoke-result.json').read_text())
+          assert report['isolated'] and report['tasksRemoved'] and report['weeklyOnly'] and report['offline']
+          assert len(report['layouts']) == 4 and len(report['scaledLayouts']) == 8
+          assert sorted(report['englishLayouts']) == [80, 100, 120]
+          PY
+          VERIFY
+            echo '::endgroup::'
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: |
+            ${{ runner.temp }}/dist-linux/${{ steps.package.outputs.name }}.tar.gz
+            ${{ runner.temp }}/dist-linux/${{ steps.package.outputs.name }}.tar.gz.sha256
+          if-no-files-found: error
+          compression-level: 0

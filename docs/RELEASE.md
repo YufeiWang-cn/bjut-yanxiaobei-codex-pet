@@ -4,6 +4,8 @@
 
 - 修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。请从发布页下载修复包并运行 Repair.cmd。
 
+中英双语发布时，在上述中文首条及正文后另起 `## English Release Notes`。也可使用 `## English` 或 `## EN`。英文段的第一条同步写明 0.2.6 / 0.2.7 的修复方法，后续变更优先以 `Fix`、`Improve` 等动词起句。英文摘要读取该标题到下一个同级或更高层级标题之间的内容。缺少英文段时保留作者原文。发布演练应同时核对 GitHub API 和 Atom 中的首条提醒。
+
 ## 兼容旧版
 
 已发布的 0.3.2 修复包为 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip`。本次构建请核对 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip`，检查内层 ZIP 与同一批 Windows 脚本包的校验值一致。测试时将修复包完整解压到旧桌宠目录外，保留内层 ZIP。退出旧桌宠，运行 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。
@@ -31,7 +33,7 @@ node scripts/Set-ReleaseVersion.cjs 0.3.4 --next-patch # 只在正式版副本�
 
 ## 构建和迁移
 
-- Windows 工作流读取 VERSION.txt，检查分支、构建 x64 安装包和便携包，核对 0.3.1 和 0.3.2 原始安装包及便携包的 SHA-256。验证安装与便携迁移、跨进程更新、回滚、设置、卸载与兼容脚本升级。开发分支只上传 Actions 测试产物，不创建标签或发布。
+- Windows 工作流读取 VERSION.txt，检查分支，分别在 x64 和 [Windows 11 ARM64](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) 运行器上构建并验证安装包、便携包及校验清单。两个任务都运行双语界面、设置保留、安装与卸载、跨进程升级和回滚测试。历史 x64 包及兼容脚本由 x64 任务验证，核对 0.3.1 和 0.3.2 原始安装包及便携包的 SHA-256。验证旧版安装与便携迁移、兼容脚本升级。开发分支只上传 Actions 测试产物，不创建标签或发布。
 
 - Windows 在源码根目录使用 Node.js 22.12 以上和 .NET 10 SDK。用默认脚本宿主运行 `powershell.exe -NoProfile -STA -File scripts/Test.ps1`。用 PowerShell 7.4 以上另跑 `tests/test-pet-window-restore.ps1`、`tests/test-exe-parity.ps1`、`tests/Test-FollowRestore.ps1`、`tests/test-windows-signing.ps1`。
 - `tests/Test-ExeMigration.ps1` 分别传入 beta.3、rc.1、rc.2、rc.3、0.3.0、0.3.1 和 0.3.2 原版 `-PreviousSetup` 及新 `-Setup`。测试 rc.2、rc.3、0.3.0、0.3.1 和 0.3.2 时另传 `-PreviousPortable` 指向同版本原始便携 ZIP，仅 rc.2、rc.3、0.3.0 用 `-LegacyWindowsZip` 指向原版 0.2.12 脚本包，验证升级回滚、设置和跟随入口，另测自选目录、移动、更新和卸载。确认卸载不会恢复或启动旧版，已主动切换到其他副本的跟随入口和进程保持不变。`tests/Test-ExeHandoff.ps1 -Baseline <解压后的程序目录>` 验证跨进程更新，候选版加 `-ToStable` 验证转正式版，正式版默认模拟下一补丁版。
@@ -40,16 +42,32 @@ node scripts/Set-ReleaseVersion.cjs 0.3.4 --next-patch # 只在正式版副本�
 
 ### Windows 本地构建
 
-在仓库根目录运行以下命令。第一条生成 Windows 安装包、便携包、解包目录和独立校验清单。第二条生成兼容包、源码包、旧版修复包和对应的校验清单。
+在项目根目录执行。前两条命令分别生成 x64 和 ARM64 的 Windows 安装包、便携包、解包目录和独立校验清单。每种架构都要在对应 Windows 上验证，跨架构构建只验证文件，详见 [Windows 构建指南](../windows-exe/README.md#构建和验证)。第三条生成兼容包、源码包、旧版修复包和对应的校验清单。
 
 ```powershell
 pwsh -NoProfile -STA -File scripts/Build-WindowsExe.ps1
+pwsh -NoProfile -STA -File scripts/Build-WindowsExe.ps1 -Arch arm64
 pwsh -NoProfile -File scripts/Package.ps1
 ```
 
-两种构建默认分别写入 `.test-output/build/<版本>/windows` 和 `.test-output/build/<版本>/legacy`。指定 `-OutputDirectory` 时，传入仓库 `.test-output` 下或仓库外尚不存在的最终目录，如 `-OutputDirectory .test-output/windows-run-2`。不同构建请分目录保存。构建过程中出错，可在目标目录的上级查看 `windows-failed-*.log` 或 `legacy-failed-*.log`。分享日志前遮住个人路径。
+三种构建默认分别写入 `.test-output/build/<版本>/windows`、`.test-output/build/<版本>/windows-arm64` 和 `.test-output/build/<版本>/legacy`。指定 `-OutputDirectory` 时，传入仓库 `.test-output` 下或仓库外尚不存在的最终目录，如 `-OutputDirectory .test-output/windows-run-2`。不同构建请分目录保存。构建过程中出错，可在目标目录的上级查看 `windows-failed-*.log`、`windows-arm64-failed-*.log` 或 `legacy-failed-*.log`。分享日志前遮住个人路径。
 
-只验证解包版时，给第一条命令加 `-SkipArchive`。它默认写入 `.test-output/build/<版本>/unpacked`，不会生成安装包或 ZIP，不能用于发布汇总。
+只验证解包版时，给对应架构的构建命令加 `-SkipArchive`。ARM64 默认写入 `.test-output/build/<版本>/unpacked-arm64`，x64 默认写入 `.test-output/build/<版本>/unpacked`，不会生成安装包或 ZIP，不能用于发布汇总。
+
+## Linux x64 和 ARM64 构建 / Linux builds
+
+在 Linux 上用 Python 3 和 curl 构建。程序复用 Electron 界面和共享数据桥，运行时版本与官方 ZIP 校验值固定在 `scripts/Build-Linux.py`。离线构建可用 `--runtime` 指定对应的官方运行时 ZIP。安装和卸载在普通用户下执行。两种架构的产物各自包含便携程序、安装与卸载脚本，校验文件与包同目录。
+
+Build on Linux with Python 3 and curl. For offline builds pass the matching official Electron ZIP via `--runtime`. Test each archive on its native CPU as a regular user with Node.js available. The archive supports both portable use and per-user installation. CI uses an empty Codex profile for the real CLI handshake and separate offline rendering tests.
+
+```bash
+version=$(cat VERSION.txt)
+for arch in x64 arm64; do
+  python3 scripts/Build-Linux.py --arch "$arch" --out ".test-output/build/$version/linux-$arch"
+done
+```
+
+新增的 `--windows-arm64` 以及配对的 `--linux-x64`、`--linux-arm64` 为汇总脚本的可选输入，便于核验原有发布目录。新版本全平台演练需传入三项，核对下表总数。验证时会检查 Linux 包内架构、启动和维护入口、版本与独立校验文件，以及 Windows ARM64 安装包的 PE 架构和嵌入 ZIP。
 
 ## 汇总同一提交的附件
 
@@ -60,7 +78,7 @@ $version = '0.3.3'
 $build = ".test-output/build/$version"
 $out = "$build/staged"
 $originals = '.test-output/originals'
-node scripts/Assemble-Release.cjs --version $version --windows "$build/windows" --arm64 "$build/arm64" --x64 "$build/x64" --legacy "$build/legacy" --out $out
+node scripts/Assemble-Release.cjs --version $version --windows "$build/windows" --arm64 "$build/arm64" --x64 "$build/x64" --windows-arm64 "$build/windows-arm64" --linux-x64 "$build/linux-x64" --linux-arm64 "$build/linux-arm64" --legacy "$build/legacy" --out $out
 node scripts/Assemble-Release.cjs --version $version --verify $out
 pwsh -NoProfile -File scripts/Audit-Release.ps1 -ReleaseDirectory $out -NodeExecutable node
 powershell.exe -NoProfile -STA -File tests/test-legacy-repair.ps1 -ReleaseDirectory $out -LegacyDirectory $originals
@@ -76,6 +94,8 @@ pwsh -NoProfile -STA -File tests/Test-LegacyUpgrade.ps1 -ReleaseDirectory $out -
 | 两个 DMG 的独立校验文件 | 2 | 2 |
 | 固定名称的 Windows、Mac、原生素材、仓库源码及旧版修复 ZIP | 0 | 5 |
 | 汇总 SHA256SUMS.txt | 1 | 1 |
-| 合计 | 9 | 14 |
+| Windows ARM64 安装包、便携 ZIP | 2 | 2 |
+| Linux x64 与 ARM64 便携安装包和独立校验文件 | 4 | 4 |
+| 合计 | 15 | 20 |
 
 正式上线前检查附件名与哈希，在干净用户环境下复核下载后首次打开、登录跟随、位置和面板、额度与任务活动。演练过程只生成本地文件和 Actions 构建产物，不创建版本标签或 Release。

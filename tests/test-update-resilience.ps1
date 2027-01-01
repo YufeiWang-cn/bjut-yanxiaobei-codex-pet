@@ -1,6 +1,7 @@
 ﻿$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Net.Http,System.Windows.Forms
 $repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $repo 'windows-companion\Runtime.ps1')
 $dir = Join-Path $repo ('.test-output\resilience-' + [guid]::NewGuid().ToString('N'))
 $null = [IO.Directory]::CreateDirectory($dir)
 function Assert($condition,[string]$message) { if (-not $condition) { throw $message } }
@@ -14,7 +15,7 @@ function Read-FunctionSource($file,$names) {
         $definition.Extent.Text
     }
 }
-$src = Read-FunctionSource 'Updater.ps1' @('Get-UpdateHash','Invoke-UpdateDownload','Receive-File','Set-UpdateProxy','Set-UpdateStage','Close-UpdateProgress')
+$src = Read-FunctionSource 'Updater.ps1' @('Get-UpdateText','Get-UpdateHash','Invoke-UpdateDownload','Receive-File','Set-UpdateProxy','Set-UpdateStage','Close-UpdateProgress')
 foreach($functionSource in $src) {
     # Exercise the actual message loop offscreen, without stealing focus.
     $text=$functionSource.Replace('$form.StartPosition = ''CenterScreen''','$form.ShowInTaskbar=$false; $form.Opacity=0; $form.add_Shown({$state.Opened=$true})')

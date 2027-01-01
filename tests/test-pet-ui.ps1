@@ -2,13 +2,14 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase,System.Windows.Forms
 $AppRoot = (Resolve-Path -LiteralPath $AppRoot).Path
+. (Join-Path $appRoot 'Runtime.ps1')
 $outputRoot = Join-Path $PSScriptRoot '..\.test-output'
 $null = New-Item -ItemType Directory -Path $outputRoot -Force
 $dataRoot = $outputRoot
 $tokens=$null; $parseErrors=$null
 $ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $AppRoot 'CodexQuotaPet.ps1'),[ref]$tokens,[ref]$parseErrors)
 if($parseErrors.Count){throw ($parseErrors | Out-String)}
-$functions=@('Brush','Get-TaskVisual','Update-TaskList','Apply-PetSnapshot','Test-PetSnapshotFresh','Set-ActivityOffline','Format-TaskCount','Update-TaskSummary','Set-WindowPositionClamped','Set-TaskTrayExpanded','Update-PetLayout','Set-QuotaVisible','Save-UiSettings','Get-CodexThreadUri','Initialize-PetMenu','Initialize-PanelActions','Is-ButtonOrigin')
+$functions=@('Brush','Get-TaskVisual','Update-TaskList','Apply-PetSnapshot','Test-PetSnapshotFresh','Set-ActivityOffline','Format-TaskCount','Update-TaskSummary','Set-WindowPositionClamped','Set-TaskTrayExpanded','Update-PetLayout','Set-QuotaVisible','Save-UiSettings','Get-CodexThreadUri','Initialize-PetMenu','Update-PetLanguage','Initialize-PanelActions','Is-ButtonOrigin')
 $functions+=@('RemainingColor','Format-Countdown','Set-QuotaBar','Update-Countdowns','Apply-Snapshot')
 $functions+=@('Read-UiSettings','Request-BridgeUpdate','Get-BridgeErrorHint','Update-BridgePanel')
 foreach($name in $functions){
@@ -20,7 +21,7 @@ function Assert($condition,[string]$message){if(!$condition){throw $message}}
 [xml]$xaml=Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $AppRoot 'MainWindow.xaml')
 $window=[Windows.Markup.XamlReader]::Load([System.Xml.XmlNodeReader]::new($xaml))
 $realWindow=$window
-foreach($name in @('TaskListPanel','TaskTrayCount','TaskTrayEmpty','TaskTray','TaskToggleButton','TaskSummary','StateLabel','StateDot','PetCaption','PetImage','QuotaBubble','RefreshButton','ClearReadyButton','TaskTrayCollapseButton','CloseButton','StatusText')){
+foreach($name in @('FiveHourMeter','ProWeeklyNote','FiveHourValue','FiveHourReset','FiveHourBar','WeeklyValue','WeeklyReset','WeeklyBar','ResetCreditValue','TaskListPanel','TaskTrayCount','TaskTrayEmpty','TaskTray','TaskToggleButton','TaskSummary','StateLabel','StateDot','PetCaption','PetImage','QuotaBubble','RefreshButton','ClearReadyButton','TaskTrayCollapseButton','CloseButton','StatusText')){
     Set-Variable -Name $name -Value $window.FindName($name)
 }
 function Set-PetState([string]$name){$script:testPetState=$name}
@@ -74,12 +75,13 @@ $closeButton.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]
 Assert (!$script:isQuotaVisible -and $script:isTaskTrayExpanded) 'Bubble close changed task visibility'
 $saved=Get-Content -Raw -Encoding UTF8 -LiteralPath $settingsPath | ConvertFrom-Json
 Assert (!$saved.quotaVisible -and $saved.tasksVisible) 'Visibility preferences not persisted'
+Update-PetLanguage 'zh-CN'
 Initialize-PetMenu
 Assert (@($window.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.MenuItem] -and $_.Header -eq '使用说明' }).Count -eq 1) 'Usage guide menu item missing'
 $menuLabels=@($window.ContextMenu.Items | Where-Object { $_ -is [Windows.Controls.MenuItem] } | ForEach-Object Header)
 Assert ($menuLabels -notcontains '卸载燕小北…') 'Uninstall action must not be exposed in the pet menu'
 Assert ($menuLabels -contains '跟随 Codex 启动') 'Follow Codex menu label is incorrect'
-$middle=@('刷新额度与状态','重新连接数据服务','清除完成 / 错误提醒','显示设置','使用说明','运行诊断','检查更新')
+$middle=@('刷新额度与状态','重新连接数据服务','清除完成 / 错误提醒','显示设置','语言 / Language','使用说明','运行诊断','检查更新')
 Assert ($menuLabels -contains '运行诊断') 'Diagnostics action missing'
 for($i=0;$i -lt $middle.Count-1;$i++){
     Assert ([Array]::IndexOf($menuLabels,$middle[$i]) -lt [Array]::IndexOf($menuLabels,$middle[$i+1])) 'Middle menu order is incorrect'
@@ -264,6 +266,79 @@ Assert ($fiveHourMeter.Visibility -eq 'Hidden' -and $proWeeklyNote.Visibility -e
 Assert ($proWeeklyNote.ToolTip -match '7D') 'Weekly Pro needs an explanation'
 Assert ($fiveHourValue.Text -eq '--% 剩余' -and $fiveHourBar.Width -eq 0 -and $fiveHourReset.Text -eq '时间未知' -and $null -eq $fiveHourReset.ToolTip) 'Old 5H quota survived plan change'
 Assert ($weeklyValue.Text -eq '23% 剩余' -and $weeklyBar.Width -gt 0 -and $weeklyReset.Text -match '天' -and $weeklyReset.ToolTip -match '每周') 'Weekly-only quota or reset missing'
+function Select-TestLanguage([string]$language) {
+    $submenu = @($window.ContextMenu.Items | Where-Object Header -eq '语言 / Language')
+    Assert ($submenu.Count -eq 1 -and $submenu[0].Items.Count -eq 2) 'Language menu missing'
+    $entry = @($submenu[0].Items | Where-Object Tag -eq $language)[0]
+    $entry.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.MenuItem]::ClickEvent))
+    Assert ($script:petLanguage -ceq $language) 'Language menu selection failed'
+}
+$settingsParent = Join-Path $outputRoot ('ps-settings-' + [guid]::NewGuid().ToString('N'))
+$null = [IO.Directory]::CreateDirectory($settingsParent)
+$originalSettings = $settingsPath
+$settingsPath = Join-Path $settingsParent 'ui-settings.json'
+try {
+    Assert ((Get-CompanionLanguage $settingsParent) -eq 'zh-CN') 'Missing locale should default to Chinese'
+    foreach ($pair in $script:petStrings.GetEnumerator()) {
+        Assert ($pair.Value.Count -eq 2 -and $pair.Value[0] -and $pair.Value[1]) "Missing translation for $($pair.Key)"
+        Assert ($pair.Value[1] -notmatch '[\u4e00-\u9fff]') "Chinese text in English catalogue at $($pair.Key)"
+        $left = [regex]::Matches($pair.Value[0],'\{\d[^}]*\}') | ForEach-Object Value
+        $right = [regex]::Matches($pair.Value[1],'\{\d[^}]*\}') | ForEach-Object Value
+        Assert (($left -join '|') -ceq ($right -join '|')) "Formatting mismatch for $($pair.Key)"
+    }
+    [IO.File]::WriteAllText($settingsPath,'{"language":"en-US"}')
+    Assert ((Get-CompanionLanguage $settingsParent) -eq 'zh-CN') 'Unknown locale should default to Chinese'
+    [IO.File]::WriteAllText($settingsPath,'{"language":["en"]}')
+    Assert ((Get-CompanionLanguage $settingsParent) -eq 'zh-CN') 'Invalid locale type was accepted'
+    Apply-PetSnapshot $snapshot
+    $commandBefore = $script:sentCommand
+    $oldScale = $script:scalePercent
+    $root = $window.Content
+    Select-TestLanguage 'en'
+    $saved = [IO.File]::ReadAllText($settingsPath) | ConvertFrom-Json
+    Assert ((Get-CompanionLanguage $settingsParent) -ceq 'en' -and $saved.notifyCompletion -and $saved.futurePref -eq 17) 'Language preference lost or changed EXE preferences'
+    Assert ($saved.scalePercent -eq $oldScale -and $saved.tasksVisible -eq $script:isTaskTrayExpanded -and $saved.quotaVisible -eq $script:isQuotaVisible) 'Language switch changed layout'
+    Assert ($script:sentCommand -eq $commandBefore -and $script:testPetState -eq 'waiting' -and $petCaption.Text -ceq 'Waiting') 'Language switch mutated bridge or task state'
+    Assert ($taskSummary.ToolTip -match 'Tasks 4' -and $taskListPanel.Children.Count -eq 4) 'Running task list was lost'
+    Assert ($taskListPanel.Children[0].ToolTip -match '等待你的确认' -and $taskListPanel.Children[0].ToolTip -match 'Click to open') 'Translated user title or untranslated tooltip'
+    Assert ($taskListPanel.Children[0].Content.Children[2].Child.Text -ceq 'Waiting') 'English task state missing'
+    Assert ($weeklyValue.Text -eq '23% left' -and $weeklyReset.ToolTip -like 'Weekly*' -and $window.FindName('ProUnlimitedLabel').Text -ceq 'No 5H limit') 'Language switch reset quota or missed Pro translation'
+    Assert ($window.Title -match 'YanXiaoBei' -and $window.FindName('ProductTitle').Text -ceq 'YanXiaoBei' -and $window.FindName('ActivityTitle').Text -ceq 'Task activity') 'WPF labels not translated'
+    Assert ($window.ContextMenu.Items.Header -contains 'Run diagnostics' -and $window.ContextMenu.Items.Header -contains 'Check for updates') 'English context menu incomplete'
+    foreach ($percent in 80,100,120) {
+        $script:scalePercent = $percent
+        Update-PetLayout
+        Update-TaskSummary 9999 9999 9999 9999 9999
+        $root.Measure([Windows.Size]::new($window.Width,$window.Height))
+        $root.Arrange([Windows.Rect]::new(0,0,$window.Width,$window.Height))
+        $root.UpdateLayout()
+        foreach ($name in 'Total','Running','Waiting','Ready') {
+            $cell = $window.FindName('Task' + $name + 'Cell')
+            $max = $cell.ActualWidth
+            $cell.Measure([Windows.Size]::new([double]::PositiveInfinity,24))
+            Assert ($max -gt 0 -and $cell.DesiredSize.Width -le $max+1) "English text clipped at $percent% in $name"
+        }
+    }
+    $script:scalePercent = $oldScale
+    Update-PetLayout
+    $script:lastPetVisualKey = $null
+    Apply-PetSnapshot $snapshot
+    Set-ActivityOffline
+    Update-BridgePanel @{error=@{scope='quota';code='QUOTA_TIMEOUT'}}
+    Assert ($statusText.Text -like '*timed out*' -and $petCaption.Text -eq 'Offline') 'English error presentation missing'
+    Select-TestLanguage 'zh-CN'
+    Assert ($statusText.Text -match '额度查询超时' -and $petCaption.Text -eq '状态离线') 'Switch lost quota issue or showed stale tasks'
+    Assert ((Get-CompanionLanguage $settingsParent) -ceq 'zh-CN') 'Chinese preference not persisted'
+    Apply-PetSnapshot $snapshot
+    $script:hadBridgeError=$false
+    $script:quotaErrorHint=$null
+    $statusText.ToolTip=$null
+    'PASS: script language menu, settings round trip, 80/100/120% English layout, Pro and offline state'
+} finally {
+    if ([IO.File]::Exists($settingsPath)) { [IO.File]::Delete($settingsPath) }
+    [IO.Directory]::Delete($settingsParent)
+    $settingsPath=$originalSettings
+}
 Apply-Snapshot @{windowLayout='5h-7d';planType='pro';primary=@{usedPercent=62;resetsAt=$soon};secondary=$null}
 Assert ($fiveHourMeter.Visibility -eq 'Visible' -and $proWeeklyNote.Visibility -eq 'Collapsed' -and $fiveHourBar.Width -gt 0 -and $fiveHourReset.ToolTip -match '5 小时') 'Real 5H window did not restore meter'
 Assert ($fiveHourValue.Text -eq '38% 剩余' -and $weeklyValue.Text -eq '--% 剩余' -and $weeklyBar.Width -eq 0 -and $null -eq $weeklyReset.ToolTip) 'Old weekly quota survived a 5H-only read'

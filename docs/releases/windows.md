@@ -1,5 +1,7 @@
 # BJUT 燕小北 · Windows 独立增强版
 
+[English guide](#english)
+
 当前源码 **0.3.3**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
 本包为 Windows 脚本版。`Update.vbs` 只更新脚本版。想改用 EXE，请先从 [0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 下载安装包或便携包。右键关闭桌宠，保留旧目录和设置，运行 Setup 或将便携版 ZIP 解压到新目录。从 rc.3 起，试用其他 EXE 会保留原来有效的跟随入口。从 0.3.1 起，卸载安装版时默认保留个人设置，关闭该安装版的跟随，不会自动切回脚本版。已切换到其他副本的跟随入口保持不变。要改回脚本版，请手动启动 `windows-companion/Start.vbs` 并按需开启跟随。
@@ -15,6 +17,8 @@
 仍在使用 Windows 0.2.6 / 0.2.7 时，请在旧版弹窗点“暂时忽略”，不要点“立即更新”。从 [v0.3.2 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 下载文件名含 `repair` 的修复包。将它解压到旧安装目录之外，保留内层 ZIP，双击 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。若已解压本 Windows 包到新目录，也可关闭旧版跟随并退出旧桌宠，再启动本包。详见 docs/FAQ.md。
 
 ## 快速开始
+
+右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。 Windows 7 SP1 不支持本地运行，远程使用说明见 START-HERE.html。
 
 确认 Pro 账号只有周额度时，5H 行显示“∞ 无 5H 限制”，剩余周额度和重置时间请看 7D。原目录更新成功后桌宠会自动重启。
 
@@ -34,3 +38,7 @@
 完整使用说明见 `docs/INSTALL.md`，排错见 `docs/FAQ.md`，隐私见 `docs/PRIVACY.md`。本包不含开发测试和原生图集；开发请使用完整源码仓库。
 
 个人制作，非官方产品。代码许可见 `LICENSE.md`；角色图片不适用 MIT，使用限制见 `docs/FAQ.md`。
+
+## English
+
+Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Open Codex, install Node.js 22 or later, extract everything and start windows-companion/Start.vbs. Use Update.vbs for script updates or Uninstall.vbs to remove this copy. Keep settings when switching to the Windows EXE. See START-HERE.html for diagnostics, safe upgrades from 0.2.6 or 0.2.7 and removal.

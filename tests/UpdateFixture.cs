@@ -118,7 +118,7 @@ internal sealed class UpdateFixture : HttpMessageHandler
         string url = request.RequestUri!.AbsoluteUri;
         if (url == Updates.Api || url == Updates.Latest)
         {
-            var files = new[] { "SHA256SUMS.txt", $"YanXiaoBei-{Target}-win-x64-Setup.exe" };
+            var files = new[] { "SHA256SUMS.txt", UpdateDownload.SetupName(Target) };
             var feed = new[]
             {
                 new {
@@ -132,7 +132,7 @@ internal sealed class UpdateFixture : HttpMessageHandler
                     ? JsonSerializer.Serialize(feed[0]) : JsonSerializer.Serialize(feed)) });
         }
         string asset = url.StartsWith(Prefix, StringComparison.Ordinal) ? url[Prefix.Length..] : "";
-        if (asset != "SHA256SUMS.txt" && asset != $"YanXiaoBei-{Target}-win-x64-Setup.exe")
+        if (asset != "SHA256SUMS.txt" && asset != UpdateDownload.SetupName(Target))
             throw new InvalidDataException("Unexpected URL");
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {

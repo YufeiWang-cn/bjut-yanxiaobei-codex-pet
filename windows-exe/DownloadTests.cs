@@ -25,10 +25,10 @@ internal static class DownloadTests
     {
         // Only use a local transport. Even a rejected URL must never reach the network.
         const string version = "9.1.0";
-        const string name = "YanXiaoBei-" + version + "-win-x64-Setup.exe";
+        var name = UpdateDownload.SetupName(version);
         const string prefix = Updates.Releases + "/download/v" + version + "/";
         const string manifest = prefix + "SHA256SUMS.txt";
-        const string setup = prefix + name;
+        var setup = prefix + name;
         const string cdn = "https://release-assets.githubusercontent.com/download?example=1";
         var folder = Directory.CreateDirectory(Path.Combine(root, "下载测试 (1)")).FullName;
         var target = Path.Combine(folder, name);
@@ -80,7 +80,7 @@ internal static class DownloadTests
         string verified = Fetch(url => url switch
         {
             manifest => Text(sums),
-            setup => Redirect(cdn),
+            var address when address == setup => Redirect(cdn),
             cdn => FileBody(body),
             _ => throw new InvalidOperationException("Wrong asset URL")
         });
@@ -116,7 +116,7 @@ internal static class DownloadTests
         foreach (var tag in rejected)
         {
             Reject<InvalidDataException>(() => Fetch(_ => Text(sums), tag: tag,
-                file: Path.Combine(folder, $"YanXiaoBei-{tag}-win-x64-Setup.exe")));
+                file: Path.Combine(folder, UpdateDownload.SetupName(tag))));
             Check(paths.Count == 0, "invalid version triggered a network request");
         }
         Reject<InvalidDataException>(() => Fetch(_ => Text(sums), file: Path.Combine(folder, "Other.exe")));

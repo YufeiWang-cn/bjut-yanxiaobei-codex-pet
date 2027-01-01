@@ -1,6 +1,7 @@
 #requires -Version 7.4
 [CmdletBinding()]
 param(
+    [ValidateSet('x64','arm64')][string]$Arch = 'x64',
     [Parameter(Mandatory)][string]$Archive,
     [Parameter(Mandatory)][string]$Icon,
     [Parameter(Mandatory)][string]$Work,
@@ -10,6 +11,8 @@ param(
     [string]$TimestampUrl
 )
 $ErrorActionPreference = 'Stop'
+$Arch = $Arch.ToLowerInvariant()
+$nativeBuild = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ieq $Arch
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'windows-exe\YanXiaoBei.csproj'
 . (Join-Path $PSScriptRoot 'WindowsExeVersion.ps1')
@@ -17,7 +20,7 @@ $signing = Get-WindowsSigningOptions $PSBoundParameters
 $build = Get-WindowsExeVersion $project
 $version = $build.Version
 $setupDir = Join-Path $root 'windows-exe\setup'
-$setup = Join-Path $Work "YanXiaoBei-$version-win-x64-Setup.exe"
+$setup = Join-Path $Work "YanXiaoBei-$version-win-$Arch-Setup.exe"
 $remove = Join-Path $Work 'Uninstall.exe'
 $meta = Join-Path $Work 'Build.cs'
 $manifest = Join-Path $Work 'Setup.manifest'
@@ -49,11 +52,33 @@ $fx = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319'
   </windowsSettings></application>
 </assembly>
 '@ | Set-Content -LiteralPath $manifest -Encoding utf8NoBOM
-$refs = @('mscorlib','System','System.Core','System.Xml','System.Xaml','System.IO.Compression',
+if ($Arch -eq 'arm64') {
+    [IO.File]::WriteAllText($manifest,[IO.File]::ReadAllText($manifest).Replace('processorArchitecture="amd64"','processorArchitecture="arm64"'))
+}
+$refs = @('mscorlib','System','System.Core','System.Xml','System.Runtime.Serialization','System.Xaml','System.IO.Compression',
     'WPF\PresentationFramework','WPF\WindowsBase','WPF\PresentationCore')
-$common = @($csc,'/noconfig','/nostdlib+','/target:winexe','/langversion:12','/platform:x64','/optimize+',
+$common = @($csc,'/noconfig','/nostdlib+','/target:winexe','/langversion:12',"/platform:$Arch",'/optimize+',
     '/nologo','/warnaserror+','/deterministic+','/codepage:65001',"/win32icon:$Icon","/win32manifest:$manifest",
     "/resource:$(Join-Path $root 'windows-companion\frames\idle\00.png'),pet.png")
+if ($Arch -eq 'arm64') {
+    # Never bind an ARM build to the x64 host's mixed-mode PresentationCore.dll.
+    $package = 'microsoft.netframework.referenceassemblies.net481'
+    $refZip = Join-Path $Work 'net481-reference.zip'
+    Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$package/1.0.3/$package.1.0.3.nupkg" -OutFile $refZip -MaximumRetryCount 2 -TimeoutSec 120
+    if ((Get-FileHash -LiteralPath $refZip).Hash -ne '917848BB273021E5AD42D5CD38CF5E637C52D90760BA43D1B2192EBF7BD6CF44') {
+        throw 'Unexpected .NET Framework 4.8.1 reference assembly archive'
+    }
+    $fx = Join-Path $Work 'net481-reference'
+    $null = New-Item -ItemType Directory -Path $fx
+    $refs = $refs | ForEach-Object { Split-Path -Leaf $_ }
+    $assemblies = [IO.Compression.ZipFile]::OpenRead($refZip)
+    try {
+        foreach ($ref in $refs) {
+            $entry = $assemblies.GetEntry("build/.NETFramework/v4.8.1/$ref.dll")
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,(Join-Path $fx "$ref.dll"))
+        }
+    } finally { $assemblies.Dispose() }
+}
 $common += $refs | ForEach-Object { '/reference:' + (Join-Path $fx "$_.dll") }
 $common += Get-ChildItem -LiteralPath $setupDir -File -Filter '*.cs' | Sort-Object Name | ForEach-Object FullName
 $common += $meta
@@ -73,6 +98,7 @@ namespace YanXiaoBei.Setup;
 internal static class Build
 {
     internal const string Version = "$version";
+    internal const string Arch = "$Arch";
     internal const string PayloadHash = "$hash";
     internal const string RemoveHash = "$removeHash";
 }
@@ -86,10 +112,13 @@ internal static class Build
     }
     & $Dotnet @common @options
     if ($LASTEXITCODE -ne 0) { throw "Error compiling $label" }
+    Assert-YxbMachine $(if ($uninstall) { $remove } else { $setup }) $Arch
     # Sign before hashing and embedding the uninstaller in Setup.
     if ($signing.Count) {
         $image = if ($uninstall) { $remove } else { $setup }
         Set-WindowsReleaseSignature $image $signing
     }
 }
-& (Join-Path $root 'tests\Test-WindowsSetup.ps1') -Setup $setup -ExtractDirectory (Join-Path $Work 'extract')
+if ($nativeBuild) {
+    & (Join-Path $root 'tests\Test-WindowsSetup.ps1') -Setup $setup -ExtractDirectory (Join-Path $Work 'extract')
+}

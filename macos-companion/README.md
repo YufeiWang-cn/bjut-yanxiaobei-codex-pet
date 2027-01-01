@@ -14,6 +14,12 @@
 
 ## 安装和首次升级
 
+[English](#english)
+
+安装窗口可选“English”或“简体中文”。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。 没有所选桌面应用时，可跟随独立 CLI 运行。该 CLI 退出后桌宠隐藏，等待下一次启动。
+
+燕小北需要 macOS 13+。宿主的版本要求请单独核对。[ChatGPT 桌面版](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app)目前要求 macOS 14+。[OpenAI 公告](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex)列出的 Intel Mac 桌面版及 Codex CLI 支持截止日期为 2027 年 1 月 15 日。没有兼容桌面应用时，可用“选择 Codex CLI…”指定本机可用且已登录的程序。跟随桌面应用和跳转会话仍取决于客户端及其协议支持。
+
 苹果菜单 → 关于本机查看芯片。Apple Silicon 选 `arm64`，Intel 选 `x64`。**已安装 0.3.0、0.3.1、beta.4、rc.1、rc.2 或 rc.3** 的用户可右键选择“检查更新”，核对目标为 0.3.2 后点“立即更新”，无需卸载或清除设置。
 
 1. 首次安装时，双击 DMG 或完整解压 ZIP，打开 **BJUT YanXiaoBei.app**。选择“安装并启动”会安装到 `~/Applications`。从 0.3.1 起，也可点“选择文件夹…”指定本机可写目录。选中普通文件夹或可写卷的根目录时，安装程序会在其中直接放置一个 `BJUT YanXiaoBei.app` 应用包。不能安装到系统根目录 `/`。要试用可选“仅本次运行”。
@@ -54,3 +60,15 @@ npm run dist:arm64
 Apple Silicon 和 Intel 两种芯片分别验证从 beta.4、rc.1 至 rc.3、0.3.0、0.3.1 和 0.3.2 升级的流程。0.3.1 和 0.3.2 还要核对升级前后的安装路径与应用登记。详见[发布验收](../docs/RELEASE.md)。
 
 在完整仓库维护数据桥时，修改 `shared/bridge/` 下的源文件，在仓库根目录先运行 `node scripts/Sync-Bridge.cjs` 生成 `windows-companion/quota-bridge.js`，再运行 `node macos-companion/scripts/prepare-assets.cjs` 同步 Mac 运行文件和资源清单。独立 Mac 源码包已带齐所需资源，请勿直接改写 `runtime` 或 `assets` 中的同步副本。
+
+## English
+
+Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Open the menu bar icon to show the pet if it is hidden. Choose the installed Codex.app or ChatGPT.app and a trusted CLI executable. If no desktop client is selected, following an independent CLI shows the pet while that CLI runs and hides it on exit. The installed app can launch at login. Local settings are in mac-settings.json under ~/Library/Application Support/BJUT-YanXiaoBei. Quit before moving the complete app and reopen it in its new location to confirm the registration. Do not disable Gatekeeper.
+
+The pet targets macOS 13 or later. Check About This Mac and choose arm64 for Apple silicon or x64 for Intel. Check [current ChatGPT requirements](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app) separately. If no compatible desktop app is available, choose a working signed-in Codex CLI. Desktop links and app following require a compatible client. [Intel support dates](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex) apply to the host and CLI.
+
+Open the DMG or extract the app ZIP. Open BJUT YanXiaoBei.app, select English in the installer, then install into ~/Applications or another writable local folder. The installed copy can start at login, download the verified DMG for its architecture and restart. A one-time or source run opens GitHub for manual upgrades. Use the installed app’s Uninstall action to move it to Trash. Keep settings to reuse them. Uninstall.command is for the source package.
+
+Drag the pet to move it. Right-click to show or hide quota and tasks, change scale, hide task titles or quit. Select a task to request its original conversation in a compatible desktop client. The 5H and 7D bars show remaining quota. For a weekly-only plan the 5H row says there is no separate five-hour limit. No quota data means the service has not provided a usable figure.
+
+Use Run diagnostics to check the data service, task signals, quota and updates. If data is missing, verify your Codex sign-in, CLI and permissions first. Retry after reconnecting. Check the network and proxy for a GitHub timeout. Review any copied report before sharing. Enable completion notifications only if you want them and allow them in system settings.

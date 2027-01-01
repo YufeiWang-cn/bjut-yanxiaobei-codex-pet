@@ -7,6 +7,19 @@ namespace YanXiaoBei;
 // needed at install time, and an existing file is replaced only after a save.
 internal static class Preferences
 {
+    internal static bool IsEnglish(string root)
+    {
+        try
+        {
+            var file = new FileInfo(Path.Combine(root, "ui-settings.json"));
+            if (!file.Exists || file.Length > 4 * 1024 * 1024 || (file.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            using var json = JsonDocument.Parse(File.ReadAllText(file.FullName));
+            return json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("language", out var value) &&
+                value.ValueKind == JsonValueKind.String && value.ValueEquals("en");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return false; }
+    }
+
     internal static void Save(string path, object changes)
     {
         JsonElement previous = default;
@@ -14,7 +27,7 @@ internal static class Preferences
         {
             var file = new FileInfo(path);
             if ((file.Attributes & FileAttributes.ReparsePoint) != 0 || file.Length > 4 * 1024 * 1024)
-                throw new IOException("原设置文件过大或为链接，未覆盖。");
+                throw new IOException(UiText.Get("原设置文件过大或为链接，未覆盖。"));
             try { previous = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(path)); }
             catch (JsonException) { } // Explicitly saving can repair an unreadable legacy preference.
         }

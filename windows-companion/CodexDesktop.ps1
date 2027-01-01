@@ -163,7 +163,7 @@ function Start-CodexDesktopApplication {
     # Only cold launch, with no URI or task arguments. Discover the installed app
     # instead of assuming its changing display name or package version.
     $app = Get-StartApps | Where-Object { $_.AppID -like 'OpenAI.Codex_*!*' } | Select-Object -First 1
-    if ($null -eq $app) { throw '未找到 Codex 的启动入口，请从任务栏打开 Codex。' }
+    if ($null -eq $app) { throw $script:petText.NoLaunch }
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = 'explorer.exe'
     $info.Arguments = 'shell:AppsFolder\' + $app.AppID
@@ -174,10 +174,10 @@ function Show-CodexDesktop {
     $target = Get-CodexRestoreTarget
     if ($target.Handle -ne [IntPtr]::Zero) {
         if (-not (Restore-CodexWindow $target.Handle)) {
-            throw '找到了原窗口，但 Windows 未允许切到前台。请点击任务栏中的 Codex；桌宠没有切换页面。'
+            throw $script:petText.NoFocus
         }
         return
     }
-    if ($target.IsRunning) { throw 'Codex 仍在运行，但没有找到可恢复的主窗口。请从任务栏打开；桌宠没有新建聊天或切换任务。' }
+    if ($target.IsRunning) { throw $script:petText.NoWindow }
     Start-CodexDesktopApplication
 }

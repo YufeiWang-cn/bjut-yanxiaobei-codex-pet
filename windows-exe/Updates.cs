@@ -91,14 +91,34 @@ internal sealed class Updates : IDisposable
     internal sealed record Release(ReleaseVersion Number, string Version, string Summary)
     {
         public string Link => Prefix + Version;
-        public string? Warning { get; init; }
+        internal string? WarningKey { get; init; }
+        public string? Warning => WarningKey == null ? null : UiText.Get(WarningKey) + UiText.Get(" 未能核实完整的发布列表及安装包。");
         internal bool TemporaryFailure { get; init; }
+    }
+
+    // The API returns Markdown and Atom returns escaped HTML. Select only an
+    // author-provided English section. Never translate or invent release text.
+    private static string SelectNotes(string source)
+    {
+        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        string headings = Regex.Replace(source, @"<h([1-6])\b[^>]*>(.*?)</h\1>",
+            m => "\n" + new string('#', m.Groups[1].Value[0] - '0') + " " +
+                Regex.Replace(m.Groups[2].Value, "<[^>]*>", "") + "\n", options | RegexOptions.Singleline);
+        var header = Regex.Match(headings, @"^[ \t]*(#{1,6})[ \t]+(?:EN|English(?: Release Notes)?)[ \t#]*\r?$",
+            options | RegexOptions.Multiline);
+        if (!header.Success) return source;
+        var before = headings[..header.Index].Trim();
+        if (!UiText.English) return before.Length > 0 ? before : source;
+        var after = headings[(header.Index + header.Length)..];
+        var next = Regex.Match(after, @"^[ \t]*#{1," + header.Groups[1].Length + @"}[ \t]+", RegexOptions.Multiline);
+        var english = (next.Success ? after[..next.Index] : after).Trim();
+        return english.Length > 0 ? english : source;
     }
 
     private static string Summarize(string body)
     {
         // Bound both parsing work and display length. Never render remote markup.
-        string content = body[..Math.Min(body.Length, 16_384)];
+        string content = SelectNotes(body[..Math.Min(body.Length, 16_384)]);
         content = Regex.Replace(content, @"</?(?:p|li|h[1-6]|ul|div|br)\b[^>]*>", "\n", RegexOptions.IgnoreCase);
         content = Regex.Replace(content, @"<[^>]*>", "");
         content = Regex.Replace(content, @"\[([^\]\n]+)\]\([^)]+\)", "$1");
@@ -116,13 +136,13 @@ internal sealed class Updates : IDisposable
             if (line.Length > 90) line = line[..(char.IsHighSurrogate(line[88]) ? 88 : 89)] + "…";
             if (!seen.Add(line)) continue;
             if (lines.Count < 5) lines.Add(line);
-            if (Regex.IsMatch(line, "^(修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve)",
+            if (Regex.IsMatch(line, "^(修复|新增|优化|改进|增加|支持|调整|解决|feat|fix|perf|improve|add\\b)",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
                 changes.Add(line);
             if (changes.Count == 5) break;
         }
         var selected = changes.Count > 0 ? changes : lines;
-        return selected.Count == 0 ? "此版本没有填写更新说明。" : string.Join("\n", selected);
+        return selected.Count == 0 ? UiText.Get("此版本没有填写更新说明。") : string.Join("\n", selected);
     }
 
     internal static Release? Select(string body, bool atom, ReleaseVersion local, bool requireProjectRelease = false,
@@ -306,7 +326,7 @@ internal sealed class Updates : IDisposable
                 failedProbe is HttpRequestException or OperationCanceledException or IOException or
                 InvalidDataException or System.Text.DecoderFallbackException) { }
             token.ThrowIfCancellationRequested();
-            return feed with { Warning = ErrorMessage(primary) + " 未能核实完整的发布列表及安装包。",
+            return feed with { WarningKey = ErrorKey(primary),
                 TemporaryFailure = MayRetry(primary) };
         }
         finally { fallbackBudget.Cancel(); }
@@ -320,7 +340,9 @@ internal sealed class Updates : IDisposable
         _ => false
     };
 
-    internal static string ErrorMessage(Exception error) => error switch
+    internal static string ErrorMessage(Exception error) => UiText.Get(ErrorKey(error));
+
+    internal static string ErrorKey(Exception error) => error switch
     {
         HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
             "GitHub 暂时限制了更新查询，请稍后重试。",
@@ -414,7 +436,7 @@ internal sealed class Updates : IDisposable
     {
         if (lifetime.IsCancellationRequested) return;
         manual = true;
-        status("正在检查 GitHub 更新…");
+        status(UiText.Get("正在检查 GitHub 更新…"));
         if (!checking) _ = RunAsync(retry: false);
     }
 
@@ -434,19 +456,19 @@ internal sealed class Updates : IDisposable
                 temporary = result.TemporaryFailure;
                 if (manual)
                 {
-                    status("仅获取到部分更新信息");
-                    if (MessageBox.Show(owner, $"当前版本 {Program.Version}，订阅源中可见的最高版本为 {result.Version}。\n" +
-                        result.Warning + "\n\n是否打开 GitHub 发布页手动查看？", "检查更新",
+                    status(UiText.Get("仅获取到部分更新信息"));
+                    if (MessageBox.Show(owner, UiText.Format("当前版本 {0}，订阅源中可见的最高版本为 {1}。\n", Program.Version, result.Version) +
+                        result.Warning + UiText.Get("\n\n是否打开 GitHub 发布页手动查看？"), UiText.Get("检查更新"),
                         MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes) OpenRelease(null);
                 }
                 return;
             }
-            if (manual) status("检查更新完成");
+            if (manual) status(UiText.Get("检查更新完成"));
             if (result == null || !ReleaseVersion.Parse(Program.Version)!.Value.CanUpgradeTo(result.Number))
             {
                 if (manual)
-                    MessageBox.Show(owner, result == null ? "GitHub 暂无匹配的 Windows x64 安装包和校验文件。" :
-                        $"当前版本 {Program.Version}，GitHub 最新发布版本 {result.Version}。没有更高的新版本。", "检查更新");
+                    MessageBox.Show(owner, result == null ? UiText.Format("GitHub 暂无匹配的 Windows {0} 安装包和校验文件。", UpdateDownload.Arch) :
+                        UiText.Format("当前版本 {0}，GitHub 最新发布版本 {1}。没有更高的新版本。", Program.Version, result.Version), UiText.Get("检查更新"));
                 return;
             }
             if (!manual && IsIgnored(preferences, result.Version)) return;
@@ -457,8 +479,8 @@ internal sealed class Updates : IDisposable
             temporary = MayRetry(ex);
             if (manual)
             {
-                status("检查更新失败");
-                if (MessageBox.Show(owner, ErrorMessage(ex) + "\n\n是否打开 GitHub 发布页手动查看？", "检查更新失败",
+                status(UiText.Get("检查更新失败"));
+                if (MessageBox.Show(owner, ErrorMessage(ex) + UiText.Get("\n\n是否打开 GitHub 发布页手动查看？"), UiText.Get("检查更新失败"),
                     MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) OpenRelease(null);
             }
         }
@@ -489,7 +511,7 @@ internal sealed class Updates : IDisposable
                 try { Ignore(preferences, result.Version); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    MessageBox.Show(owner, "无法保存忽略的版本，请检查桌宠设置目录的写入权限。", "燕小北更新");
+                    MessageBox.Show(owner, UiText.Get("无法保存忽略的版本，请检查桌宠设置目录的写入权限。"), UiText.Get("燕小北更新"));
                 }
                 break;
         }
@@ -503,7 +525,7 @@ internal sealed class Updates : IDisposable
         {
             using var browser = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true });
         }
-        catch { MessageBox.Show(owner, "无法启动浏览器，请手动访问\n" + link, "燕小北更新"); }
+        catch { MessageBox.Show(owner, UiText.Get("无法启动浏览器，请手动访问\n") + link, UiText.Get("燕小北更新")); }
     }
 
     internal static Window CreateDialog(Release release)
@@ -513,7 +535,7 @@ internal sealed class Updates : IDisposable
         var dialog = new Window
         {
             Width = width, Height = height, MinWidth = Math.Min(390, width), MinHeight = Math.Min(285, height),
-            Title = "燕小北发现新版本", Tag = "later", WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Title = UiText.Get("燕小北发现新版本"), Tag = "later", WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = Brushes.White, FontFamily = new FontFamily("Microsoft YaHei UI")
         };
         var grid = new Grid { Margin = new Thickness(18), Background = Brushes.White };
@@ -522,7 +544,7 @@ internal sealed class Updates : IDisposable
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         grid.Children.Add(new TextBlock
         {
-            Text = $"当前版本 {Program.Version}  →  新版本 {release.Version}\n更新内容",
+            Text = UiText.Format("当前版本 {0}  →  新版本 {1}\n更新内容", Program.Version, release.Version),
             TextWrapping = TextWrapping.Wrap, FontSize = 14, Margin = new Thickness(0, 0, 0, 10)
         });
         var notes = new TextBox
@@ -534,7 +556,7 @@ internal sealed class Updates : IDisposable
         Grid.SetRow(notes, 1);
         grid.Children.Add(notes);
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-        foreach (var (label, action) in new[] { ("立即更新", "update"), ("打开发布页", "open"), ("忽略此版本", "ignore"), ("暂时忽略", "later") })
+        foreach (var (label, action) in new[] { (UiText.Get("立即更新"), "update"), (UiText.Get("打开发布页"), "open"), (UiText.Get("忽略此版本"), "ignore"), (UiText.Get("暂时忽略"), "later") })
         {
             var button = new Button
             {

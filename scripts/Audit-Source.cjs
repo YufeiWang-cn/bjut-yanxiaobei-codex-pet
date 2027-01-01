@@ -15,7 +15,7 @@ const aliases = new Map([
   ['Update.vbs','windows-companion/Update.vbs'],
 ]);
 const binaryExtensions = new Set(['.png', '.gif', '.webp']);
-const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.yml', '.yaml', '.py', '.cs', '.csproj']);
+const textExtensions = new Set(['.md', '.txt', '.json', '.js', '.cjs', '.ps1', '.xaml', '.html', '.css', '.vbs', '.cmd', '.command', '.sh', '.yml', '.yaml', '.py', '.cs', '.csproj']);
 const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
 function privateFile(name) {
   return /^(?:auth\.json|bridge-state\.json|badge-position\.json|ui-settings\.json|mac-installation\.json|\.yanxiaobei-install|mac-settings\.json(?:\.bak|\.invalid)?|update-preferences\.json|autostart-.*\.flag|\.env.*)$/i.test(name) ||
@@ -129,6 +129,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
       if (!texts.has(file)) fail(file, 'missing release tool, documentation or test');
     }
     for (const file of ['scripts/Build-WindowsSetup.ps1', 'scripts/WindowsExeVersion.ps1', 'tests/Test-WindowsSetup.ps1', 'tests/Test-ExeMigration.ps1',
+      'windows-exe/ViewLanguage.cs', 'windows-exe/setup/UiText.cs', 'windows-exe/setup/SetupLanguage.cs',
       'windows-exe/setup/Installation.cs', 'windows-exe/setup/InstallIdentity.cs', 'windows-exe/setup/InstallPaths.cs',
       'tests/SetupPathTests.cs', 'windows-exe/setup/Migration.cs', 'windows-exe/setup/SetupProgram.cs',
       'windows-exe/setup/ShellLinks.cs', 'windows-exe/setup/Wizard.cs', 'windows-exe/setup/TempCleanup.cs',
@@ -198,7 +199,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
       if (texts.get(file)?.match(marker)?.[1] !== macVersion) fail(file, 'Mac version differs from package.json');
     }
     if (!texts.get(macReadme)?.includes('共享脚本版本 '+version+'。')) fail(macReadme,'shared script version differs from VERSION.txt');
-    for (const file of ['lib/releases.cjs','lib/version.cjs','lib/settings.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','scripts/test-installed.cjs','tests/maintenance.test.cjs','tests/releases.test.cjs','tests/settings.test.cjs']) {
+    for (const file of ['ui/locale.js','lib/linux.cjs','lib/host-process.cjs','lib/releases.cjs','lib/version.cjs','lib/settings.cjs','lib/maintenance.cjs','scripts/build-mac.cjs','scripts/build-mac.test.cjs','scripts/test-installed.cjs','tests/maintenance.test.cjs','tests/releases.test.cjs','tests/settings.test.cjs']) {
       if (!texts.has('macos-companion/'+file)) fail('macos-companion/'+file,'missing Mac application source');
     }
     const manifest=json('macos-companion/assets/manifest.json');
@@ -211,6 +212,9 @@ function audit(root, { syntax = true, complete = true } = {}) {
       if (complete || fs.existsSync(path.join(root,canonical))) {
         if (files.find(f=>f.path===canonical)?.sha256 !== expected) fail(relative,'canonical resource hash mismatch');
       }
+    }
+    if (complete) for (const file of ['scripts/Build-Linux.py','macos-companion/linux/manage.py','macos-companion/linux/install.sh','macos-companion/linux/uninstall.sh','tests/test-linux.py','tests/test-native-bridge.cjs','.github/workflows/linux-build.yml']) {
+      if (!texts.has(file)) fail(file,'missing Linux package source');
     }
     const declared = new Set(Object.keys(manifest || {}).map(f=>'macos-companion/'+f));
     for (const file of files) if (/^macos-companion\/(?:runtime|assets)\//.test(file.path) && file.path !== 'macos-companion/assets/manifest.json' && !declared.has(file.path)) fail(file.path,'untracked/stale bundled resource');

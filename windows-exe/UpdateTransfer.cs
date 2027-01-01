@@ -51,8 +51,9 @@ internal static class UpdateTransfer
             info.ArgumentList.Add("--update");
             info.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
             info.Environment.Remove("YANXIAOBEI_START_READY");
+            info.Environment["YANXIAOBEI_LANGUAGE"] = UiText.Language;
             token.ThrowIfCancellationRequested();
-            using var child = Process.Start(info) ?? throw new Refused("无法启动更新程序。");
+            using var child = Process.Start(info) ?? throw new Refused(UiText.Get("无法启动更新程序。"));
             using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
             budget.CancelAfter(TimeSpan.FromSeconds(90));
             try
@@ -60,7 +61,7 @@ internal static class UpdateTransfer
                 string? response = await child.StandardOutput.ReadLineAsync(budget.Token).ConfigureAwait(false);
                 if (response != "READY " + id)
                     throw new Refused(response?.StartsWith("ERROR ", StringComparison.Ordinal) == true
-                        ? response[6..] : "更新程序未就绪，请检查系统组件和安装目录。");
+                        ? response[6..] : UiText.Get("更新程序未就绪，请检查系统组件和安装目录。"));
                 token.ThrowIfCancellationRequested();
                 // Only this final acknowledgement authorizes replacement.
                 child.StandardInput.WriteLine("APPLY " + id);

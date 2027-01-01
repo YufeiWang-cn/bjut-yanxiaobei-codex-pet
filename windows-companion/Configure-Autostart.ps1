@@ -10,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 if (([int][bool]$Enable + [int][bool]$Disable + [int][bool]$InitializeDefault) -ne 1) { throw 'Specify exactly one of -Enable, -Disable or -InitializeDefault.' }
 . (Join-Path $PSScriptRoot 'Runtime.ps1')
 if (-not $DataDirectory) { $DataDirectory = Get-CompanionDataRoot }
+Set-CompanionLanguage (Get-CompanionLanguage $DataDirectory)
 if (-not $StartupDirectory) { $StartupDirectory = [Environment]::GetFolderPath('Startup') }
 $flag = Join-Path $DataDirectory 'autostart-enabled.flag'
 $choice = Join-Path $DataDirectory 'autostart-configured.flag'
@@ -27,7 +28,7 @@ if ($InitializeDefault) {
 }
 if ($Disable) {
     $owner = Get-CompanionLinkOwner $shortcutPath $entry
-    if ($owner -eq 'Foreign') { throw '同名启动入口不属于燕小北，未更改。' }
+    if ($owner -eq 'Foreign') { throw $script:petText.ForeignLink }
     $null = New-Item -ItemType Directory -Path $DataDirectory -Force
     $null = New-Item -ItemType File -Path $choice -Force
     if ($owner -ne 'Absent') { Remove-Item -LiteralPath $shortcutPath }

@@ -1,4 +1,5 @@
 'use strict';
+const {translate}=require('../ui/locale.js');
 const {fresh,remaining}=require('./model.cjs');
 
 // Only messages created by the UI are safe to display verbatim. Native errors
@@ -46,38 +47,49 @@ const updateStates=new Map([
 function versionText(value){
   return typeof value==='string'&&/^\d{1,4}\.\d{1,4}\.\d{1,4}(?:-(?:beta|rc)\.[1-9]\d{0,3})?$/.test(value)?value:'未知';
 }
-function elapsed(seconds,now){
-  if(!Number.isFinite(seconds)||seconds<=0)return '未收到';
+function elapsed(seconds,now,t){
+  if(!Number.isFinite(seconds)||seconds<=0)return t('未收到');
   const age=Math.floor(now/1000-seconds);
-  if(age < -5)return '请检查系统时间';
-  if(age<60)return Math.max(0,age)+' 秒前';
-  return age<3600?Math.floor(age/60)+' 分钟前':'超过 1 小时';
+  if(age < -5)return t('请检查系统时间');
+  if(age<60)return t('{n} 秒前',{n:Math.max(0,age)});
+  return age<3600?t('{n} 分钟前',{n:Math.floor(age/60)}):t('超过 1 小时');
 }
 // Build a fixed list of labels, never stringify a snapshot, settings or errors.
-function diagnosticReport({version,node,packaged,installed,follow,login,demo,appFound,running,writable,alive,pet,quota,error,update},now=Date.now()){
+function diagnosticReport({version,node,packaged,installed,follow,login,demo,appFound,cliFound,running,writable,alive,pet,quota,error,update,
+  language='zh-CN',platform='darwin'},now=Date.now()){
+  const t=(key,data)=>translate(language,key,data);
+  const en=language==='en',linux=platform==='linux';
+  const sep=en?'  ':'　';
+  const field=(label,value)=>t(label)+sep+value;
+  const note=value=>en?' ('+value+')':'（'+value+'）';
   const current=fresh(pet,now,alive);
   const connected=current&&pet.bridgeConnected===true;
   const sources=[];
   const threadsUnavailable=current&&(pet.threadsError===true||error?.scope==='threads');
-  if(connected&&!threadsUnavailable)sources.push('数据服务');
-  if(current&&pet.sources?.session===true)sources.push('会话记录');
-  if(current&&pet.sources?.desktopLog===true)sources.push('桌面日志');
+  if(connected&&!threadsUnavailable)sources.push(t('数据服务'));
+  if(current&&pet.sources?.session===true)sources.push(t('会话记录'));
+  if(current&&pet.sources?.desktopLog===true)sources.push(t('桌面日志'));
   const hasQuota=remaining(quota?.primary)!=null||remaining(quota?.secondary)!=null;
   const age=now/1000-quota?.fetchedAt;
   const recent=connected&&hasQuota&&age>=-5&&age<=120&&error?.scope!=='quota';
+  const hostStatus=running===true?'运行中':running===false?'未运行':'待确认';
+  const missing=cliFound?'未找到，仍可使用 CLI':linux?'未找到':'未找到，请选择 CLI 或桌面应用';
+  const method=linux?'下载并校验 Linux 压缩包后在新目录运行 install.sh':
+    installed?'已登记安装版，可校验 DMG 并重启':packaged?'当前副本未登记，安装后可校验 DMG 并重启':'下载 macOS 源码包后重新安装依赖';
   return [
-    '燕小北版本　'+versionText(version)+'（macOS'+(demo?' 演示':packaged?' 应用':' 源码')+'）',
-    'Node.js　'+versionText(node)+'（Electron 内置）',
-    'Codex 桌面端　'+(demo?'未检测':!appFound?'未找到，请选择 Codex 应用':running===true?'运行中':running===false?'未运行':'待确认'),
-    '数据桥　'+(demo?'未启动':!current?'未收到心跳，请重新连接数据桥':!connected?'服务未连接，请检查 Codex CLI':'已连接'),
-    '任务信号　'+(demo?'演示数据':(sources.join('、')||'尚未检测到')+(threadsUnavailable?'（会话列表暂不可用）':'')),
-    '额度数据　'+(demo?'演示数据':recent?'近期已收到':hasQuota?'仅有上次数据，请刷新':'尚未收到，请检查登录后刷新'),
-    '本地配置　'+(writable?'目录可写':'请检查目录写入权限'),
-    '最近心跳　'+elapsed(pet?.fetchedAt,now)+'　额度刷新　'+elapsed(quota?.fetchedAt,now),
-    '跟随显示　'+(follow===true?'开启':follow===false?'关闭':'未知')+'　登录启动　'+
-      (!installed?'不适用':login==='approval'?'等待授权':login===true?'开启':login===false?'关闭':'未确认'),
-    '更新环境　'+(installed?'已登记安装版，可校验 DMG 并重启':packaged?'当前副本未登记，安装后可校验 DMG 并重启':'下载 macOS 源码包后重新安装依赖'),
-    'GitHub 上次检查　'+(updateStates.get(update)||'本次启动尚未检查'),
+    field('燕小北版本',t(versionText(version))+note((linux?'Linux':'macOS')+' '+t(demo?'演示':packaged?'应用':'源码'))),
+    field('Node.js',t(versionText(node))+note(t('Electron 内置'))),
+    ...(linux||(!appFound&&cliFound)?[field('Codex CLI',t(demo?'未检测':!cliFound?'找不到 Codex CLI，请从菜单重新选择':appFound||typeof running!=='boolean'?'已找到':hostStatus))]:[]),
+    field('Codex 桌面端',t(demo?'未检测':appFound?hostStatus:missing)),
+    field('数据桥',t(demo?'未启动':!current?'未收到心跳，请重新连接数据桥':!connected?'服务未连接，请检查 Codex CLI':'已连接')),
+    field('任务信号',demo?t('演示数据'):(sources.join(en?', ':'、')||t('尚未检测到'))+(threadsUnavailable?note(t('会话列表暂不可用')):'')),
+    field('额度数据',t(demo?'演示数据':recent?'近期已收到':hasQuota?'仅有上次数据，请刷新':'尚未收到，请检查登录后刷新')),
+    field('本地配置',t(writable?'目录可写':'请检查目录写入权限')),
+    field('最近心跳',elapsed(pet?.fetchedAt,now,t))+sep+field('额度刷新',elapsed(quota?.fetchedAt,now,t)),
+    field('跟随显示',t(follow===true?'开启':follow===false?(en?'Off':'关闭'):'未知'))+sep+
+      field('登录启动',t(!installed?'不适用':login==='approval'?'等待授权':login===true?'开启':login===false?(en?'Off':'关闭'):'未确认')),
+    field('更新环境',t(method)),
+    field('GitHub 上次检查',t(updateStates.get(update)||'本次启动尚未检查')),
   ].join('\n');
 }
 module.exports={UserError,actionError,bridgeError,updateError,diagnosticReport};

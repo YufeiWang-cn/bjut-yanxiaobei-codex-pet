@@ -1,7 +1,7 @@
 #requires -Version 7.4
 # End-to-end process test. Only disposable source copies are instrumented. No
 # process in this test shares the desktop pet's mutex, shortcuts or profile.
-param([string]$Dotnet = 'dotnet.exe', [Parameter(Mandatory)][string]$Baseline, [switch]$ToStable)
+param([ValidateSet('x64','arm64')][string]$Arch='x64', [string]$Dotnet = 'dotnet.exe', [Parameter(Mandatory)][string]$Baseline, [switch]$ToStable)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $base = (Resolve-Path -LiteralPath $Baseline).Path
@@ -20,7 +20,7 @@ $src = Join-Path $work 'windows-exe'
 $project = Join-Path $src 'YanXiaoBei.csproj'
 $assets = Join-Path $work 'assets'
 $portable = Join-Path $work '便携 桌宠 (1)'
-$next = Join-Path $work "YanXiaoBei-$target-win-x64"
+$next = Join-Path $work "YanXiaoBei-$target-win-$Arch"
 $null = New-Item -ItemType Directory -Path $work,$src,$assets,(Join-Path $work 'tests'),(Join-Path $work 'scripts')
 Copy-Item -Path (Join-Path $root 'windows-exe\*.cs'),(Join-Path $root 'windows-exe\*.csproj'),(Join-Path $root 'windows-exe\START-HERE.html') -Destination $src
 Copy-Item -LiteralPath (Join-Path $root 'windows-exe\setup') -Recurse -Destination $src
@@ -51,14 +51,14 @@ Edit-FixtureSource 'windows-exe\Desktop.cs' 'isolated = startupOverride != null 
 Edit-FixtureSource 'windows-exe\Desktop.cs' 'Console.WriteLine("READY");' 'if (UpdateFixture.RejectWatcher()) return; Console.WriteLine("READY");'
 Edit-FixtureSource 'windows-exe\Desktop.cs' 'while (IsFollowing)' 'if (UpdateFixture.ObserveWatcher()) return; while (IsFollowing)'
 Edit-FixtureSource 'windows-exe\UpdatePrompt.cs' 'StartAsync(version, meter, stop.Token)' 'StartAsync(version, meter, stop.Token, UpdateFixture.Client)'
-Edit-FixtureSource 'windows-exe\UpdatePrompt.cs' 'status("更新未完成");' 'if (prompt.failure != null) throw new Exception(prompt.failure);'
+Edit-FixtureSource 'windows-exe\UpdatePrompt.cs' 'status(UiText.Get("更新未完成"));' 'if (prompt.failure != null) throw new Exception(prompt.failure);'
 Edit-FixtureSource 'windows-exe\UpdatePrompt.cs' '{ Owner = owner }' '{ Owner = owner, Opacity = 0, ShowInTaskbar = false, ShowActivated = false }'
 Edit-FixtureSource 'windows-exe\Updates.cs' 'var dialog = CreateDialog(result);' 'var dialog = CreateDialog(result); dialog.Opacity = 0; dialog.ShowActivated = false; dialog.ShowInTaskbar = false;'
 Edit-FixtureSource 'windows-exe\Program.cs' 'using var desktop = new Desktop(root);' 'root = Path.Combine(UpdateFixture.Root, "prefs"); using var desktop = new Desktop(root);'
 Edit-FixtureSource 'windows-exe\Program.cs' 'using var pet = new PetWindow(root, desktop);' 'using var pet = new PetWindow(root, desktop); pet.FixtureStart();'
 Edit-FixtureSource 'windows-exe\PetWindow.cs' 'bridge.Start();' 'if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YXB_FIXTURE"))) bridge.Start();'
 Edit-FixtureSource 'windows-exe\setup\Upgrade.cs' 'Installation.FromImage(parent.MainModule.FileName)' 'Installation.FromImage(parent.MainModule.FileName, Environment.GetEnvironmentVariable("YXB_FIXTURE"))'
-Edit-FixtureSource 'windows-exe\setup\Upgrade.cs' 'MessageBox.Show(message, "燕小北更新未完成", MessageBoxButton.OK, MessageBoxImage.Warning);' 'File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("YXB_FIXTURE"), "rollback"), message);'
+Edit-FixtureSource 'windows-exe\setup\Upgrade.cs' 'MessageBox.Show(message, UiText.Get("燕小北更新未完成"), MessageBoxButton.OK, MessageBoxImage.Warning);' 'File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("YXB_FIXTURE"), "rollback"), message);'
 # Remove only the final self-test invocation from this disposable script.
 Edit-FixtureSource 'scripts\Build-WindowsSetup.ps1' '& (Join-Path $root ''tests\Test-WindowsSetup.ps1'') -Setup $setup -ExtractDirectory (Join-Path $Work ''extract'')' 'Write-Output $setup'
 
@@ -72,13 +72,13 @@ try {
     $writer.Write($png)
 } finally { $writer.Dispose() }
 
-$options = @('restore',$project,'-r','win-x64','-p:NuGetAudit=false')
+$options = @('restore',$project,'-r',"win-$Arch",'-p:NuGetAudit=false')
 if ($env:NUGET_PACKAGES) { $options += @('--source',$env:NUGET_PACKAGES) }
 & $Dotnet @options
 if ($LASTEXITCODE) { throw 'Fixture restore failed' }
 function Publish-Fixture([string]$folder,[string]$v) {
     $metadata = Get-WindowsExeVersion $project
-    & $Dotnet publish $project -c Release -r win-x64 --self-contained true -p:UseSharedCompilation=false "-p:FileVersion=$($metadata.FileVersion)" --no-restore -o $folder
+    & $Dotnet publish $project -c Release -r win-$Arch --self-contained true -p:UseSharedCompilation=false "-p:FileVersion=$($metadata.FileVersion)" --no-restore -o $folder
     if ($LASTEXITCODE) { throw 'Fixture build failed' }
     $app = Join-Path $folder 'YanXiaoBei.exe'
     if ([Diagnostics.FileVersionInfo]::GetVersionInfo($app).ProductVersion -cne $v) { throw 'Fixture version mismatch' }
@@ -93,8 +93,8 @@ Edit-FixtureSource 'windows-exe\Program.cs' 'Bridge.ValidateRuntime();' 'if (Fil
 Publish-Fixture $next $target
 $archive = "$next.zip"
 [IO.Compression.ZipFile]::CreateFromDirectory($next, $archive, [IO.Compression.CompressionLevel]::Fastest, $true)
-& (Join-Path $work 'scripts\Build-WindowsSetup.ps1') -Dotnet $Dotnet -Archive $archive -Icon $icon -Work $assets
-$asset = "YanXiaoBei-$target-win-x64-Setup.exe"
+& (Join-Path $work 'scripts\Build-WindowsSetup.ps1') -Arch $Arch -Dotnet $Dotnet -Archive $archive -Icon $icon -Work $assets
+$asset = "YanXiaoBei-$target-win-$Arch-Setup.exe"
 [IO.File]::WriteAllText((Join-Path $assets 'SHA256SUMS.txt'),(Get-FileHash -LiteralPath (Join-Path $assets $asset)).Hash + '  ' + $asset)
 $null = New-Item -ItemType Directory -Path (Join-Path $work 'prefs'),(Join-Path $work 'temp')
 $preferences = Join-Path $work 'prefs\ui-settings.json'

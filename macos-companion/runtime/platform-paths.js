@@ -4,6 +4,7 @@ const os = require('os');
 const fs = require('fs');
 function dataDirectory(platform = process.platform, env = process.env, home = os.homedir()) {
   if (env.YANXIAOBEI_DATA_DIR) return env.YANXIAOBEI_DATA_DIR;
+  if (platform === 'linux') return path.join(path.isAbsolute(env.XDG_CONFIG_HOME || '') ? env.XDG_CONFIG_HOME : path.join(home, '.config'), 'BJUT-YanXiaoBei');
   return platform === 'darwin' ? path.join(home, 'Library', 'Application Support', 'BJUT-YanXiaoBei')
     : path.join(env.LOCALAPPDATA || os.tmpdir(), 'BJUT-YanXiaoBei');
 }
@@ -23,7 +24,9 @@ function codexProfileRoots(platform = process.platform, env = process.env, home 
   return [...new Set(candidates.filter(Boolean).map(value => path.resolve(value)))];
 }
 function desktopLogDirectories(platform = process.platform, env = process.env, home = os.homedir(), now = Date.now(), io = fs) {
-  const bases = env.CODEX_LOG_DIR ? [env.CODEX_LOG_DIR] : platform === 'darwin'
+  const bases = env.CODEX_LOG_DIR ? [env.CODEX_LOG_DIR] : platform === 'linux'
+    ? ['Codex','ChatGPT','codex','chatgpt'].map(name => path.join(path.isAbsolute(env.XDG_CONFIG_HOME || '') ? env.XDG_CONFIG_HOME : path.join(home,'.config'), name, 'logs'))
+    : platform === 'darwin'
     ? ['Codex','com.openai.codex','ChatGPT','com.openai.chat'].map(name => path.join(home,'Library','Logs',name))
     : [
       env.LOCALAPPDATA && path.join(env.LOCALAPPDATA,'Codex','Logs'),

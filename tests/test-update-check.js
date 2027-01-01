@@ -23,6 +23,11 @@ for (const {markdown, html, expected} of require('../macos-companion/tests/relea
   assert.deepEqual(selectRelease([release('0.2.5',markdown)],'0.2.4').summary.split('\n'),expected);
 }
 const longChange = '修复'+'长'.repeat(86);
+assert.equal(summarizeReleaseNotes('',false,'en'),'No release notes were provided.');
+assert.equal(summarizeReleaseNotes('## English\n- Add ARM64 packages\n- Fix login',false,'en'),'Add ARM64 packages\nFix login');
+const bilingual='## 更新内容\n- 支持新平台\n## English\n- New platforms';
+assert.equal(summarizeReleaseNotes(bilingual,false,'zh-CN'),'支持新平台');
+assert.equal(summarizeReleaseNotes(bilingual,false,'en'),'New platforms');
 assert.equal(summarizeReleaseNotes(longChange+'🐦新提示'),longChange+'…');
 assert.equal(compare('0.2.10','0.2.9'),1);
 assert.equal(compare('0.2.3','0.2.3'),0);

@@ -10,6 +10,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $legacy = Join-Path $repo 'windows-companion'
 $source = "using System.Linq;`n" + [IO.File]::ReadAllText((Join-Path $repo 'windows-exe/Panel.cs'))
 
+$source += [IO.File]::ReadAllText((Join-Path $repo 'windows-exe/setup/UiText.cs')).Replace('namespace YanXiaoBei;', '')
+
 # Compile the production panel in memory. Stub only the host actions that must
 # not run in this test. The pet image is held at the same frame on both sides.
 $hostCode = @'
@@ -40,6 +42,7 @@ $references += 'PresentationFramework.dll','PresentationCore.dll','WindowsBase.d
 $globalUsings = "#nullable enable`nglobal using System;`nglobal using System.Collections.Generic;`n"
 Add-Type -TypeDefinition ($globalUsings + $source + "`n" + $hostCode) -ReferencedAssemblies $references -CompilerOptions '/optimize'
 
+. (Join-Path $legacy 'Runtime.ps1')
 # Import the original rendering functions without executing its startup code.
 $tokens = $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(

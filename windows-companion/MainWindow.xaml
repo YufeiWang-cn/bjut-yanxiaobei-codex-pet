@@ -94,7 +94,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <Ellipse x:Name="StateDot" Width="8" Height="8" Fill="#FF7AE0BD" Margin="0,0,6,0"/>
-              <TextBlock Text="燕小北" Foreground="{StaticResource TextBrush}" FontSize="11" FontWeight="Bold"
+              <TextBlock x:Name="ProductTitle" Text="燕小北" Foreground="{StaticResource TextBrush}" FontSize="11" FontWeight="Bold"
                          VerticalAlignment="Center"/>
               <TextBlock x:Name="StateLabel" Text=" · 空闲中" Foreground="#FFA1E8CC" FontSize="10" FontWeight="SemiBold"
                          VerticalAlignment="Center"/>
@@ -159,8 +159,8 @@
                     </LinearGradientBrush>
                   </Path.Stroke>
                 </Path>
-                <TextBlock Grid.Column="1" Text="无 5H 限制" Foreground="#FFD1FCFF" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="计入周额度" Foreground="#FFCBC7F1" FontSize="10" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" x:Name="ProUnlimitedLabel" Text="无 5H 限制" Foreground="#FFD1FCFF" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="2" x:Name="ProWeeklyLabel" Text="计入周额度" Foreground="#FFCBC7F1" FontSize="10" VerticalAlignment="Center"/>
               </Grid>
             </Border>
           </Grid>
@@ -218,7 +218,7 @@
         </Grid.RowDefinitions>
         <Grid Grid.Row="0">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="任务活动" Foreground="{StaticResource TextBrush}" FontSize="11" FontWeight="Bold"/>
+            <TextBlock x:Name="ActivityTitle" Text="任务活动" Foreground="{StaticResource TextBrush}" FontSize="11" FontWeight="Bold"/>
             <Border Margin="7,0,0,0" Padding="6,1" CornerRadius="7" Background="#22FFFFFF">
               <TextBlock x:Name="TaskTrayCount" Text="0 项" Foreground="{StaticResource MutedBrush}" FontSize="9"
                          HorizontalAlignment="Center" VerticalAlignment="Center"/>

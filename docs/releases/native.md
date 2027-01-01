@@ -1,5 +1,7 @@
 # BJUT 燕小北 · Codex 原生素材版
 
+[English guide](#english)
+
 当前源码 **0.3.3**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
 这是个人制作、由 Codex 桌宠宿主加载的 v2 素材包，不包含独立额度窗口，也不是官方出品。
@@ -25,3 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 在 Mac 上手动复制到 `~/.codex/pets/`，需要支持 v2 格式的宿主。本素材包仍待 Mac 宿主实测。若需额度与任务面板，请查看 `docs/MACOS.md`。Windows EXE 与 Mac 应用已在 [0.3.2 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 单独提供。
 
 代码许可见 `LICENSE.md`；角色图片不适用 MIT，使用限制见 `docs/FAQ.md`。
+
+## English
+
+Copy the extracted codex-native/bjut-yanxiaobei folder into the pets folder under CODEX_HOME, normally `~/.codex/pets`. Refresh Pets in the compatible host and select BJUT YanXiaoBei. To remove it, switch pets first and delete only that folder. The host controls its language and menus.

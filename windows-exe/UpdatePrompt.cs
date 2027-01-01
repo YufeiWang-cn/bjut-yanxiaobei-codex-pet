@@ -10,14 +10,14 @@ internal sealed class UpdatePrompt : Window
     private readonly CancellationTokenSource stop = new();
     private readonly TextBlock message = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ProgressBar bar = new() { Height = 10, Margin = new Thickness(0, 15, 0, 15), IsIndeterminate = true };
-    private readonly Button cancel = new() { Content = "取消下载", MinWidth = 100, Padding = new Thickness(8, 5, 8, 5),
+    private readonly Button cancel = new() { Content = UiText.Get("取消下载"), MinWidth = 100, Padding = new Thickness(8, 5, 8, 5),
         HorizontalAlignment = HorizontalAlignment.Right, IsCancel = true };
     private bool finished, accepted, closeOwner;
     private string? failure;
 
     private UpdatePrompt(string version)
     {
-        Title = "燕小北更新至 " + version;
+        Title = UiText.Get("燕小北更新至 ") + version;
         Width = Math.Min(460, SystemParameters.WorkArea.Width);
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
@@ -36,18 +36,18 @@ internal sealed class UpdatePrompt : Window
         bar.Value = value;
         message.Text = value switch
         {
-            0 => "正在获取更新文件…",
-            100 => "下载完成，正在校验并准备更新…",
-            _ => $"正在下载更新包  {value}%"
-        } + "\n更新时桌宠将自动重启，请保持 Codex 运行。";
-        if (value == 100) cancel.Content = "取消更新";
+            0 => UiText.Get("正在获取更新文件…"),
+            100 => UiText.Get("下载完成，正在校验并准备更新…"),
+            _ => UiText.Format("正在下载更新包  {0}%", value)
+        } + UiText.Get("\n更新时桌宠将自动重启，请保持 Codex 运行。");
+        if (value == 100) cancel.Content = UiText.Get("取消更新");
     }
 
     private void Cancel()
     {
         if (finished || stop.IsCancellationRequested) return;
         cancel.IsEnabled = false;
-        message.Text = "正在取消更新…";
+        message.Text = UiText.Get("正在取消更新…");
         stop.Cancel();
     }
 
@@ -71,7 +71,7 @@ internal sealed class UpdatePrompt : Window
         {
             failure = ex switch
             {
-                UpdateTransfer.Refused or Win32Exception => "无法准备更新。\n" + ex.Message,
+                UpdateTransfer.Refused or Win32Exception => UiText.Get("无法准备更新。\n") + ex.Message,
                 _ => UpdateDownload.ErrorMessage(ex)
             };
         }
@@ -91,10 +91,10 @@ internal sealed class UpdatePrompt : Window
         try { prompt.ShowDialog(); }
         finally { owner.Closing -= prompt.OwnerClosing; prompt.stop.Dispose(); }
         if (prompt.accepted || prompt.closeOwner) { owner.Close(); return; }
-        if (prompt.failure == null) { status("已取消更新"); return; }
-        status("更新未完成");
-        if (MessageBox.Show(owner, prompt.failure + "\n\n当前版本仍可使用。是否打开 GitHub 发布页手动更新？",
-            "燕小北更新未完成", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) manual();
+        if (prompt.failure == null) { status(UiText.Get("已取消更新")); return; }
+        status(UiText.Get("更新未完成"));
+        if (MessageBox.Show(owner, prompt.failure + UiText.Get("\n\n当前版本仍可使用。是否打开 GitHub 发布页手动更新？"),
+            UiText.Get("燕小北更新未完成"), MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes) manual();
     }
 
     internal static void Test()
@@ -104,6 +104,8 @@ internal sealed class UpdatePrompt : Window
         {
             prompt.Advance(53);
             SelfTest.Require(prompt.bar.Value == 53 && !prompt.bar.IsIndeterminate, "update progress");
+            if (UiText.English) SelfTest.Require(prompt.message.Text.StartsWith("Downloading update  53%", StringComparison.Ordinal) &&
+                Equals(prompt.cancel.Content, "Cancel download"), "English download progress");
             prompt.cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SelfTest.Require(prompt.stop.IsCancellationRequested && !prompt.cancel.IsEnabled, "update cancellation");
         }

@@ -8,6 +8,12 @@
 
 ## 第一步：只选一个适合你的包
 
+以下说明适用于带有语言菜单的构建。请以所选发布页实际列出的包和功能为准。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。
+
+Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
+
+Windows 7 SP1 的 x86 和 x64 均无本地增强版。[Windows 7 已结束支持](https://learn.microsoft.com/lifecycle/products/windows-7)，[Node.js 22 的 Windows 运行条件](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)也不包含 Windows 7。若已有受管理的远程桌面环境，可以连接到兼容主机，在远端同一账户中登录 Codex 并启动燕小北。跟随、拖动、额度、任务和设置均在远端会话内生效。请勿把登录文件复制到旧电脑。
+
 - Windows x64 可在 A1 选择安装版或便携版，两者都自带 Node.js。想用脚本版，请下载 bjut-yanxiaobei-windows.zip，按 A 部分运行。
 - 只想给 Codex 自带桌宠换成燕小北，不要额外额度面板：下载 bjut-yanxiaobei-native.zip。Windows / 兼容的 Mac 宿主使用同一份素材。
 - Mac 用户按 C1 选择适合自己芯片的 DMG 或应用 ZIP。想从源码构建，请下载 bjut-yanxiaobei-macos.zip，按 C2 从源码构建。
@@ -43,7 +49,7 @@ Windows x64 请选择 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yan
 已在使用 EXE 的用户可以右键选择“检查更新”，若有更高的兼容版本，请确认目标后点“立即更新”。便携版更新后仍可免安装使用。
 
 1. 正在使用脚本版或 beta 版时，请右键关闭旧桌宠，无需退出 Codex 或清除设置。脚本版原地升级只更新脚本。切换为 EXE 需要手动运行安装程序或打开便携版。想让安装版跟随 Codex 启动，请在向导中勾选“由安装版跟随 Codex 启动”。
-2. 双击 YanXiaoBei-0.3.2-win-x64-Setup.exe，核对跟随和快捷方式选项后安装。希望免安装时，将 YanXiaoBei-0.3.2-win-x64.zip 完整解压到独立目录，双击 YanXiaoBei.exe。两种方式任选一种。
+2. 以 x64 为例。双击 YanXiaoBei-0.3.2-win-x64-Setup.exe，核对跟随和快捷方式选项后安装。希望免安装时，将 YanXiaoBei-0.3.2-win-x64.zip 完整解压到独立目录，双击 YanXiaoBei.exe。两种方式任选一种。
 3. 启动后核对位置、面板开关和跟随选择。已有设置会自动沿用。接下来直接看第三步，跳过下面的脚本版操作。
 
 从 rc.3 起，试用其他 EXE 时会保留原来有效的跟随入口。若要切换，0.3.2 起可右键目标 EXE 桌宠，选择“切换到当前副本跟随”。该项只在检测到其他有效跟随入口时显示。脚本版和旧版仍可先关闭跟随，等待至少 3 秒再开启。
@@ -59,7 +65,7 @@ Node.js 是桌宠连接数据时需要的运行环境，不是另一个账号，
 
 1. 打开 [Node.js 官方下载页](https://nodejs.org/en/download)。选择 LTS（长期支持）版本，推荐 24 LTS；本项目 Windows 最低要求 22。
 2. 系统选择 Windows，下载 Installer / 安装程序（.msi），不要选源码、Docker 或独立二进制 ZIP。
-3. 大多数 Intel / AMD 电脑选 x64。若不确定，打开 Windows 设置 → 系统 → 关于，看“系统类型”；明确写 ARM 的机器选对应 ARM64 安装包。Windows ARM64 上本项目尚未实测。
+3. 大多数 Intel / AMD 电脑选 x64。若不确定，打开 Windows 设置 → 系统 → 关于，看“系统类型”；明确写 ARM 的机器选对应 ARM64 安装包。这里选择的是 Node.js 的架构。使用 EXE 无需这一步。
 4. 双击下载的 .msi，阅读安装提示，使用默认设置安装；保留 Add to PATH 选项。若出现额外的原生模块构建工具选项，本项目不需要勾选。不要因为桌宠去关闭杀毒软件。
 5. 安装完成后关闭安装器。如果首次启动仍说找不到 Node，重新登录 Windows 后再试。
 
@@ -141,6 +147,8 @@ Mac 原生宿主未在本次发布中实测。如果客户端没有 Pets / 桌�
 
 ### C1. 确认系统与芯片，选择安装方式
 
+燕小北需要 macOS 13+。宿主的版本要求请单独核对。[ChatGPT 桌面版](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app)目前要求 macOS 14+。[OpenAI 公告](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex)列出的 Intel Mac 桌面版及 Codex CLI 支持截止日期为 2027 年 1 月 15 日。没有兼容桌面应用时，可用“选择 Codex CLI…”指定本机可用且已登录的程序。跟随桌面应用和跳转会话仍取决于客户端及其协议支持。
+
 点屏幕左上角苹果菜单 → 关于本机。需要 macOS 13 或更新版本。Apple M 系列芯片选 arm64，Intel 处理器选 x64。先安装并登录 Codex。
 
 - Apple M 系列选 [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg)，Intel 选 [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg)。也可在发布页下载同架构的应用 ZIP，解压后复制完整应用。应用自带运行环境。正式版源码 ZIP 请看 C2。
@@ -217,9 +225,22 @@ npm run pack:x64
 
 ### C6. 首次连接失败
 
-右键桌宠，或点菜单栏图标 → 选择 Codex 应用…，选你真实安装的 Codex.app。仍连不上时需要可用的 Codex CLI：CLI 是 Codex 的命令行程序，不是 API Key。不会配置它的用户先停止并反馈，不要随机下载脚本或把 .app 文件夹当成 CLI。详细路径操作见 Mac 专用指南。
+右键桌宠，或点菜单栏图标 → 选择 Codex 应用…，选你真实安装的 Codex.app 或 ChatGPT.app。仍连不上时需要可用的 Codex CLI：CLI 是 Codex 的命令行程序，不是 API Key。不会配置它的用户先停止并反馈，不要随机下载脚本或把 .app 文件夹当成 CLI。详细路径操作见 Mac 专用指南。
 
 npm start 只是开发调试入口，会依附终端；日常不要用它代替构建好的 .app。Start.command 是装好依赖后的后台源码入口，不是自动安装器，详细说明见 Mac 专用指南。
+
+## D. Linux 桌面
+
+解压后运行 `./yanxiaobei`，或安装到个人目录。完整仓库可用 `python3 scripts/Build-Linux.py --arch x64 --out <新目录>` 构建，ARM64 请将 x64 替换为 arm64。文件名为 bjut-yanxiaobei-linux-版本号-架构.tar.gz，校验文件在原名后加 .sha256。
+
+目标系统为 Ubuntu 22.04、24.04 和 Debian，架构为 x64、ARM64。需要 Python 3、X11 或 XWayland 图形会话、允许用户命名空间的 Electron 沙箱环境及能正常登录的 Codex CLI。无图形界面的服务器不能显示桌宠。不要为了启动桌宠关闭沙箱。
+
+[ChatGPT Linux 桌面版支持列表](https://learn.chatgpt.com/docs/linux/linux-app)包含 Ubuntu 24.04、Debian 13 等。Ubuntu 22.04 或没有兼容桌面客户端时可使用已登录的 CLI。在终端运行 `uname -m`，x86_64 选 x64，aarch64 选 arm64。
+
+- 对照同一构建的 .sha256 校验 .tar.gz，完整解压到新目录。打开该目录下的终端，便携运行用 `./yanxiaobei`，安装到当前用户目录用 `./install.sh --lang zh-CN`，英文用 `./install.sh --lang en`。
+- 在右键或托盘菜单中选择“选择 Codex CLI…”指定路径。安装版可勾选“登录时启动”。“跟随 Codex 显示”会观察桌面客户端或独立 CLI 进程。双击打开和跳转到具体会话需要桌面客户端支持。
+- 右键“检查更新”，有新版时点“前往更新”打开发布页。先退出桌宠，校验同架构新包，解压到新目录，再运行 `./install.sh`。便携版改从新目录启动。
+- 退出后运行 `~/.local/share/BJUT-YanXiaoBei/uninstall.sh` 卸载安装版。保留 `$XDG_CONFIG_HOME/BJUT-YanXiaoBei/linux.json`，默认在 `~/.config/BJUT-YanXiaoBei/linux.json`。便携版只需移除自己解压的目录。
 
 ## 第三步：日常怎么用？
 
@@ -245,7 +266,7 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 从 0.3.2 起，右键角色可隐藏任务标题并缩放桌宠。Windows EXE 在“显示与提醒”中设置，Windows 脚本版在“显示设置”中设置，Mac 在菜单中设置。Windows EXE 和 Mac 可主动打开“系统完成通知”。如果只有任务列表提示重试，额度仍在刷新，可以先等桌宠自动恢复。如果任务或额度长时间不动，Windows 选择“重新连接数据服务”，Mac 选择“重新连接数据桥”。
 
-增强版启动时检查 GitHub Release，可右键选择“检查更新”。“暂时忽略”只影响本次运行，“忽略此版本”会一直保持到出现更高版本。候选版只接收更高的候选版或正式版，正式版只接收正式版。测试用的分支提交不会自动推送给用户。从 0.3.1 起，查询最新正式版超过 2.5 秒时会提前发起备用查询。
+Windows 和 Mac 增强版启动时检查 GitHub Release，可右键选择“检查更新”。“暂时忽略”只影响本次运行，“忽略此版本”会一直保持到出现更高版本。候选版只接收更高的候选版或正式版，正式版只接收正式版。测试用的分支提交不会自动推送给用户。从 0.3.1 起，查询最新正式版超过 2.5 秒时会提前发起备用查询。
 
 Windows EXE 和安装好的 Mac 应用发现新版后，点“立即更新”才开始下载，下载期间可取消。Windows EXE 使用新版 Setup 和 SHA256SUMS.txt，Mac 使用匹配芯片的 DMG 和同名 .dmg.sha256。校验通过后原地替换并重启，保留设置。替换或启动失败会尝试回滚。Mac 源码运行和 0.2.12 应用只会打开发布页。
 
@@ -290,3 +311,49 @@ Windows EXE 0.3.0、0.3.1、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查�
 - 数据隐私：docs/PRIVACY.md。
 
 反馈问题时只提供电脑系统、芯片、Codex 版本、做了哪一步和脱敏错误。不要上传 auth.json、原始日志、会话记录、真实任务缓存或合同原件。
+
+## English
+
+YanXiaoBei is an independent desktop pet. The enhanced app shows Codex activity and quota from the signed-in user on this computer. The native pet is artwork for compatible Codex clients and has no separate dashboard.
+
+### Before you download
+
+Use the [official project releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). Choose an asset listed for your operating system and processor. Verify it against the checksums from the same release. A checksum detects changes to the file but does not identify the publisher. Keep system security protections on.
+
+Right-click the pet and choose 语言 / Language → English or 简体中文. Chinese is the default. Supported builds remember the language without restarting, reconnecting to Codex or changing the pet’s position. This setting does not translate your session titles, third-party errors or release notes supplied in only one language. Older releases may have only a Chinese interface.
+
+### Windows
+
+Use x64 on Windows 10 or 11 with an Intel or AMD processor. For Windows 11 on Arm choose the ARM64 package when available. Setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. Open the signed-in Codex desktop client and close any existing pet first.
+
+- For an installed copy, open Setup.exe. Use the language button, pick a separate writable folder on a local fixed drive and choose whether to start with Codex. Selecting a drive root adds BJUT-YanXiaoBei. Setup can move the registered installation later.
+- For a portable copy, extract the full ZIP into its own folder, keep the runtime directory and open YanXiaoBei.exe. Keep it separate from installed copies. Opening another copy alone does not transfer startup ownership. To switch, disable Start with Codex, wait three seconds and enable it in the preferred copy.
+- For the Windows script ZIP, install Node.js 22 or later, extract everything and open windows-companion/Start.vbs. This edition remains a script after an in-place update. To switch to EXE, close the pet and run Setup without clearing personal data.
+- Use Check for updates. Installed and portable copies keep their format and CPU architecture. Windows script versions 0.2.6 and 0.2.7 must select 暂时忽略 (Not now). Do not click 立即更新 (Update now). Extract the matching repair tool outside the old folder. Keep the inner ZIP intact, close the pet and run Repair.cmd. Kits with language selection accept `Repair.cmd en`. Select the old folder containing VERSION.txt, Update.vbs and Uninstall.vbs, confirm the path and check VERSION.txt afterwards.
+- To remove an installed copy, close the pet and use Settings → Apps → Installed apps → YanXiaoBei or Uninstall.exe. Keep settings if another copy needs them. To remove the script package, run Uninstall.vbs. Before removing a portable copy, disable its startup option, wait three seconds, close it and delete only its own folder.
+
+Windows 7 SP1 (32-bit and 64-bit) cannot run this build locally. Use an existing approved remote desktop session to a supported host. Install both Codex and the pet there under the same account. The pet is visible inside that session and reads only that host’s tasks. Do not copy login data onto the older machine.
+
+### macOS
+
+The pet targets macOS 13 or later. Check About This Mac and choose arm64 for Apple silicon or x64 for Intel. Check [current ChatGPT requirements](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app) separately. If no compatible desktop app is available, choose a working signed-in Codex CLI. Desktop links and app following require a compatible client. [Intel support dates](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex) apply to the host and CLI.
+
+If you use the CLI alone, leave desktop app selection empty to follow an independent CLI process. Open the DMG or extract the app ZIP. Open BJUT YanXiaoBei.app, select English in the installer, then install into ~/Applications or another writable local folder. The installed copy can start at login, download the verified DMG for its architecture and restart. A one-time or source run opens GitHub for manual upgrades. Use the installed app’s Uninstall action to move it to Trash. Keep settings to reuse them. Uninstall.command is for the source package.
+
+### Linux
+
+Target desktops are Ubuntu 22.04 and 24.04 and Debian on x64 and ARM64. Use X11 or XWayland, Python 3 and a session that permits Electron’s sandbox with user namespaces. A headless server cannot display the pet. Run `uname -m` and choose x64 for x86_64 or arm64 for aarch64. The [Linux desktop app preview](https://learn.chatgpt.com/docs/linux/linux-app) lists Ubuntu 24.04 and Debian 13 among supported systems. Use a compatible signed-in Codex CLI on Ubuntu 22.04 or if the desktop app is unavailable.
+
+Verify the matching .tar.gz and .sha256 from the same build. Extract to a new folder. From that folder run `./yanxiaobei` for portable use or `./install.sh --lang en` for a per-user installation. Use `--lang zh-CN` for Simplified Chinese. Select the CLI executable if it is missing from PATH. Enable launch at login in the installed copy. Following a running client or CLI and opening a task link are separate features. Links require a desktop handler.
+
+Check for updates opens the release page for a compatible download. Quit the pet, verify and extract the new package into another folder, then run `./install.sh`. To uninstall, run `~/.local/share/BJUT-YanXiaoBei/uninstall.sh` after quitting. The installer uses a per-user directory. Personal settings remain in `$XDG_CONFIG_HOME/BJUT-YanXiaoBei/linux.json` or `~/.config/BJUT-YanXiaoBei/linux.json` by default.
+
+### Everyday use and diagnostics
+
+Drag the pet to move it. Right-click to show or hide quota and tasks, change scale, hide task titles or quit. Select a task to request its original conversation in a compatible desktop client. The 5H and 7D bars show remaining quota. For a weekly-only plan the 5H row says there is no separate five-hour limit. No quota data means the service has not provided a usable figure.
+
+Use Run diagnostics to check the data service, task signals, quota and updates. If data is missing, verify your Codex sign-in, CLI and permissions first. Retry after reconnecting. Check the network and proxy for a GitHub timeout. Review any copied report before sharing. Enable completion notifications only if you want them and allow them in system settings. The Windows script edition has no system notification switch.
+
+### Native artwork only
+
+Copy the extracted codex-native/bjut-yanxiaobei folder into the pets folder under CODEX_HOME, normally `~/.codex/pets`. Refresh Pets in the compatible host and select BJUT YanXiaoBei. To remove it, switch pets first and delete only that folder. The host controls its language and menus.

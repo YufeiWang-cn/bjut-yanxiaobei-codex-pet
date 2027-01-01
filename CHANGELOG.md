@@ -2,11 +2,22 @@
 
 ## 0.3.3（开发中）
 
+- Windows EXE、兼容脚本和 macOS 新增“语言 / Language”菜单，可在简体中文和英文之间切换。沿用原有界面设置，任务和额度继续刷新。
+- Windows 新增 ARM64 构建目标，安装、便携和更新按架构区分。旧版修复工具可选择英文。
+- Linux 新增 x64 和 ARM64 桌面构建、便携入口、用户级安装、卸载与手动升级说明。补充 Windows 7 SP1 远程桌面使用范围与各系统 Codex 宿主条件。
+
 - Windows EXE、Windows 脚本和 macOS 统一按错误类型区分会话列表、额度查询和数据服务异常。会话列表超时时仍显示已取得的额度，兼容旧版错误信息。
 - 三端使用相同的更新摘要规则，保留升级注意事项，减少重复内容。
 - 拆分共享数据桥的额度解析、任务面板、日志读取和消息处理，保持原有安装包的运行文件布局。日志轮换或分段写入时保留完整事件。
 - 任务活动未变化时复用排序和统计结果，同一轮发现与读取会话时复用文件信息，保留等待确认、完成提醒和定时刷新。
 - Windows 构建和兼容包默认写入隔离的构建目录，避免日常测试覆盖正式发布包。Windows 和 macOS 的升级验证新增 0.3.2 原版。
+
+### English
+
+- Switch between Simplified Chinese and English from the pet menu. Your position, display options and active tasks stay in place.
+- Windows packages now target x64 and ARM64. The legacy Windows repair tool also offers English.
+- Linux builds target x64 and ARM64. Use the portable launcher or per-user installer. The guide covers manual upgrades, removal and remote desktop use from Windows 7 SP1.
+- The shared bridge handles task and quota failures separately and reuses unchanged activity data. Update summaries retain important instructions.
 
 ## 0.3.2
 

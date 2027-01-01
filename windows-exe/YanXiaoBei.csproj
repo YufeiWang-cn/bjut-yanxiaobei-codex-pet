@@ -22,7 +22,7 @@
   <ItemGroup>
     <Compile Remove="setup/**/*.cs" />
     <Compile Include="setup/ReleaseVersion.cs" />
-    <Compile Include="setup/InstallIdentity.cs;setup/ShellLinks.cs" />
+    <Compile Include="setup/InstallIdentity.cs;setup/ShellLinks.cs;setup/UiText.cs" />
     <EmbeddedResource Include="$(SharedPet)/MainWindow.xaml" LogicalName="MainWindow.xaml" />
     <EmbeddedResource Include="$(SharedPet)/animation-timing.json" LogicalName="animation-timing.json" />
     <EmbeddedResource Include="$(SharedPet)/frames/**/*.png">

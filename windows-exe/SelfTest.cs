@@ -41,6 +41,7 @@ internal static class SelfTest
             using (var ui = JsonDocument.Parse(File.ReadAllText(panels)))
                 Require(pos.RootElement.GetProperty("monitor").GetString() == "extended" &&
                     ui.RootElement.GetProperty("other").GetInt32() == 99, "legacy settings extension fields");
+            UiText.English = false;
             DesktopTests.Run(root);
             ToolTests.Run(root);
             Console.WriteLine("PASS preferences, navigation, follow, diagnostics, update channels");
@@ -206,10 +207,10 @@ internal sealed partial class PetWindow
         }
         SetPetState("idle");
         var commands = window.ContextMenu.Items.OfType<MenuItem>().ToArray();
-        SelfTest.Require(window.ContextMenu.Items.Count == 15 && window.Topmost && !window.ShowInTaskbar &&
+        SelfTest.Require(window.ContextMenu.Items.Count == 16 && window.Topmost && !window.ShowInTaskbar &&
             commands.Single(m => Equals(m.Header, "切换到当前副本跟随")).Visibility == Visibility.Collapsed &&
             new[] { "打开 Codex", "跟随 Codex 启动", "刷新额度与状态", "清除完成 / 错误提醒", "使用说明",
-                "重新连接数据服务", "显示与提醒", "运行诊断", "检查更新", "关闭桌宠" }
+                "重新连接数据服务", "显示与提醒", "语言 / Language", "运行诊断", "检查更新", "关闭桌宠" }
                 .All(name => commands.Count(m => Equals(m.Header, name)) == 1), "window chrome and commands");
         SelfTest.Require(DragAnimation(new(9, 0), "idle") == "running-right" &&
             DragAnimation(new(-12, 0), "idle") == "running-left" &&
@@ -229,15 +230,38 @@ internal sealed partial class PetWindow
             TestPanel();
             var display = commands.Single(m => Equals(m.Header, "显示与提醒"));
             SelfTest.Require(!notifyCompletion && !hideTaskTitles && scalePercent == 100, "unchanged display defaults");
+            var languages = commands.Single(m => Equals(m.Header, "语言 / Language"));
+            ((MenuItem)languages.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            SelfTest.Require(Equals(display.Header, "Display"), "English display menu");
             foreach (MenuItem choice in ((MenuItem)display.Items[2]).Items)
             {
                 choice.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(window);
+                UpdateTaskSummary(new Counts(303, 101, 101, 101, 0));
+                window.UpdateLayout();
+                foreach (string name in new[] { "TaskTotalCell", "TaskRunningCell", "TaskWaitingCell", "TaskReadyCell",
+                    "ProUnlimitedLabel", "ProWeeklyLabel", "ProductTitle", "StateLabel", "WeeklyValue", "WeeklyReset" })
+                {
+                    var label = Control<TextBlock>(name);
+                    double available = label.ActualWidth;
+                    string text = label.Text;
+                    SelfTest.Require(label.IsVisible && text.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(text, @"[\u4e00-\u9fff]"),
+                        "untranslated English control " + name);
+                    // Measure a matching invisible block at unconstrained width. Compare against
+                    // the visible allocation, including WPF's rounding to the device pixel.
+                    var sample = new TextBlock { FontSize = label.FontSize, FontFamily = label.FontFamily,
+                        FontWeight = label.FontWeight, Text = text };
+                    sample.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    SelfTest.Require(sample.DesiredSize.Width <= available + 1.5,
+                        $"English text clipped at {scalePercent}%: {name} '{text}' needs {sample.DesiredSize.Width}, got {available}");
+                }
+
                 SelfTest.Require(Equals(choice.Header, $"{scalePercent}%") &&
                     Math.Round(window.Width * dpi.DpiScaleX) == Math.Ceiling(344 * (scalePercent / 100d) * dpi.DpiScaleX) &&
                     Math.Round(window.Height * dpi.DpiScaleY) == Math.Ceiling(180 * (scalePercent / 100d) * dpi.DpiScaleY),
                     $"scaled window bounds {choice.Header} -> {scalePercent}% {window.Width}x{window.Height}, quota={quotaVisible} tasks={tasksVisible}");
             }
+            ((MenuItem)languages.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             ((MenuItem)((MenuItem)display.Items[2]).Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             SelfTest.Require(window.Width == 344 && window.Height == 180, "restore default scale");
             void Click(string name) => Control<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -268,6 +292,7 @@ internal sealed partial class PetWindow
                     savedPosition == (Math.Round(window.Left, 1), Math.Round(window.Top, 1)),
                     "reclaim off-screen pet before saving after drag");
             }
+            ((MenuItem)languages.Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             window.Left = 114; window.Top = 93;
             SavePosition();
             var actual = (Math.Round(window.Left, 1), Math.Round(window.Top, 1));
@@ -281,6 +306,8 @@ internal sealed partial class PetWindow
 
     internal void TestRestored((double left, double top) expected)
     {
+        SelfTest.Require(UiText.English && window.ContextMenu.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Close pet")),
+            "language not restored on startup");
         SelfTest.Require(!quotaVisible && tasksVisible && (window.Left, window.Top) == expected,
             $"restored UI: quota={quotaVisible} tasks={tasksVisible} at {window.Left},{window.Top} expected {expected}");
         SelfTest.Require(Control<Border>("QuotaBubble").Visibility == Visibility.Collapsed &&

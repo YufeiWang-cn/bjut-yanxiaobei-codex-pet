@@ -87,7 +87,8 @@ foreach ($directory in 'English (1)','启动 目录 (2)','日本語 Ω 🌱 (3)'
 'PASS: Unicode startup paths, explicit script and EXE switching, foreign link protection and uninstall'
 $startup = Join-Path $testRoot 'startup'
 $fakeCodex = Join-Path $testRoot 'codex-home'
-& (Join-Path $repoRoot 'scripts\Install-CodexPet.ps1') -CodexHome $fakeCodex
+$nativeAdded=& (Join-Path $repoRoot 'scripts\Install-CodexPet.ps1') -CodexHome $fakeCodex
+Assert (($nativeAdded -join ' ') -match '已安装 / Installed') 'Native install guidance should be bilingual'
 $pet = Join-Path $fakeCodex 'pets\bjut-yanxiaobei'
 $metadata = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $pet 'pet.json') | ConvertFrom-Json
 Assert ($metadata.spriteVersionNumber -eq 2 -and $metadata.id -eq 'bjut-yanxiaobei') 'Native manifest invalid'
@@ -98,7 +99,8 @@ Assert $rejected 'Installer overwrote existing pet without permission'
 Assert (@(Get-ChildItem -LiteralPath (Join-Path $fakeCodex 'pets') -Directory -Filter 'bjut-yanxiaobei.backup-*').Count -eq 1) 'Update backup missing'
 $sourceHash = (Get-FileHash -LiteralPath (Join-Path $repoRoot 'codex-native\bjut-yanxiaobei\spritesheet.webp')).Hash
 Assert ((Get-FileHash -LiteralPath (Join-Path $pet 'spritesheet.webp')).Hash -eq $sourceHash) 'Installed sprite changed'
-& (Join-Path $repoRoot 'scripts\Uninstall-CodexPet.ps1') -CodexHome $fakeCodex -RemoveBackups -Confirm:$false
+$nativeRemoved=& (Join-Path $repoRoot 'scripts\Uninstall-CodexPet.ps1') -CodexHome $fakeCodex -RemoveBackups -Confirm:$false
+Assert (($nativeRemoved -join ' ') -match '原生素材已移除.*Native pet removed') 'Native uninstall guidance should be bilingual'
 Assert (-not (Test-Path -LiteralPath $pet)) 'Native uninstaller left pet'
 Assert (@(Get-ChildItem -LiteralPath (Join-Path $fakeCodex 'pets') -Directory -Filter 'bjut-yanxiaobei.backup-*').Count -eq 0) 'Native uninstaller left backups'
 $uninstallData = Join-Path $testRoot 'BJUT-YanXiaoBei'

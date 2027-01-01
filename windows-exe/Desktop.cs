@@ -24,7 +24,7 @@ internal sealed class Desktop : IDisposable
     private bool foregroundCodex;
     private HwndSource? source;
     private Action<bool>? onSession;
-    private static string Executable => Environment.ProcessPath ?? throw new InvalidOperationException("未找到桌宠程序。");
+    private static string Executable => Environment.ProcessPath ?? throw new InvalidOperationException(UiText.Get("未找到桌宠程序。"));
 
     public Desktop(string dataRoot, string? startupOverride = null)
     {
@@ -159,7 +159,7 @@ internal sealed class Desktop : IDisposable
     internal static string TaskUri(string id)
     {
         if (id.Length != 36 || !Guid.TryParseExact(id, "D", out _))
-            throw new InvalidOperationException("该任务没有有效的本机会话 ID，无法跳转。");
+            throw new InvalidOperationException(UiText.Get("该任务没有有效的本机会话 ID，无法跳转。"));
         return "codex://threads/" + Uri.EscapeDataString(id);
     }
 
@@ -180,10 +180,10 @@ internal sealed class Desktop : IDisposable
         if (hwnd != 0)
         {
             if (!restore(hwnd))
-                throw new InvalidOperationException("找到了原窗口，但 Windows 未允许切到前台。请点击任务栏中的 Codex，桌宠没有切换页面。");
+                throw new InvalidOperationException(UiText.Get("找到了原窗口，但 Windows 未允许切到前台。请点击任务栏中的 Codex，桌宠没有切换页面。"));
             return;
         }
-        if (running) throw new InvalidOperationException("Codex 仍在运行，但未找到可恢复的主窗口。请从任务栏打开 Codex。");
+        if (running) throw new InvalidOperationException(UiText.Get("Codex 仍在运行，但未找到可恢复的主窗口。请从任务栏打开 Codex。"));
         launch();
     }
 
@@ -215,7 +215,7 @@ internal sealed class Desktop : IDisposable
             }
         }
         finally { Marshal.FinalReleaseComObject((object)shell); }
-        throw new InvalidOperationException("未找到 Codex 的启动入口，请从任务栏打开 Codex。");
+        throw new InvalidOperationException(UiText.Get("未找到 Codex 的启动入口，请从任务栏打开 Codex。"));
     }
 
     public void MonitorSession(Window window, Action<bool> onLocked)
@@ -327,10 +327,10 @@ internal sealed class Desktop : IDisposable
         {
             Setup.ShellLinks.Write(pending, Executable, "--watch", Description, true);
             if (ShortcutKind(pending, out _) != LinkKind.Current)
-                throw new IOException("无法验证新的跟随入口。");
+                throw new IOException(UiText.Get("无法验证新的跟随入口。"));
             if (ShortcutKind(shortcutPath, out var target) != expected ||
                 (previous != null && !Setup.InstallIdentity.Same(target, previous)))
-                throw new IOException("启动项已变化，请重新操作。");
+                throw new IOException(UiText.Get("启动项已变化，请重新操作。"));
             if (backup != null) File.Replace(pending, shortcutPath, backup);
             else File.Move(pending, shortcutPath, expected != LinkKind.Absent);
         }
@@ -354,7 +354,7 @@ internal sealed class Desktop : IDisposable
 
     public void SetFollow(bool enabled)
     {
-        if (SwitchingFollow) throw new InvalidOperationException("正在切换跟随入口，请稍候。");
+        if (SwitchingFollow) throw new InvalidOperationException(UiText.Get("正在切换跟随入口，请稍候。"));
         SetFollow(enabled, ShortcutKind());
     }
 
@@ -363,9 +363,9 @@ internal sealed class Desktop : IDisposable
         Action? pausedForTest = null, Action? startingForTest = null)
     {
         if (!isolated && (pausedForTest != null || startingForTest != null))
-            throw new InvalidOperationException("测试需要独立的设置和启动目录。");
+            throw new InvalidOperationException(UiText.Get("测试需要独立的设置和启动目录。"));
         if (Interlocked.CompareExchange(ref switching, 1, 0) != 0)
-            throw new InvalidOperationException("正在切换跟随入口，请稍候。");
+            throw new InvalidOperationException(UiText.Get("正在切换跟随入口，请稍候。"));
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
@@ -375,7 +375,7 @@ internal sealed class Desktop : IDisposable
                 try
                 {
                     using var guard = new Mutex(true, isolated ? null : Setup.InstallIdentity.SetupMutex, out bool owner);
-                    if (!owner) throw new InvalidOperationException("安装程序正在运行，请完成安装后重试。");
+                    if (!owner) throw new InvalidOperationException(UiText.Get("安装程序正在运行，请完成安装后重试。"));
                     try { SwitchOwner(previous, token, pausedForTest, startingForTest); }
                     finally { guard.ReleaseMutex(); }
                 }
@@ -399,7 +399,7 @@ internal sealed class Desktop : IDisposable
         var kind = ShortcutKind(shortcutPath, out var owner);
         if (kind is not (LinkKind.PreviousExe or LinkKind.Legacy) || !Setup.InstallIdentity.Same(previous, owner)
             || !Setup.InstallIdentity.Regular(enabledPath))
-            throw new InvalidOperationException("跟随入口已变化，请重新打开右键菜单。");
+            throw new InvalidOperationException(UiText.Get("跟随入口已变化，请重新打开右键菜单。"));
 
         string temp = ".yanxiaobei-" + Guid.NewGuid().ToString("N") + ".tmp";
         string flag = Path.Combine(data, temp), backup = Path.Combine(folder, temp);
@@ -416,12 +416,12 @@ internal sealed class Desktop : IDisposable
                 while (MutexExists(WatcherMutex))
                 {
                     if (clock.ElapsedMilliseconds >= 8000)
-                        throw new IOException("原跟随程序尚未退出，请稍后重试。");
+                        throw new IOException(UiText.Get("原跟随程序尚未退出，请稍后重试。"));
                     if (token.WaitHandle.WaitOne(100)) token.ThrowIfCancellationRequested();
                 }
             }
             token.ThrowIfCancellationRequested();
-            if (IsFollowing) throw new IOException("跟随设置已被修改，请重新核对。");
+            if (IsFollowing) throw new IOException(UiText.Get("跟随设置已被修改，请重新核对。"));
             SaveShortcut(kind, backup, previous);
             File.Move(flag, enabledPath);
             token.ThrowIfCancellationRequested();
@@ -436,24 +436,24 @@ internal sealed class Desktop : IDisposable
                 if (Setup.InstallIdentity.Regular(backup))
                 {
                     if (ShortcutKind() != LinkKind.Current)
-                        throw new IOException("启动目录已变化。");
+                        throw new IOException(UiText.Get("启动目录已变化。"));
                     File.Replace(backup, shortcutPath, null);
                 }
             }
             catch (Exception restore)
             {
-                throw new IOException($"未能恢复原跟随入口。请保留备份并核对启动目录。\n{backup}", restore);
+                throw new IOException(UiText.Format("未能恢复原跟随入口。请保留备份并核对启动目录。\n{0}", backup), restore);
             }
             finally
             {
                 if (Setup.InstallIdentity.Regular(flag))
                 {
-                    if (IsFollowing) throw new IOException($"跟随设置已变化，原开关已备份至\n{flag}");
+                    if (IsFollowing) throw new IOException(UiText.Format("跟随设置已变化，原开关已备份至\n{0}", flag));
                     File.Move(flag, enabledPath);
                 }
             }
             if (error is OperationCanceledException) throw;
-            throw new IOException($"{error.Message}\n未切换跟随入口。请核对原副本，必要时重新登录 Windows。", error);
+            throw new IOException(UiText.Format("{0}\n未切换跟随入口。请核对原副本，必要时重新登录 Windows。", error.Message), error);
         }
         try { File.Delete(backup); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Retain a locked backup. */ }
@@ -462,9 +462,9 @@ internal sealed class Desktop : IDisposable
     private void SetFollow(bool enabled, LinkKind kind)
     {
         if (kind == LinkKind.Foreign)
-            throw new InvalidOperationException("启动目录中已有同名的其他快捷方式，未覆盖或删除。");
+            throw new InvalidOperationException(UiText.Get("启动目录中已有同名的其他快捷方式，未覆盖或删除。"));
         if (enabled && !isolated && (kind != LinkKind.Current ? MutexExists(WatcherMutex) : LegacyWatcherActive))
-            throw new InvalidOperationException("原跟随程序仍在运行。请先关闭跟随，等待 3 秒再开启。");
+            throw new InvalidOperationException(UiText.Get("原跟随程序仍在运行。请先关闭跟随，等待 3 秒再开启。"));
         Directory.CreateDirectory(data);
         if (!enabled)
         {
@@ -506,12 +506,12 @@ internal sealed class Desktop : IDisposable
         var start = PetStartInfo(true);
         start.Environment[FollowHandoff] = "1";
         start.RedirectStandardInput = start.RedirectStandardOutput = true;
-        using var child = Process.Start(start) ?? throw new IOException("无法启动新的跟随程序。");
+        using var child = Process.Start(start) ?? throw new IOException(UiText.Get("无法启动新的跟随程序。"));
         using var input = child.StandardInput;
         using var output = child.StandardOutput;
         var ready = output.ReadLineAsync();
         if (!ready.Wait(8000, token) || ready.Result != "READY" || child.HasExited)
-            throw new IOException("新的跟随程序没有就绪。");
+            throw new IOException(UiText.Get("新的跟随程序没有就绪。"));
         token.ThrowIfCancellationRequested();
         input.WriteLine("FOLLOW");
         input.Flush();
@@ -528,7 +528,7 @@ internal sealed class Desktop : IDisposable
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Win32Exception or COMException)
         {
-            MessageBox.Show("桌宠已启动，但未能恢复跟随。请在右键菜单中重新开启跟随。", "燕小北");
+            MessageBox.Show(UiText.Get("桌宠已启动，但未能恢复跟随。请在右键菜单中重新开启跟随。"), UiText.Get("燕小北"));
         }
     }
 

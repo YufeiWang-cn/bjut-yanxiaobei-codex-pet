@@ -1,8 +1,22 @@
 # 常见问题
 
+[English guide](BEGINNER.md#english)
+
 [返回首页](../README.md) · [查看诊断、更新和卸载界面](PREVIEW.md)
 
 第一次使用请先看 [零基础安装步骤](BEGINNER.md)。不会打开 .md 文件时，双击解压目录的 START-HERE.html 即可。
+
+### 怎样切换语言？
+
+右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。 Windows 和 Mac 还可在安装时选择。若没有语言菜单，先核对正在运行的版本。Windows 脚本版与 EXE 共用当前账户的 ui-settings.json。原生素材包由宿主控制语言。
+
+### Linux 下桌宠没有出现，或看到了角色但没有任务？
+
+先在图形会话中启动，确认 X11 或 XWayland 可用。右键或从托盘找回角色，检查“跟随 Codex 显示”。确认本机 CLI 已登录且可运行，再选择“选择 Codex CLI…”指定路径。CLI 可提供任务和额度，打开会话仍需兼容的桌面应用。参见 [Linux 安装与卸载](INSTALL.md#linux)。
+
+### Windows 7 能安装吗？
+
+Windows 7 SP1 的 x86 和 x64 均无本地增强版。[Windows 7 已结束支持](https://learn.microsoft.com/lifecycle/products/windows-7)，[Node.js 22 的 Windows 运行条件](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)也不包含 Windows 7。若已有受管理的远程桌面环境，可以连接到兼容主机，在远端同一账户中登录 Codex 并启动燕小北。跟随、拖动、额度、任务和设置均在远端会话内生效。请勿把登录文件复制到旧电脑。
 
 ### 原生版和增强版都要安装吗？
 
@@ -13,6 +27,8 @@
 `pet.json` 和精灵图只定义外观，不能给官方宿主增加自定义额度面板。需要本项目的额度和任务增强功能，请按系统选择 Windows 或 macOS 增强版。
 
 ### 适配 Mac 吗？
+
+燕小北需要 macOS 13+。宿主的版本要求请单独核对。[ChatGPT 桌面版](https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app)目前要求 macOS 14+。[OpenAI 公告](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex)列出的 Intel Mac 桌面版及 Codex CLI 支持截止日期为 2027 年 1 月 15 日。没有兼容桌面应用时，可用“选择 Codex CLI…”指定本机可用且已登录的程序。跟随桌面应用和跳转会话仍取决于客户端及其协议支持。
 
 Mac 增强版需要 macOS 13+。[0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Apple Silicon 和 Intel 两种 DMG、应用 ZIP 和源码包。Developer ID 签名、Apple 公证和登录项实机验收待完成。兼容 v2 的宿主也可直接加载原生素材。见 [Mac 指南](MACOS.md)。
 

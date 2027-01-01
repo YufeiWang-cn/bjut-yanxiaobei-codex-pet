@@ -28,7 +28,9 @@ internal sealed partial class PetWindow
     {
         MenuItem Toggle(string label, bool initial, Action<bool> change)
         {
-            var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = initial };
+            var item = language.Command(label);
+            item.IsCheckable = true;
+            item.IsChecked = initial;
             item.Click += (_, _) => { change(item.IsChecked); SavePanels(); };
             group.Items.Add(item);
             return item;
@@ -41,7 +43,7 @@ internal sealed partial class PetWindow
             if (!enabled) notification?.Dispose();
         });
         if (notifyCompletion) onCompletion = Notify;
-        var zoom = new MenuItem { Header = "桌宠缩放" };
+        var zoom = language.Command("桌宠缩放");
         group.Items.Add(zoom);
         foreach (int value in new[] { 80, 100, 120 })
         {
@@ -146,14 +148,16 @@ internal sealed class CompletionNotice : IDisposable
     internal CompletionNotice(nint hwnd)
     {
         data = new IconData { Size = (uint)Marshal.SizeOf<IconData>(), Window = hwnd, Id = 1, Callback = CallbackMessage,
-            Icon = LoadIcon(0, 32512), Tip = "燕小北", Title = "燕小北 · 任务活动", Text = "" };
+            Icon = LoadIcon(0, 32512), Tip = UiText.Get("燕小北"), Title = UiText.Get("燕小北 · 任务活动"), Text = "" };
         timer.Tick += (_, _) => Dispose();
     }
     internal void Show(int ready, int failed)
     {
         timer.Stop();
+        data.Tip = UiText.Get("燕小北");
+        data.Title = UiText.Get("燕小北 · 任务活动");
         data.Style = (failed > 0 ? 2u : 1u) | 0x10 | 0x80; // silent, respect quiet time
-        data.Text = failed > 0 ? $"已完成 {ready} 项，出错 {failed} 项。" : $"已完成 {ready} 项任务。";
+        data.Text = failed > 0 ? UiText.Format("已完成 {0} 项，出错 {1} 项。", ready, failed) : UiText.Format("已完成 {0} 项任务。", ready);
         data.Flags = 16; // NIF_INFO
         if (!registered || !Shell_NotifyIcon(1, ref data))
         {

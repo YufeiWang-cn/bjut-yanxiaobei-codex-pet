@@ -16,7 +16,14 @@ internal static class UpdateDownload
         UseCookies = false
     }) { Timeout = Timeout.InfiniteTimeSpan };
 
-    internal static string SetupName(string version) => $"YanXiaoBei-{version}-win-x64-Setup.exe";
+    // Match the running payload, including x64 emulation on an ARM PC.
+    internal static string Arch => System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture switch
+    {
+        System.Runtime.InteropServices.Architecture.Arm64 => "arm64",
+        System.Runtime.InteropServices.Architecture.X64 => "x64",
+        _ => throw new PlatformNotSupportedException()
+    };
+    internal static string SetupName(string version) => $"YanXiaoBei-{version}-win-{Arch}-Setup.exe";
 
     internal static async Task ProbeAsync(string version, CancellationToken token, HttpClient? client = null)
     {
@@ -183,13 +190,13 @@ internal static class UpdateDownload
     internal static string ErrorMessage(Exception error) => error switch
     {
         HttpRequestException { StatusCode: HttpStatusCode.NotFound } =>
-            "此版本缺少 Windows x64 安装包或校验文件，请稍后重试或查看发布页。",
+            UiText.Format("此版本缺少 Windows {0} 安装包或校验文件，请稍后重试或查看发布页。", UpdateDownload.Arch),
         HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests } =>
-            "GitHub 暂时限制了下载，请稍后重试。",
-        OperationCanceledException or TimeoutException => "下载超时，请检查网络和系统代理后重试。",
-        CryptographicException => "安装包的 SHA256 校验失败，已停止更新。请重新下载。",
-        InvalidDataException or DecoderFallbackException => "更新地址、安装包或校验文件无效，已停止更新。请核对发布页。",
-        IOException or UnauthorizedAccessException => "无法保存更新文件，请检查临时目录权限和磁盘空间后重试。",
-        _ => "无法从 GitHub 下载更新，请检查网络和系统代理后重试。"
+            UiText.Get("GitHub 暂时限制了下载，请稍后重试。"),
+        OperationCanceledException or TimeoutException => UiText.Get("下载超时，请检查网络和系统代理后重试。"),
+        CryptographicException => UiText.Get("安装包的 SHA256 校验失败，已停止更新。请重新下载。"),
+        InvalidDataException or DecoderFallbackException => UiText.Get("更新地址、安装包或校验文件无效，已停止更新。请核对发布页。"),
+        IOException or UnauthorizedAccessException => UiText.Get("无法保存更新文件，请检查临时目录权限和磁盘空间后重试。"),
+        _ => UiText.Get("无法从 GitHub 下载更新，请检查网络和系统代理后重试。")
     };
 }

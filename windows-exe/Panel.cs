@@ -29,6 +29,7 @@ internal sealed partial class PetWindow
     private bool activityOffline;
     private QuotaView? lastQuota;
     private string? panelErrorScope;
+    private string panelErrorText = "", panelErrorTip = "";
     private string? quotaErrorHint;
     private string? threadHint;
     private bool hideTaskTitles;
@@ -120,7 +121,7 @@ internal sealed partial class PetWindow
             var status = Control<TextBlock>("StatusText");
             status.ToolTip = null;
             if (lastQuota is QuotaView q) ShowQuotaStatus(q);
-            else status.Text = "数据桥已恢复，等待额度更新…";
+            else status.Text = UiText.Get("数据桥已恢复，等待额度更新…");
         }
     }
 
@@ -155,8 +156,10 @@ internal sealed partial class PetWindow
     {
         panelErrorScope = scope;
         var status = Control<TextBlock>("StatusText");
-        status.Text = text;
-        status.ToolTip = tooltip;
+        panelErrorText = text;
+        panelErrorTip = tooltip;
+        status.Text = UiText.Get(text);
+        status.ToolTip = UiText.Get(tooltip);
     }
 
     // The bridge error may contain paths or account data. Never forward its raw text to a tooltip.
@@ -186,8 +189,8 @@ internal sealed partial class PetWindow
     {
         if (threadHint == hint) return;
         threadHint = hint;
-        Control<TextBlock>("TaskTrayCount").ToolTip = hint;
-        if (!activityOffline) Control<TextBlock>("TaskTrayEmpty").Text = hint ?? "暂时没有活动任务";
+        Control<TextBlock>("TaskTrayCount").ToolTip = hint == null ? null : UiText.Get(hint);
+        if (!activityOffline) Control<TextBlock>("TaskTrayEmpty").Text = UiText.Get(hint ?? "暂时没有活动任务");
     }
 
     private static readonly Dictionary<uint, SolidColorBrush> panelBrushes = [];
@@ -210,16 +213,16 @@ internal sealed partial class PetWindow
         shownPetState = shownPetLabel = null;
         SetPetState("idle");
         var label = Control<TextBlock>("StateLabel");
-        label.Text = " · 状态暂不可用";
+        label.Text = UiText.Get(" · 状态暂不可用");
         label.Foreground = PanelBrush(0xffcbd5e1);
-        Control<TextBlock>("PetCaption").Text = "状态离线";
+        Control<TextBlock>("PetCaption").Text = UiText.Get("状态离线");
         Control<Ellipse>("StateDot").Fill = PanelBrush(0xff94a3b8);
         taskRows.Clear();
         Control<StackPanel>("TaskListPanel").Children.Clear();
         var empty = Control<TextBlock>("TaskTrayEmpty");
-        empty.Text = "状态暂不可用，恢复连接后更新";
+        empty.Text = UiText.Get("状态暂不可用，恢复连接后更新");
         empty.Visibility = Visibility.Visible;
-        Control<TextBlock>("TaskTrayCount").Text = "-- 项";
+        Control<TextBlock>("TaskTrayCount").Text = UiText.Get("-- 项");
         UpdateTaskSummary(null);
     }
 
@@ -245,8 +248,8 @@ internal sealed partial class PetWindow
             Control<Ellipse>("StateDot").Fill = PanelBrush(dot);
             var stateLabel = Control<TextBlock>("StateLabel");
             stateLabel.Foreground = PanelBrush(text);
-            stateLabel.Text = " · " + label;
-            Control<TextBlock>("PetCaption").Text = label;
+            stateLabel.Text = " · " + UiText.Get(label);
+            Control<TextBlock>("PetCaption").Text = UiText.Get(label);
         }
 
         var counts = PanelField(pet, "counts");
@@ -274,9 +277,9 @@ internal sealed partial class PetWindow
         ((Run)window.FindName("TaskReadyValue")).Text = Format(counts?.Ready);
         var summary = Control<Grid>("TaskSummary");
         string? text = counts is Counts c
-            ? $"任务 {c.Total} · 进行 {c.Running} · 待确认 {c.Waiting} · 完成 {c.Ready} · 出错 {c.Failed}" : null;
-        summary.ToolTip = text ?? "状态暂不可用；不代表任务已停止";
-        AutomationProperties.SetName(summary, text ?? "状态暂不可用");
+            ? UiText.Format("任务 {0} · 进行 {1} · 待确认 {2} · 完成 {3} · 出错 {4}", c.Total, c.Running, c.Waiting, c.Ready, c.Failed) : null;
+        summary.ToolTip = text ?? UiText.Get("状态暂不可用；不代表任务已停止");
+        AutomationProperties.SetName(summary, text ?? UiText.Get("状态暂不可用"));
     }
 
     private void UpdateTaskRows(JsonElement tasks, bool recovering)
@@ -323,11 +326,14 @@ internal sealed partial class PetWindow
         }
         if (ready + failed > 0) onCompletion?.Invoke(ready, failed);
         if (!recovering && index == oldSize) return;
-        Control<TextBlock>("TaskTrayCount").Text = $"{index} 项";
+        Control<TextBlock>("TaskTrayCount").Text = TaskCountText(index);
         var empty = Control<TextBlock>("TaskTrayEmpty");
-        empty.Text = threadHint ?? "暂时没有活动任务";
+        empty.Text = UiText.Get(threadHint ?? "暂时没有活动任务");
         empty.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private static string TaskCountText(int count) => UiText.English
+        ? count == 1 ? "1 task" : $"{count} tasks" : $"{count} 项";
 
     private static readonly FontFamily taskFont = new("Microsoft YaHei UI");
 
@@ -341,7 +347,14 @@ internal sealed partial class PetWindow
 
     private Button CreateTaskButton(TaskRow task, int index)
     {
-        if (hideTaskTitles) task = task with { Title = $"任务 {index + 1}" };
+        if (hideTaskTitles) task = task with { Title = UiText.Format("任务 {0}", index + 1) };
+        if (UiText.English)
+        {
+            string suffix = task.Id[Math.Max(0, task.Id.Length - 6)..];
+            if (!hideTaskTitles && (task.Title == "任务 " + suffix || task.Title == "Codex 任务 " + suffix))
+                task = task with { Title = "Task " + suffix };
+            task = task with { Label = UiText.Get(task.Label) };
+        }
         (uint dot, uint text) = task.State switch
         {
             "waiting" => (0xffffd166, 0xffffda80),
@@ -383,9 +396,9 @@ internal sealed partial class PetWindow
         var button = new Button
         {
             Style = (Style)window.FindResource("TaskButton"), Tag = task.Id, Content = grid,
-            Margin = new Thickness(0, 0, 0, 4), ToolTip = title.Text + "\n点击在 Codex 中打开此任务"
+            Margin = new Thickness(0, 0, 0, 4), ToolTip = title.Text + UiText.Get("\n点击在 Codex 中打开此任务")
         };
-        AutomationProperties.SetName(button, $"{task.Kind}，{task.Title}，{task.Label}");
+        AutomationProperties.SetName(button, string.Join(UiText.Get("，"), task.Kind, task.Title, task.Label));
         button.Click += OpenTask;
         return button;
     }
@@ -448,12 +461,12 @@ internal sealed partial class PetWindow
         SetMeter("FiveHourValue", "FiveHourBar", q.FiveHours);
         SetMeter("WeeklyValue", "WeeklyBar", q.Week);
         var reset = Control<TextBlock>("ResetCreditValue");
-        reset.Text = q.Credits is int count ? $"重置 ×{count}" : "重置 --";
-        reset.ToolTip = q.Credits is null ? "当前账号接口未提供可重置次数"
-            : q.Expires is DateTimeOffset expiry ? $"最近一张 {expiry.ToLocalTime():yyyy-MM-dd HH:mm} 到期"
-            : "可用重置次数（只读显示，不会执行重置）";
-        RefreshMeterTime("FiveHourReset", q.FiveHours, "5 小时额度");
-        RefreshMeterTime("WeeklyReset", q.Week, "每周额度");
+        reset.Text = q.Credits is int count ? UiText.Format("重置 ×{0}", count) : UiText.Get("重置 --");
+        reset.ToolTip = q.Credits is null ? UiText.Get("当前账号接口未提供可重置次数")
+            : q.Expires is DateTimeOffset expiry ? UiText.Format("最近一张 {0:yyyy-MM-dd HH:mm} 到期", expiry.ToLocalTime())
+            : UiText.Get("可用重置次数（只读显示，不会执行重置）");
+        RefreshMeterTime("FiveHourReset", q.FiveHours, UiText.Get("5 小时额度"));
+        RefreshMeterTime("WeeklyReset", q.Week, UiText.Get("每周额度"));
         if (panelErrorScope == null) ShowQuotaStatus(q);
     }
 
@@ -463,11 +476,11 @@ internal sealed partial class PetWindow
         var bar = Control<Border>(barName);
         if (meter.Remaining is not double remaining)
         {
-            value.Text = "--% 剩余";
+            value.Text = UiText.Get("--% 剩余");
             bar.Width = 0;
             return;
         }
-        value.Text = $"{remaining:0}% 剩余";
+        value.Text = UiText.Format("{0:0}% 剩余", remaining);
         double available = ((Border)bar.Parent).ActualWidth;
         bar.Width = (available > 0 ? available : 165) * remaining / 100;
         bar.Background = PanelBrush(remaining switch
@@ -481,41 +494,41 @@ internal sealed partial class PetWindow
     private void ShowQuotaStatus(QuotaView quota, DateTimeOffset? now = null)
     {
         var status = Control<TextBlock>("StatusText");
-        string when = "更新时间未知";
+        string when = UiText.Get("更新时间未知");
         if (quota.Fetched is DateTimeOffset timestamp)
         {
             long age = (long)((now ?? DateTimeOffset.UtcNow) - timestamp).TotalSeconds;
             if (age >= 3600)
             {
                 var local = timestamp.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
-                status.Text = $"已过期 · {quota.Plan} · {local}";
+                status.Text = UiText.Format("已过期 · {0} · {1}", quota.Plan, local);
                 return;
             }
             when = age switch
             {
-                < -5 => "请核对系统时间",
-                < 10 => "刚刚更新",
-                < 60 => $"{age} 秒前更新",
-                <= 150 => $"{age / 60} 分钟前更新",
-                _ => $"已过期 · {age / 60} 分钟前"
+                < -5 => UiText.Get("请核对系统时间"),
+                < 10 => UiText.Get("刚刚更新"),
+                < 60 => UiText.Format("{0} 秒前更新", age),
+                <= 150 => UiText.Format("{0} 分钟前更新", age / 60),
+                _ => UiText.Format("已过期 · {0} 分钟前", age / 60)
             };
         }
-        status.Text = $"{quota.Plan} 额度 · {when}";
+        status.Text = UiText.Format("{0} 额度 · {1}", quota.Plan, when);
     }
 
     private static string FormatCountdown(DateTimeOffset? reset)
     {
-        if (reset is null) return "时间未知";
+        if (reset is null) return UiText.Get("时间未知");
         var span = reset.Value - DateTimeOffset.UtcNow;
-        if (span <= TimeSpan.Zero) return "即将重置";
-        return span.Days > 0 ? $"{span.Days}天{span.Hours}小时" : $"{span.Hours}小时{span.Minutes}分";
+        if (span <= TimeSpan.Zero) return UiText.Get("即将重置");
+        return span.Days > 0 ? UiText.Format("{0}天{1}小时", span.Days, span.Hours) : UiText.Format("{0}小时{1}分", span.Hours, span.Minutes);
     }
 
     private void RefreshMeterTime(string name, Meter meter, string label)
     {
         var control = Control<TextBlock>(name);
         control.Text = FormatCountdown(meter.ResetAt);
-        control.ToolTip = meter.ResetAt is DateTimeOffset time ? $"{label}于 {time.ToLocalTime():yyyy-MM-dd HH:mm} 重置" : null;
+        control.ToolTip = meter.ResetAt is DateTimeOffset time ? UiText.Format("{0}于 {1:yyyy-MM-dd HH:mm} 重置", label, time.ToLocalTime()) : null;
     }
 
     private void UpdateCountdowns(DateTimeOffset? now = null)

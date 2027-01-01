@@ -361,12 +361,12 @@ async function startAndWait(tx,version,args=[]) {
 }
 // Both sides must agree before the old process quits. A failed spawn or an
 // interrupted handshake must never replace a running installation.
-async function handoff(tx,local,version,{smoke=false}={}) {
+async function handoff(tx,local,version,{smoke=false,language='zh-CN'}={}) {
   ensure(upgrade(local,version));
   ensure(current===tx.target);
   await bound(current,local,dataFolder(),tx.prior);
   const child=spawn(process.execPath,[path.join(current,'Contents','Resources','maintenance.cjs'),
-    path.basename(tx.stage),local,version,String(process.pid),...(smoke?['--smoke-test']:[])],{
+    path.basename(tx.stage),local,version,String(process.pid),...(smoke?['--smoke-test']:language==='en'?['--english']:[])],{
     detached:true,stdio:['pipe','pipe','ignore'],cwd:os.tmpdir(),
     env:{...process.env,ELECTRON_RUN_AS_NODE:'1'}
   });
@@ -391,6 +391,9 @@ async function handoff(tx,local,version,{smoke=false}={}) {
 async function helper() {
   const [stageName,local,version,pid,mode]=process.argv.slice(2);
   const test=mode==='--smoke-test';
+  const en=mode==='--english';
+  const alert=message=>run('/usr/bin/osascript',['-e','on run argv','-e','display alert (item 1 of argv) message (item 2 of argv)',
+    '-e','end run',en?'YanXiaoBei Update':'燕小北更新',message]).catch(()=>{});
   const args=test?['--smoke-test','--verify-preferences','--verify-installation']:[];
   ensure(process.platform==='darwin' && process.ppid===Number(pid) && stagePattern.test(stageName) && upgrade(local,version));
   const data=dataFolder();
@@ -418,13 +421,15 @@ async function helper() {
     if(test)throw new Error('Smoke handoff failed');
     const restored=await identity(current).catch(()=>null)===tx.oldID;
     if(restored && process.ppid!==Number(pid))launchApp(current).on('error',()=>{});
-    const message=restored?'更新失败，已保留原版。请从 GitHub 发布页手动安装。':
-      '更新未完整完成，请检查应用程序目录中的备份 '+stageName+'，再手动安装。';
-    await run('/usr/bin/osascript',['-e','display alert "燕小北更新" message "'+message+'"']).catch(()=>{});
+    if(restored)await alert(en?'Update failed. Original kept. Install manually from GitHub Releases.':
+      '更新失败，已保留原版。请从 GitHub 发布页手动安装。');
+    else await alert(en?'Update incomplete. Check the backup '+stageName+' in your Applications folder before installing manually.':
+      '更新未完整完成，请检查应用程序目录中的备份 '+stageName+'，再手动安装。');
   }finally{
     await cleanup(tx).catch(async error=>{
       if(test)console.error('Cleanup failed:',tx.cleanupError?.code||error.code);
-      if(!test)await run('/usr/bin/osascript',['-e','display alert "燕小北更新" message "已保留升级目录 '+stageName+'，请确认应用正常后再清理。"']).catch(()=>{});
+      if(!test)await alert(en?'Backup folder '+stageName+' kept. Verify the app works before removing it.':
+        '已保留升级目录 '+stageName+'，请确认应用正常后再清理。');
     });
   }
 }

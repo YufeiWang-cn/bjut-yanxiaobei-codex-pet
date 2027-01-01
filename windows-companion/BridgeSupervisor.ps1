@@ -13,12 +13,12 @@ function Update-BridgeSupervisor($state, [scriptblock]$start, [datetime]$nowUtc=
         $state.Process.Dispose(); $state.Process=$null
         $delay=[Math]::Min(30,[Math]::Pow(2,[Math]::Min($state.Attempts,5)))
         $state.Attempts++; $state.NextStartUtc=$nowUtc.AddSeconds($delay)
-        $state.Error='数据桥已退出，正在等待重连'
+        $state.Error=$script:petText.Exited
     }
     if($nowUtc -lt $state.NextStartUtc){return $false}
     try {
         $state.Process=& $start
-        if($null -eq $state.Process){throw '未能启动数据桥进程'}
+        if($null -eq $state.Process){throw $script:petText.BridgeLaunch}
         $state.StartedUtc=$nowUtc; $state.Error=$null
         return $true
     }catch{

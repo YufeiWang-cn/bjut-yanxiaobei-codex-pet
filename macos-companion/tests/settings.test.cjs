@@ -25,14 +25,14 @@ test('migrates a BOM-prefixed preview on demand, retaining disabled controls, pa
   const {value,status}=store.load(true);
   assert.equal(status,'ok');
   const {extension,...known}=previous;
-  Object.assign(known,{scale:100,hideTaskTitles:false});
+  Object.assign(known,{scale:100,hideTaskTitles:false,language:'zh-CN'});
   assert.deepEqual(value,known);
   assert.equal(read(),text);
   assert.deepEqual(fs.readdirSync(dir),['mac-settings.json']);
   value.x=3;
   store.save(value);
   assert.equal(read('.bak'),text);
-  assert.deepEqual(JSON.parse(read()),{...previous,x:3,scale:100,hideTaskTitles:false});
+  assert.deepEqual(JSON.parse(read()),{...previous,x:3,scale:100,hideTaskTitles:false,language:'zh-CN'});
   const saved=read();
   store.save(value);
   assert.equal(read('.bak'),text);
@@ -71,7 +71,7 @@ test('corrupt primary uses the last valid settings and keeps the original bytes'
   store.save({...value,notify:true});
   assert.equal(read('.invalid'),'broken');
   assert.deepEqual(JSON.parse(read('.bak')),previous);
-  assert.deepEqual(JSON.parse(read()),{...previous,notify:true,scale:100,hideTaskTitles:false});
+  assert.deepEqual(JSON.parse(read()),{...previous,notify:true,scale:100,hideTaskTitles:false,language:'zh-CN'});
 });
 test('unreadable preferences and changes made after loading cannot be overwritten',t=>{
   const {store,read,write}=fixture(t);
@@ -97,4 +97,17 @@ test('failed atomic write preserves the previous file and removes only its own s
   assert.deepEqual(JSON.parse(read()),previous);
   assert.equal(read('.bak'),read());
   assert.equal(fs.readdirSync(dir).filter(name=>name.endsWith('.tmp')).length,0);
+});
+
+test('manual language choice round-trips independently of login items, scale and extensions',t=>{
+  const {file,read,write,store}=fixture(t);
+  write(JSON.stringify({...previous,language:'unsupported',scale:80}));
+  const {value}=store.load();
+  assert.equal(value.language,'zh-CN');
+  store.save({...value,language:'en'});
+  assert.deepEqual(settingsStore(file).load().value,{...value,language:'en'});
+  assert.deepEqual(JSON.parse(read()).extension,previous.extension);
+  store.save(value);
+  assert.deepEqual(settingsStore(file).load().value,value);
+  assert.equal(JSON.parse(read('.bak')).language,'en');
 });

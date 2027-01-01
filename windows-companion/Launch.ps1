@@ -5,6 +5,16 @@ try {
     else { & (Join-Path $PSScriptRoot 'CodexQuotaPet.ps1') }
 } catch {
     Add-Type -AssemblyName PresentationFramework
-    $null = [Windows.MessageBox]::Show($_.Exception.Message + "`n`n请确认压缩包已完整解压。仍无法启动时，在 windows-companion 内运行 Start-Debug.cmd 查看详情，或查阅 docs/INSTALL.md。", '燕小北 · 启动失败')
+    $cause = $_.Exception.Message
+    try {
+        . (Join-Path $PSScriptRoot 'Runtime.ps1')
+        Set-CompanionLanguage (Get-CompanionLanguage)
+        $message = $script:petText.LaunchHelp
+        $title = $script:petText.LaunchFailed
+    } catch {
+        $message = '请完整解压 Windows 发布包。 Extract the full Windows package.'
+        $title = '燕小北 · Startup failed'
+    }
+    $null = [Windows.MessageBox]::Show($cause + "`n`n" + $message, $title)
     exit 1
 }

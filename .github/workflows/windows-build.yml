@@ -87,3 +87,59 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
+
+  windows-arm64:
+    # Historical EXE and script migrations stay on the x64 job with the published packages.
+    runs-on: windows-11-arm
+    timeout-minutes: 45
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      NUGET_PACKAGES: ${{ github.workspace }}\.test-output\packages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          architecture: arm64
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+          architecture: arm64
+      - name: Verify native ARM64 runner, version and branch
+        shell: pwsh
+        run: |
+          if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -ne 'Arm64' -or
+              (node -p "process.arch") -ne 'arm64') { throw 'Expected an ARM64 Windows runner with native Node.js' }
+          $version = (Get-Content VERSION.txt -Raw).Trim()
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          if ($env:GITHUB_REF_NAME -match '^(develop|release)/v(.+)$' -and $Matches[2] -ne $version) { throw 'Unexpected branch' }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          node scripts/Set-ReleaseVersion.cjs $version
+      - name: Compare WPF panels and test window restoration
+        shell: pwsh
+        run: |
+          foreach ($case in 'test-pet-window-restore','test-exe-parity') {
+            pwsh -NoProfile -STA -File "./tests/$case.ps1"
+            if ($LASTEXITCODE) { throw "$case failed" }
+          }
+      - name: Build and test ARM64 EXE, Setup and Uninstall
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File scripts/Build-WindowsExe.ps1 -Arch arm64 -OutputDirectory .test-output/windows-arm64
+      - name: Verify ARM64 update handoff, restart failure and rollback
+        shell: pwsh
+        run: pwsh -NoProfile -STA -File tests/Test-ExeHandoff.ps1 -Arch arm64 -Baseline ".test-output/windows-arm64/YanXiaoBei-$env:VERSION-win-arm64"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bjut-yanxiaobei-windows-${{ env.VERSION }}-arm64
+          path: |
+            .test-output/windows-arm64/YanXiaoBei-${{ env.VERSION }}-win-arm64.zip
+            .test-output/windows-arm64/YanXiaoBei-${{ env.VERSION }}-win-arm64-Setup.exe
+            .test-output/windows-arm64/SHA256SUMS.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

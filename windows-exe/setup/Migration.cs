@@ -58,12 +58,12 @@ internal sealed class Migration
     private static void CheckDirectory(string path)
     {
         var current = new DirectoryInfo(path);
-        if (current.Parent == null) throw new IOException("设置或启动目录不能是磁盘根目录。");
+        if (current.Parent == null) throw new IOException(UiText.Get("设置或启动目录不能是磁盘根目录。"));
         for (; current != null; current = current.Parent)
         {
             var a = Attributes(current.FullName);
             if (a.HasValue && (a.Value & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != FileAttributes.Directory)
-                throw new IOException("设置或启动目录包含链接或同名文件，已停止操作。");
+                throw new IOException(UiText.Get("设置或启动目录包含链接或同名文件，已停止操作。"));
         }
     }
 
@@ -72,7 +72,7 @@ internal sealed class Migration
         var a = Attributes(path);
         if (!a.HasValue) return false;
         if ((a.Value & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0)
-            throw new IOException("检测到链接或同名目录，未改动该项。" + Path.GetFileName(path));
+            throw new IOException(UiText.Get("检测到链接或同名目录，未改动该项。") + Path.GetFileName(path));
         return true;
     }
 
@@ -116,7 +116,7 @@ internal sealed class Migration
     {
         if (!PlainFile(path)) return;
         if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
-            throw new IOException("请先取消该文件的只读属性。" + Path.GetFileName(path));
+            throw new IOException(UiText.Get("请先取消该文件的只读属性。") + Path.GetFileName(path));
         string pending = TempFor(path);
         File.Move(path, pending);
         backups.Add(path, pending);
@@ -126,14 +126,14 @@ internal sealed class Migration
     {
         Stage(shortcut);
         if (!backups.TryGetValue(shortcut, out string pending) || Inspect(pending) != expected)
-            throw new IOException("跟随启动入口已变化，请重新操作。");
+            throw new IOException(UiText.Get("跟随启动入口已变化，请重新操作。"));
     }
 
     private void Restore(string path)
     {
         if (!backups.TryGetValue(path, out string pending)) return;
         CheckDirectory(Path.GetDirectoryName(path));
-        if (!PlainFile(pending)) throw new IOException("原设置备份不可用。" + Path.GetFileName(path));
+        if (!PlainFile(pending)) throw new IOException(UiText.Get("原设置备份不可用。") + Path.GetFileName(path));
         File.Move(pending, path);
         backups.Remove(path);
     }
@@ -153,7 +153,7 @@ internal sealed class Migration
             ShellLinks.Write(pending, exe, "--watch", Description, true);
             if (Inspect(pending, out var target) != Link.Installed ||
                 !string.Equals(target, exe, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("无法验证新的跟随启动入口。");
+                throw new IOException(UiText.Get("无法验证新的跟随启动入口。"));
             var bytes = File.ReadAllBytes(pending);
             File.Move(pending, shortcut);
             created.Add(shortcut, bytes);
@@ -176,7 +176,7 @@ internal sealed class Migration
         {
             watcher.Dispose();
             if (clock.ElapsedMilliseconds >= timeoutMilliseconds)
-                throw new IOException("原跟随程序尚未退出。请在旧版关闭“跟随 Codex 启动”，稍后重试。");
+                throw new IOException(UiText.Get("原跟随程序尚未退出。请在旧版关闭“跟随 Codex 启动”，稍后重试。"));
             Thread.Sleep(125);
         }
     }
@@ -203,7 +203,7 @@ internal sealed class Migration
         Link link = Inspect(shortcut, out string target);
         bool redirect = link == Link.Installed && !string.Equals(target, exe, StringComparison.OrdinalIgnoreCase);
         if (link == Link.Foreign && follow)
-            throw new IOException("启动目录已有同名的其他快捷方式，未覆盖。请取消勾选跟随或先移走冲突项。");
+            throw new IOException(UiText.Get("启动目录已有同名的其他快捷方式，未覆盖。请取消勾选跟随或先移走冲突项。"));
         createdData = !Directory.Exists(data);
         Directory.CreateDirectory(data);
         PauseWatcher();
@@ -258,14 +258,14 @@ internal sealed class Migration
                 CheckDirectory(Path.GetDirectoryName(pair.Key));
                 if (!PlainFile(pair.Key)) return;
                 if (new FileInfo(pair.Key).Length != pair.Value.Length || !File.ReadAllBytes(pair.Key).SequenceEqual(pair.Value))
-                    throw new IOException("文件在安装过程中已变化，未覆盖。" + Path.GetFileName(pair.Key));
+                    throw new IOException(UiText.Get("文件在安装过程中已变化，未覆盖。") + Path.GetFileName(pair.Key));
                 File.Delete(pair.Key);
             });
         }
         created.Clear();
         foreach (string path in backups.Keys.ToArray()) Attempt(() => Restore(path));
         if (createdData) Attempt(RemoveEmptyData);
-        if (failures.Count > 0) throw new AggregateException("部分设置未能恢复，请保留设置目录和启动目录中的临时备份。", failures);
+        if (failures.Count > 0) throw new AggregateException(UiText.Get("部分设置未能恢复，请保留设置目录和启动目录中的临时备份。"), failures);
     }
 
     internal void Commit()
