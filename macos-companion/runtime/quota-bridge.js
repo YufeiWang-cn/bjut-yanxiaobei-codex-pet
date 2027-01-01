@@ -599,9 +599,6 @@ function lineTimestamp(line) {
 function markActive(threadId, timestamp) {
   ledger.start(threadId, timestamp);
 }
-function markWaiting(threadId, timestamp) {
-  ledger.wait(threadId, timestamp);
-}
 function markReady(threadId, timestamp, turnId) {
   ledger.finish(threadId, 'ready', timestamp, turnId);
 }

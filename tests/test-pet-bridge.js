@@ -21,7 +21,7 @@ evaluate(`
   currentLogPath = 'fixture.log';
   ['active','waiting','ready','failed'].forEach(id=>sessionReader.classify(id,{source:'vscode'}));
   markActive('active', now);
-  markWaiting('waiting', now);
+  ledger.wait('waiting', now);
   activity.get('waiting').waitingSince=now-1300;
   markReady('ready', now);
   markFailed('failed', now);

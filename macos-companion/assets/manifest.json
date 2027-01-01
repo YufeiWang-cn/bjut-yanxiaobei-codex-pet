@@ -1,5 +1,5 @@
 {
-  "runtime/quota-bridge.js": "0d44165186d7f084abd931895a48d5e36323e8a474b070ea890bc39639f5f1f9",
+  "runtime/quota-bridge.js": "30072e662fd887be858a0637906930143c9f793cdc5fc712efca16c350ee8d51",
   "runtime/activity-state.js": "dc3b6a1c3ca3db56b0bff757ea8a1733dd582c9278ed3fc5e9d433b3b4d4e250",
   "runtime/platform-paths.js": "6857ecec4daa6298f06cab11250f32fb74a1c9753e1dc237a2b93e6acce8e5ea",
   "runtime/update-check.js": "1424a2915f34506afa407903ab8f416728472cd65a1dfdbb7bc81a7e581886ce",
