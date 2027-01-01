@@ -4,9 +4,30 @@
 
 **写代码时看一眼桌角，就知道哪个任务在跑、哪个在等你确认，还剩多少额度。**
 
-[English setup and usage](docs/BEGINNER.md#english)　·　[下载正式版 v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2)　·　[第一次安装](docs/BEGINNER.md)　·　[常见问题](docs/FAQ.md)
+[下载正式版 v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2)　·　[常见问题](docs/FAQ.md)
 
-![燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度](docs/images/hero.png)
+**v0.3.3 开发版 · 简体中文 / English · Development preview**
+
+右键角色，打开 **语言 / Language**，选择 **简体中文** 或 **English**。切换立即生效，下次启动会记住选择。
+
+Right-click the pet → **语言 / Language** → **English** or **简体中文**. The change is instant and saved for next time.
+
+[查看切换菜单 · See the menu](docs/PREVIEW.md#language)　·　[English guide](docs/BEGINNER.md#english)　·　[中文指南](docs/BEGINNER.md)
+
+<table>
+<tr><th width="50%">简体中文 · 额度与任务</th><th width="50%">English · Quota and tasks</th></tr>
+<tr>
+<td align="center"><a href="docs/images/windows-panel-zh.png"><img src="docs/images/windows-panel-zh.png" width="344" alt="燕小北思考中，Windows ARM64 任务执行中，README 已完成，5H 剩余 72%，7D 剩余 56%"></a></td>
+<td align="center"><a href="docs/images/windows-panel-en.png"><img src="docs/images/windows-panel-en.png" width="344" alt="YanXiaoBei thinking, Windows ARM64 running and README done, with 72% of the 5H quota and 56% of the 7D quota left"></a></td>
+</tr>
+<tr>
+<td align="center"><a href="docs/images/windows-language-zh.png"><img src="docs/images/windows-language-zh.png" width="139" alt="语言子菜单，简体中文已勾选"></a></td>
+<td align="center"><a href="docs/images/windows-language-en.png"><img src="docs/images/windows-language-en.png" width="139" alt="Language submenu with English selected"></a></td>
+</tr>
+</table>
+
+Windows EXE 演示数据，点击图片可放大。**v0.3.2 正式版和原生素材包没有语言菜单。**<br>
+Windows EXE with sample data. Select an image to enlarge it. **The v0.3.2 release and native artwork pack have no language menu.**
 
 [选版本](#选择下载包)　·　[桌面效果](#桌面上的燕小北)　·　[运行诊断](#右键菜单与运行诊断)　·　[安装](#安装和迁移)　·　[更新](#检查更新)　·　[卸载与切换](#卸载和切换版本)
 
@@ -34,7 +55,7 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 
 ### 语言和桌面环境
 
-右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。 Windows 安装与卸载向导、Mac 安装窗口也可切换语言。旧版可能没有语言菜单。
+v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版都能切换语言。切换后保留窗口位置、面板和当前任务。会话标题、系统消息和只有一种语言的发布说明保留原文。Windows 安装与卸载向导、Mac 安装窗口也可以切换语言。
 
 | 平台 | 选择和使用 |
 | --- | --- |
@@ -45,7 +66,7 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 
 请核对所选发布页的附件。上表列出本分支的目标环境，测试构建不通过正式版自动更新分发。
 
-**English** · Right-click the pet → **语言 / Language → English**. For installation, updates, removal and platform requirements, see the [English guide](docs/BEGINNER.md#english). Use only packages listed for your platform in the selected release.
+**English** · Switching is available in the Windows EXE and script editions, macOS and Linux. See the [English guide](docs/BEGINNER.md#english) for setup, updates and removal.
 
 ### 脚本、源码和原生素材
 
@@ -58,6 +79,8 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 原生素材默认放在 Windows 的 `%USERPROFILE%\.codex\pets\` 或 Mac 的 `~/.codex/pets/`。设置过 `CODEX_HOME` 时，使用该目录下的 `pets`。需要所有源码可下载[完整项目包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-codex-pet.zip)。
 
 ## 桌面上的燕小北
+
+![燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度](docs/images/hero.png)
 
 同时跑着几个任务时，燕小北会先提醒你处理需要确认的那一个。**点任务行**回到对应会话，**双击角色**唤起 Codex。删除或归档会话后，桌宠会在确认变化后移除对应的任务和提醒。
 
@@ -82,6 +105,8 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 [查看更多动作、移动动画和原生图集 →](docs/PREVIEW.md)
 
 ## 右键菜单与运行诊断
+
+[查看 v0.3.3 开发版的双语菜单](docs/PREVIEW.md#language)。下图展示旧版的右键菜单和诊断窗口。
 
 **显示与提醒**　右键 Windows EXE 的角色，打开“显示与提醒”，可以隐藏任务标题、选择 80% / 100% / 120% 缩放或开启系统完成通知。Mac 的对应开关位于菜单中。Windows 脚本版的“显示设置”提供隐藏标题和缩放。默认外观不变。
 

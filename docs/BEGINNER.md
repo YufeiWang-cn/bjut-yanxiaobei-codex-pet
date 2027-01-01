@@ -4,11 +4,11 @@
 
 燕小北是个人制作的非官方桌宠。[0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Windows EXE、Mac 应用、兼容脚本和原生素材。
 
-解压脚本、源码或原生素材包后，双击根目录的 START-HERE.html 可离线阅读本指南。VERSION.txt 记录共享脚本版本。想先看看安装向导、任务面板和诊断窗口，请打开[界面图解](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/PREVIEW.md)。
+解压脚本、源码或原生素材包后，双击根目录的 START-HERE.html 可离线阅读本指南。VERSION.txt 记录共享脚本版本。想先看看安装向导、任务面板和诊断窗口，请打开[界面图解](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/PREVIEW.md#language)。
 
 ## 第一步：只选一个适合你的包
 
-以下说明适用于带有语言菜单的构建。请以所选发布页实际列出的包和功能为准。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。
+v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版提供双语菜单。v0.3.2 正式版和原生素材包没有这个菜单。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。
 
 Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
 
@@ -314,13 +314,15 @@ Windows EXE 0.3.0、0.3.1、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查�
 
 ## English
 
+[Project overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/README.md) · [Screenshots and language menu](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/PREVIEW.md#language) · [简体中文](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/BEGINNER.md)
+
 YanXiaoBei is an independent desktop pet. The enhanced app shows Codex activity and quota from the signed-in user on this computer. The native pet is artwork for compatible Codex clients and has no separate dashboard.
 
 ### Before you download
 
 Use the [official project releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). Choose an asset listed for your operating system and processor. Verify it against the checksums from the same release. A checksum detects changes to the file but does not identify the publisher. Keep system security protections on.
 
-Right-click the pet and choose 语言 / Language → English or 简体中文. Chinese is the default. Supported builds remember the language without restarting, reconnecting to Codex or changing the pet’s position. This setting does not translate your session titles, third-party errors or release notes supplied in only one language. Older releases may have only a Chinese interface.
+The v0.3.3 development build supports Simplified Chinese and English on Windows (EXE and scripts), macOS and Linux. Right-click the pet, open 语言 / Language and choose English or 简体中文. The change is immediate and saved for the next launch. Your tasks, open panels and position stay the same. This setting does not translate your session titles, third-party errors or release notes supplied in only one language. The v0.3.2 release and native artwork pack do not have this menu.
 
 ### Windows
 

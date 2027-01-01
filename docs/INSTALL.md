@@ -1,6 +1,10 @@
 # 安装与使用
 
-[English guide](BEGINNER.md#english)
+[English guide](BEGINNER.md#english) · [中英界面对照 / Screenshots](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/README.md)
+
+v0.3.3 开发版新增语言菜单。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。v0.3.2 和原生素材包没有此菜单。
+
+Starting with the v0.3.3 development build, right-click the pet → **语言 / Language** → English or 简体中文. Changes apply immediately and are saved for next time. The menu is absent in v0.3.2 and the native artwork pack.
 
 本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
 
@@ -12,11 +16,11 @@
 
 ## 先选版本
 
-以下说明适用于带有语言菜单的构建。请以所选发布页实际列出的包和功能为准。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。
+切换语言时，位置、面板和当前任务都会保留。会话标题、仅有一种语言的发布说明和系统消息会保留原文。
 
 Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
 
-本项目为个人制作。只想换 Codex 自带桌宠外观：选原生素材版；要同时看额度和任务，按系统选 Windows 或 macOS 增强版。三种版本互不依赖，不需要都安装。
+只想更换 Codex 自带桌宠的外观，可以选原生素材包。要查看额度和任务，按系统选 Windows、macOS 或 [Linux](#linux) 增强版即可。
 
 [0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Windows x64、Apple Silicon 和 Intel 的安装包、便携包及校验文件，同时保留 Windows 脚本包和 Mac 源码包。正在使用 Windows EXE 或已安装的 Mac 应用（0.3.0、0.3.1、0.3.0-rc.1 至 rc.3）时，右键“检查更新”，核实目标为 0.3.2 后点“立即更新”。无需先卸载。
 

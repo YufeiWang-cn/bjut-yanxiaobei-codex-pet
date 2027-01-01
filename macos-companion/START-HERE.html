@@ -43,11 +43,14 @@ footer a{display:inline-block;margin-top:.7rem}
 <header>
 <div class="brand">BJUT 燕小北 · macOS · 0.3.3</div>
 <h1>桌宠使用说明</h1>
-<p>安装窗口可选“English”或“简体中文”。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。 没有所选桌面应用时，可跟随独立 CLI 运行。该 CLI 退出后桌宠隐藏，等待下一次启动。</p>
-<p>右键燕小北打开菜单。找不到桌宠时，点屏幕顶部菜单栏里的图标，选择“显示桌宠 / 找回位置”。</p>
+<p>v0.3.3 开发版新增语言菜单。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。v0.3.2 和原生素材包没有此菜单。</p>
+<p lang="en">Starting with the v0.3.3 development build, right-click the pet → <strong>语言 / Language</strong> → English or 简体中文. Changes apply immediately and are saved for next time. The menu is absent in v0.3.2 and the native artwork pack.</p>
+<p>也可以在安装窗口或菜单栏图标中选择语言。没有所选桌面应用时，可跟随独立 CLI 运行。该 CLI 退出后桌宠隐藏，等待下一次启动。</p>
+<p>找不到桌宠时，点屏幕顶部菜单栏里的图标，选择“显示桌宠 / 找回位置”。</p>
 </header>
 <nav aria-label="页内导航">
-<a href="#english" lang="en">English</a>
+<a href="#english" lang="en">English guide</a>
+<a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/README.md" rel="noreferrer">中英界面对照 / Screenshots ↗</a>
 <a href="#daily">日常操作</a><a href="#install">安装</a><a href="#update">更新</a><a href="#help">排查</a><a href="#remove">卸载</a>
 </nav>
 <section id="daily">
@@ -98,7 +101,7 @@ footer a{display:inline-block;margin-top:.7rem}
 </section>
 <section id="english" lang="en">
 <h2>YanXiaoBei for macOS</h2>
-<p>Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Open the menu bar icon to show the pet if it is hidden. Choose the installed Codex.app or ChatGPT.app and a trusted CLI executable. If no desktop client is selected, following an independent CLI shows the pet while that CLI runs and hides it on exit. The installed app can launch at login. Local settings are in mac-settings.json under ~/Library/Application Support/BJUT-YanXiaoBei. Quit before moving the complete app and reopen it in its new location to confirm the registration. Do not disable Gatekeeper.</p>
+<p>Open the menu bar icon to show the pet if it is hidden. Choose the installed Codex.app or ChatGPT.app and a trusted CLI executable. If no desktop client is selected, following an independent CLI shows the pet while that CLI runs and hides it on exit. The installed app can launch at login. Local settings are in mac-settings.json under ~/Library/Application Support/BJUT-YanXiaoBei. Quit before moving the complete app and reopen it in its new location to confirm the registration. Do not disable Gatekeeper.</p>
 <p>The pet targets macOS 13 or later. Check About This Mac and choose arm64 for Apple silicon or x64 for Intel. Check <a href="https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app" rel="noreferrer">current ChatGPT requirements</a> separately. If no compatible desktop app is available, choose a working signed-in Codex CLI. Desktop links and app following require a compatible client. <a href="https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex" rel="noreferrer">Intel support dates</a> apply to the host and CLI.</p>
 <p>Open the DMG or extract the app ZIP. Open BJUT YanXiaoBei.app, select English in the installer, then install into ~/Applications or another writable local folder. The installed copy can start at login, download the verified DMG for its architecture and restart. A one-time or source run opens GitHub for manual upgrades. Use the installed app’s Uninstall action to move it to Trash. Keep settings to reuse them. Uninstall.command is for the source package.</p>
 <p>Drag the pet to move it. Right-click to show or hide quota and tasks, change scale, hide task titles or quit. Select a task to request its original conversation in a compatible desktop client. The 5H and 7D bars show remaining quota. For a weekly-only plan the 5H row says there is no separate five-hour limit. No quota data means the service has not provided a usable figure.</p>
