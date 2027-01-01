@@ -72,15 +72,22 @@ try {
     $writer.Write($png)
 } finally { $writer.Dispose() }
 
-$options = @('restore',$project,'-r',"win-$Arch",'-p:NuGetAudit=false')
+# restore -r adds to the project's default RID, which requests x64 packs even on ARM64.
+$rid = 'win-' + $Arch.ToLowerInvariant()
+$options = @('restore',$project,"-p:RuntimeIdentifier=$rid",'-p:NuGetAudit=false')
 if ($env:NUGET_PACKAGES) { $options += @('--source',$env:NUGET_PACKAGES) }
 & $Dotnet @options
 if ($LASTEXITCODE) { throw 'Fixture restore failed' }
+$restored = Get-Content -LiteralPath (Join-Path $src 'obj\project.assets.json') -Raw | ConvertFrom-Json -AsHashtable
+if ($restored.project.runtimes.Count -ne 1 -or !$restored.project.runtimes.Contains($rid)) {
+    throw "Fixture must restore only $rid"
+}
 function Publish-Fixture([string]$folder,[string]$v) {
     $metadata = Get-WindowsExeVersion $project
-    & $Dotnet publish $project -c Release -r win-$Arch --self-contained true -p:UseSharedCompilation=false "-p:FileVersion=$($metadata.FileVersion)" --no-restore -o $folder
+    & $Dotnet publish $project -c Release -r $rid --self-contained true -p:UseSharedCompilation=false "-p:FileVersion=$($metadata.FileVersion)" --no-restore -o $folder
     if ($LASTEXITCODE) { throw 'Fixture build failed' }
     $app = Join-Path $folder 'YanXiaoBei.exe'
+    Assert-YxbMachine $app $Arch
     if ([Diagnostics.FileVersionInfo]::GetVersionInfo($app).ProductVersion -cne $v) { throw 'Fixture version mismatch' }
     $bridge = Join-Path $folder 'runtime\quota-bridge.js'
     Copy-Item -LiteralPath (Join-Path $base 'runtime\quota-bridge.js') -Destination $bridge -Force

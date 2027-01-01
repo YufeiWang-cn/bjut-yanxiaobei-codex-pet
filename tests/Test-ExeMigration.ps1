@@ -98,7 +98,19 @@ function Invoke-TestInstall($App, [bool]$Remove = $false) {
     $follow = $prefs.GetType().GetProperty('FollowDefault',$members).GetValue($prefs)
     Assert-Migration ($follow -eq $followExpected) 'Original follow preference was lost'
     $action = [Action[string,int]]{ param($text,$progress) }
-    $App.Type.GetMethod('Execute',$members).Invoke($App.Instance,@($Remove,$follow,$true,$false,$action))
+    $execute = $App.Type.GetMethod('Execute',$members)
+    $parameters = $execute.GetParameters()
+    $arguments = [object[]]@($Remove,$follow,$true,$false,$action)
+    # Reflection requires every argument, including optional C# parameters.
+    # An unattended migration must preserve the user's existing language.
+    if ($App.Type -eq $current.Type) {
+        Assert-Migration ($parameters.Count -eq 6 -and $parameters[5].IsOptional -and
+            $parameters[5].ParameterType -eq [Action] -and $parameters[5].Name -ceq 'saveLanguage') 'Unexpected Setup language callback'
+        $arguments += [Type]::Missing
+    } else {
+        Assert-Migration ($parameters.Count -eq 5) 'Unexpected legacy Setup signature'
+    }
+    $execute.Invoke($App.Instance,$arguments)
 }
 function New-LegacyLink {
     # Read or write only the disposable Startup folder checked by Open-TestInstaller.
