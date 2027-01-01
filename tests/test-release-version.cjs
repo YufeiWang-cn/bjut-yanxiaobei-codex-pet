@@ -102,21 +102,50 @@ test('stable rehearsal updates every channel together, preserves layout and hist
   assert.equal(inspect(copy).errors.filter(e => e.file === 'README.md').length, 2);
 });
 
-test('each README links to its translation and opens the three matching Windows screenshots', () => {
+test('both READMEs show the same localized scenes, in the right sections, with full-size links', () => {
+  const sections = [
+    ['', '', ['hero']],
+    ['桌面上的燕小北', 'Tasks and quota', ['windows-panel', 'windows-expanded', 'macos-electron',
+      'windows-compact', 'windows-pro', 'windows-pet-only']],
+    ['切换语言', 'Switch languages', ['windows-context', 'windows-language']],
+    ['右键菜单与运行诊断', 'Troubleshooting', ['windows-diagnostics']],
+    ['安装和迁移', 'Installation', ['windows-install', 'windows-migrate', 'windows-installed']],
+    ['检查更新', 'Updates', ['windows-update', 'windows-download']],
+    ['卸载和切换版本', 'Removal', ['windows-uninstall', 'windows-removed']],
+  ];
   for (const [file, language, translation] of [
     ['README.md', 'zh', 'docs/README.en.md'],
     ['docs/README.en.md', 'en', '../README.md'],
   ]) {
-    const page = fs.readFileSync(path.join(root, file), 'utf8');
+    const page = fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+    const prefix = language === 'zh' ? 'docs/' : '';
     assert(page.includes('](' + translation + ')'), file);
-    const screenshots = [...page.matchAll(/<a href="([^"]+)"><img src="([^"]*windows-(?:panel|context|language)-(?:zh|en)\.png)"[^>]*alt="([^"]+)"/g)];
-    const expected = ['context', 'language', 'panel'].map(name => 'windows-' + name + '-' + language + '.png');
-    const actual = screenshots.map(([, href, src]) => {
-      assert.equal(href, src, file);
-      assert(fs.existsSync(path.resolve(root, path.dirname(file), src)), src);
-      return path.basename(src);
-    });
-    assert.deepEqual(actual.sort(), expected, file);
     assert(!page.includes(language === 'zh' ? '-en.png' : '-zh.png'), file);
+    const blocks = page.split(/^## /m);
+    const expected = [];
+    for (const [chinese, english, scenes] of sections) {
+      const title = language === 'zh' ? chinese : english;
+      const section = title ? blocks.find(block => block.startsWith(title + '\n')) : blocks[0];
+      assert(section, file + ' missing ' + title);
+      const visible = section.replace(/<!--[\s\S]*?-->|<details\b[^>]*>[\s\S]*?<\/details>/gi, '');
+      const pictures = [...visible.matchAll(/<a href="([^"]+)"><img src="([^"]+)"[^>]*alt="([^"]+)"><\/a>/g)];
+      const sources = scenes.map(scene => prefix + 'images/' + scene +
+        (scene === 'hero' && language === 'zh' ? '' : '-' + language) + '.png');
+      assert.deepEqual(pictures.map(([, , src]) => src), sources, file + ' ' + title);
+      for (const [, href, src, alt] of pictures) {
+        assert.equal(href, src, file);
+        assert.equal(/[\u4e00-\u9fff]/.test(alt), language === 'zh', alt);
+        assert(fs.existsSync(path.resolve(root, path.dirname(file), src)), src);
+      }
+      if (scenes.includes('windows-panel')) {
+        const gifs = ['idle', 'running', 'waiting', 'review', 'failed'].map(name => prefix + 'animations/' + name + '.gif');
+        assert.deepEqual([...visible.matchAll(/!\[[^\]]+\]\(([^)]+\.gif)\)/g)].map(m => m[1]), gifs);
+        for (const gif of gifs) assert(fs.existsSync(path.resolve(root, path.dirname(file), gif)), gif);
+        expected.push(...gifs);
+      }
+      expected.push(...sources);
+    }
+    const shown = [...page.matchAll(/<img\b[^>]*\bsrc="([^"]+)"|!\[[^\]]*\]\(([^)]+)\)/g)].map(m => m[1] || m[2]);
+    assert.deepEqual(shown, expected, file + ' has unmatched or duplicated images');
   }
 });
