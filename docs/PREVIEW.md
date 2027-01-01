@@ -4,43 +4,29 @@
 
 <a name="language"></a>
 
-## 简体中文与英文切换 · Switching languages
+## 切换语言
 
-**v0.3.3 开发版**的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版都能切换语言。右键燕小北，打开 **语言 / Language**，勾选想用的语言。切换会保留面板、任务和位置。v0.3.2 正式版及只含角色的原生素材包没有这个菜单。
+v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版支持简体中文和英文。右键角色，选择 **语言 / Language**，再选择想用的语言。切换立即生效并记住选择，保留面板、任务和位置。v0.3.2 正式版及原生素材包没有这个菜单。
 
-**In the v0.3.3 development build**, right-click the pet and open **语言 / Language**. Select **English** or **简体中文**. Windows EXE and script editions, macOS and Linux remember the choice. Switching keeps your tasks, open panels and position. The v0.3.2 release and native artwork pack have no language menu.
+[English screenshots](README.en.md#switch-languages) · [中文使用指南](BEGINNER.md)
 
-[English guide](BEGINNER.md#english) · [中文指南](BEGINNER.md) · [项目首页 / Project overview](../README.md)
+<p align="center">
+  <a href="images/windows-context-zh.png"><img src="images/windows-context-zh.png" width="304" alt="Windows 右键菜单，语言入口位于显示与提醒和使用说明之间"></a>
+</p>
 
-### 右键菜单 · Right-click menu
+勾号表示当前语言。
 
-<table>
-<tr><th width="50%">简体中文</th><th width="50%">English</th></tr>
-<tr>
-<td align="center"><a href="images/windows-context-zh.png"><img src="images/windows-context-zh.png" width="202" alt="Windows 右键菜单，语言 / Language 位于显示与提醒下方"></a></td>
-<td align="center"><a href="images/windows-context-en.png"><img src="images/windows-context-en.png" width="283" alt="Windows right-click menu with 语言 / Language between Display and User guide"></a></td>
-</tr>
-<tr>
-<td align="center"><a href="images/windows-language-zh.png"><img src="images/windows-language-zh.png" width="139" alt="已选择简体中文"></a></td>
-<td align="center"><a href="images/windows-language-en.png"><img src="images/windows-language-en.png" width="139" alt="English selected"></a></td>
-</tr>
-</table>
-
-### 同一个任务窗口 · The same session in both languages
-
-Windows EXE 的两张截图取自同一个窗口。切换前后，5H 和 7D 额度分别剩余 72% 和 56%，Windows ARM64 任务仍在运行，README 任务已完成。菜单、子菜单和面板均直接从 WPF 控件离屏渲染，使用隔离演示数据。点击图片可放大。
-
-The same Windows EXE window is shown before and after the switch. Task names stay as written. These captures use the actual WPF controls with isolated sample data. Select an image for full resolution.
-
-| 简体中文 · 思考中 | English · Thinking |
-| :---: | :---: |
-| [![切换前，任务活动显示一项执行中、一项已完成](images/windows-panel-zh.png)](images/windows-panel-zh.png) | [![After switching, one task is running and one is done](images/windows-panel-en.png)](images/windows-panel-en.png) |
+<p align="center">
+  <a href="images/windows-language-zh.png"><img src="images/windows-language-zh.png" width="210" alt="语言子菜单，简体中文已勾选"></a>
+</p>
 
 ## Windows 独立增强版
 
-![BJUT 燕小北桌宠](images/hero.png)
+<p align="center">
+  <a href="images/windows-panel-zh.png"><img src="images/windows-panel-zh.png" width="488" alt="Windows 任务面板，显示一项执行中、一项已完成和两行剩余额度"></a>
+</p>
 
-以下是实际 WPF 布局的离屏渲染，**不是账号实况截图**：任务标题、ID、额度和重置次数全部为示例。
+Windows 面板和菜单由实际 WPF 控件离屏渲染，任务、额度和重置次数均为演示数据。点击图片可查看原图。
 
 | 紧凑模式 | 展开任务活动 | 纯桌宠 |
 | --- | --- | --- |
@@ -62,9 +48,9 @@ The same Windows EXE window is shown before and after the switch. Task names sta
 
 ## 右键菜单与运行诊断
 
-| 常用操作 | 运行诊断 |
-| :---: | :---: |
-| <img src="images/windows-menu.png" width="202" alt="右键菜单中可切换跟随、刷新、诊断和更新"> | <img src="images/windows-diagnostics.png" width="584" alt="诊断报告列出八项运行状态和重新检测按钮"> |
+<p align="center">
+  <a href="images/windows-diagnostics.png"><img src="images/windows-diagnostics.png" width="640" alt="运行诊断列出八项运行状态，底部可以重新检测"></a>
+</p>
 
 - **一直空闲**时，先确认 Codex 正在运行，再核对数据桥和任务信号。可在 Codex 开一个新任务，点“重新检测”观察变化。
 - **额度为空**时，检查登录及额度数据是否可用。**更新失败**时，检查 GitHub 连接和更新环境。

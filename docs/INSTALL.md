@@ -1,6 +1,6 @@
 # 安装与使用
 
-[English guide](BEGINNER.md#english) · [中英界面对照 / Screenshots](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/README.md)
+[English guide](BEGINNER.md#english) · [中文界面](../README.md#切换语言) · [English screenshots](README.en.md#switch-languages)
 
 v0.3.3 开发版新增语言菜单。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。v0.3.2 和原生素材包没有此菜单。
 

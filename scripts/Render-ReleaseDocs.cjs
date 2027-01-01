@@ -5,7 +5,7 @@ const guides = [
   'README.md', 'windows-exe/README.md', 'macos-companion/README.md',
   'windows-exe/START-HERE.html', 'macos-companion/START-HERE.html',
   'docs/ARCHITECTURE.md', 'docs/BEGINNER.md', 'docs/FAQ.md', 'docs/INSTALL.md',
-  'docs/MACOS.md', 'docs/releases/macos.md', 'docs/releases/windows.md', 'docs/releases/native.md'
+  'docs/MACOS.md', 'docs/README.en.md', 'docs/releases/macos.md', 'docs/releases/windows.md', 'docs/releases/native.md'
 ];
 
 // Update only the current source, downloads and upgrade examples. Historical

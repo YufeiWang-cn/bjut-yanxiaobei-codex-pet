@@ -314,7 +314,7 @@ Windows EXE 0.3.0、0.3.1、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查�
 
 ## English
 
-[Project overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/README.md) · [Screenshots and language menu](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/PREVIEW.md#language) · [简体中文](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/BEGINNER.md)
+[Project overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/README.en.md) · [Language menu](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/README.en.md#switch-languages) · [简体中文](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/BEGINNER.md)
 
 YanXiaoBei is an independent desktop pet. The enhanced app shows Codex activity and quota from the signed-in user on this computer. The native pet is artwork for compatible Codex clients and has no separate dashboard.
 

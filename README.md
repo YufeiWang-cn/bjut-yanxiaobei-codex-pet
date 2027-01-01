@@ -1,37 +1,18 @@
-<div align="center">
-
 # BJUT 燕小北 · Codex Pet
 
-**写代码时看一眼桌角，就知道哪个任务在跑、哪个在等你确认，还剩多少额度。**
+**简体中文** · [English](docs/README.en.md)　｜　[下载正式版 v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) · [安装指南](docs/BEGINNER.md) · [常见问题](docs/FAQ.md)
 
-[下载正式版 v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2)　·　[常见问题](docs/FAQ.md)
+写代码时看一眼桌角，就知道哪个任务在跑、哪个在等你确认，还剩多少额度。
 
-**v0.3.3 开发版 · 简体中文 / English · Development preview**
+**v0.3.3 开发版支持简体中文和英文。** 右键角色 → [语言 / Language](#切换语言) → **简体中文** 或 **English**。切换立即生效，下次启动会记住选择。v0.3.2 正式版和原生素材包没有语言菜单。
 
-右键角色，打开 **语言 / Language**，选择 **简体中文** 或 **English**。切换立即生效，下次启动会记住选择。
+<p align="center">
+  <a href="docs/images/windows-panel-zh.png"><img src="docs/images/windows-panel-zh.png" width="488" alt="燕小北正在思考，Windows ARM64 任务执行中，README 任务已完成，5H 剩余 72%，7D 剩余 56%"></a>
+</p>
 
-Right-click the pet → **语言 / Language** → **English** or **简体中文**. The change is instant and saved for next time.
+<p align="center">Windows EXE 开发版 · 任务与额度为示例 · 点击截图可查看原图</p>
 
-[查看切换菜单 · See the menu](docs/PREVIEW.md#language)　·　[English guide](docs/BEGINNER.md#english)　·　[中文指南](docs/BEGINNER.md)
-
-<table>
-<tr><th width="50%">简体中文 · 额度与任务</th><th width="50%">English · Quota and tasks</th></tr>
-<tr>
-<td align="center"><a href="docs/images/windows-panel-zh.png"><img src="docs/images/windows-panel-zh.png" width="344" alt="燕小北思考中，Windows ARM64 任务执行中，README 已完成，5H 剩余 72%，7D 剩余 56%"></a></td>
-<td align="center"><a href="docs/images/windows-panel-en.png"><img src="docs/images/windows-panel-en.png" width="344" alt="YanXiaoBei thinking, Windows ARM64 running and README done, with 72% of the 5H quota and 56% of the 7D quota left"></a></td>
-</tr>
-<tr>
-<td align="center"><a href="docs/images/windows-language-zh.png"><img src="docs/images/windows-language-zh.png" width="139" alt="语言子菜单，简体中文已勾选"></a></td>
-<td align="center"><a href="docs/images/windows-language-en.png"><img src="docs/images/windows-language-en.png" width="139" alt="Language submenu with English selected"></a></td>
-</tr>
-</table>
-
-Windows EXE 演示数据，点击图片可放大。**v0.3.2 正式版和原生素材包没有语言菜单。**<br>
-Windows EXE with sample data. Select an image to enlarge it. **The v0.3.2 release and native artwork pack have no language menu.**
-
-[选版本](#选择下载包)　·　[桌面效果](#桌面上的燕小北)　·　[运行诊断](#右键菜单与运行诊断)　·　[安装](#安装和迁移)　·　[更新](#检查更新)　·　[卸载与切换](#卸载和切换版本)
-
-</div>
+[选择下载包](#选择下载包) · [桌面效果](#桌面上的燕小北) · [切换语言](#切换语言) · [运行诊断](#右键菜单与运行诊断) · [安装](#安装和迁移) · [更新](#检查更新) · [卸载](#卸载和切换版本)
 
 ## 选择下载包
 
@@ -55,7 +36,7 @@ Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer
 
 ### 语言和桌面环境
 
-v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版都能切换语言。切换后保留窗口位置、面板和当前任务。会话标题、系统消息和只有一种语言的发布说明保留原文。Windows 安装与卸载向导、Mac 安装窗口也可以切换语言。
+v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版都能切换语言。会话标题、系统消息和只有一种语言的发布说明保留原文。Windows 安装与卸载向导、Mac 安装窗口也可以切换语言。
 
 | 平台 | 选择和使用 |
 | --- | --- |
@@ -65,8 +46,6 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 | Windows 7 SP1 x86 / x64 | 仅提供[远程桌面使用说明](docs/INSTALL.md#windows-7-sp1)，无本地增强版。 |
 
 请核对所选发布页的附件。上表列出本分支的目标环境，测试构建不通过正式版自动更新分发。
-
-**English** · Switching is available in the Windows EXE and script editions, macOS and Linux. See the [English guide](docs/BEGINNER.md#english) for setup, updates and removal.
 
 ### 脚本、源码和原生素材
 
@@ -80,23 +59,15 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 
 ## 桌面上的燕小北
 
-![燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度](docs/images/hero.png)
-
 同时跑着几个任务时，燕小北会先提醒你处理需要确认的那一个。**点任务行**回到对应会话，**双击角色**唤起 Codex。删除或归档会话后，桌宠会在确认变化后移除对应的任务和提醒。
 
 | 空闲 | 思考中 | 需要确认 | 已完成 | 出错 |
 | :---: | :---: | :---: | :---: | :---: |
 | ![空闲](docs/animations/idle.gif) | ![思考](docs/animations/running.gif) | ![等待确认](docs/animations/waiting.gif) | ![完成](docs/animations/review.gif) | ![出错](docs/animations/failed.gif) |
 
-| Windows · 等待确认 | macOS · 正在执行 |
-| :---: | :---: |
-| ![Windows 展开任务活动，显示待确认和执行中的任务](docs/images/windows-expanded.png) | ![macOS 显示两项执行中的任务](docs/images/macos-electron-preview.png) |
+[Windows 显示模式](docs/PREVIEW.md#windows-独立增强版) · [Mac 任务面板](docs/PREVIEW.md#macos-任务活动)
 
 点任务摘要右侧的小三角可展开或收起列表。拖动角色或额度气泡标题就能换位置。点额度气泡右上角的 **×** 只会隐藏气泡，右键可以再打开。想让桌面更清爽，可以把两块面板都隐藏。
-
-| 5H 和 7D 分别计量 | Pro 仅有周额度时 | 只留角色 |
-| :---: | :---: | :---: |
-| ![两行额度和重置倒计时](docs/images/windows-compact.png) | ![Pro 100 的 5H 行提示计入周额度](docs/images/windows-pro.png) | <img src="docs/images/windows-pet-only.png" width="116" alt="隐藏两块面板"> |
 
 - **5H / 7D** 分别显示五小时和每周剩余比例、距离重置还有多久。Pro 100、200、500 以接口实际返回的额度窗口为准。看到“∞ 无 5H 限制”时，用量仍计入 7D。
 - **重置 ×N** 只显示可用次数，不执行兑换。`--` 表示暂时没有数据，`×0` 表示已知剩余次数为零。
@@ -104,9 +75,21 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 
 [查看更多动作、移动动画和原生图集 →](docs/PREVIEW.md)
 
-## 右键菜单与运行诊断
+## 切换语言
 
-[查看 v0.3.3 开发版的双语菜单](docs/PREVIEW.md#language)。下图展示旧版的右键菜单和诊断窗口。
+右键燕小北，在“显示与提醒”下方打开 **语言 / Language**。
+
+<p align="center">
+  <a href="docs/images/windows-context-zh.png"><img src="docs/images/windows-context-zh.png" width="304" alt="Windows 右键菜单，语言入口位于显示与提醒和使用说明之间"></a>
+</p>
+
+选择 **简体中文** 或 **English**，勾号表示当前语言。切换后无需重启，窗口位置、面板开关和正在处理的任务都会保留。
+
+<p align="center">
+  <a href="docs/images/windows-language-zh.png"><img src="docs/images/windows-language-zh.png" width="210" alt="语言子菜单，简体中文已勾选"></a>
+</p>
+
+## 右键菜单与运行诊断
 
 **显示与提醒**　右键 Windows EXE 的角色，打开“显示与提醒”，可以隐藏任务标题、选择 80% / 100% / 120% 缩放或开启系统完成通知。Mac 的对应开关位于菜单中。Windows 脚本版的“显示设置”提供隐藏标题和缩放。默认外观不变。
 
@@ -114,10 +97,7 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 
 一直显示空闲、额度不刷新或找不到新版本时，右键燕小北 → **运行诊断**。先看 Codex 桌面端和数据桥，再看任务信号、额度数据和 GitHub。处理后点“重新检测”。Mac 会显示上一次检查更新的结果。
 
-<table>
-<tr><th width="32%">右键角色</th><th width="68%">运行诊断</th></tr>
-<tr><td align="center"><img src="docs/images/windows-menu.png" width="208" alt="Windows 右键菜单，包含跟随、刷新、诊断和更新"></td><td align="center"><img src="docs/images/windows-diagnostics.png" width="570" alt="运行诊断示例，逐项检查桌宠版本、数据来源和更新环境"></td></tr>
-</table>
+[查看运行诊断窗口](docs/PREVIEW.md#右键菜单与运行诊断)
 
 需要反馈时可以先预览，再点 **复制诊断报告**。报告不含会话标题、账号、用户路径或具体额度，桌宠不会替你发送。请勿上传登录文件、原始日志或任务缓存。[查看隐私说明](docs/PRIVACY.md)
 
@@ -129,9 +109,7 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 2. 运行 Setup。向导会识别原来的跟随选择。希望安装版接管时，保持勾选“由安装版跟随 Codex 启动”，点击“安装”。
 3. 点“立即启动”，检查角色位置、额度气泡和任务队列。安装版与脚本版、便携版共用当前 Windows 用户的偏好。
 
-| 已检测到旧设置 | 安装完成 |
-| :---: | :---: |
-| ![安装向导识别旧版跟随开关和桌面快捷方式选项](docs/images/windows-install.png) | ![安装完成，可立即启动或从开始菜单打开](docs/images/windows-installed.png) |
+[查看安装向导和首次启动步骤](docs/PREVIEW.md#windows-安装与迁移)
 
 只想试用可以把便携 ZIP 完整解压到新目录，保留 `runtime`，双击 `YanXiaoBei.exe`。Windows 安装、更新和卸载需要 .NET Framework 4.8，同一时间只能运行一个增强版。
 
@@ -154,11 +132,7 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 | Windows beta.3、已安装的 Mac beta.4 | 先检查正式版更新。若未提供更新，按上方步骤手动升级 |
 | Windows beta.1、beta.2 | 右键关闭桌宠，运行新版 Setup 或解压新版便携包到新目录 |
 
-下图以 rc.1 升级到 rc.2 为例。0.3.3 起，Windows 和 Mac 的更新弹窗会去掉重复条目，优先列出修复、新增和优化内容，最多显示五条。
-
-| 核对版本和更新内容 | 下载、校验和自动重启 |
-| :---: | :---: |
-| ![rc.1 检测到 rc.2，弹窗列出可用操作及变更](docs/images/windows-update.png) | ![下载进度示例，可取消下载](docs/images/windows-download.png)<br><br>请保持 Codex 运行。下载期间可以取消。<br>校验通过后会自动重启，便携版仍为便携版。 |
+更新时请保持 Codex 运行。下载期间可以取消，校验通过后会自动重启。0.3.3 起，Windows 和 Mac 的更新弹窗会去掉重复条目，优先列出修复、新增和优化内容，最多显示五条。[查看检查更新和下载进度](docs/PREVIEW.md#检查更新与下载)
 
 **候选版**会检查更高的候选版和正式版，**正式版**只接收更高的正式版。Windows 便携版原地更新后，文件夹名称可能保留旧版本号，请在“运行诊断”中核实实际版本。
 
@@ -170,14 +144,7 @@ Windows 安装版先右键“关闭桌宠”，再到 **设置 → 应用 → �
 
 **从 0.3.1 起，卸载只移除登记的安装版和它的快捷方式，关闭该安装版的跟随启动。** 卸载不会恢复旧入口或启动旧桌宠。已切换到脚本版或便携版的跟随入口保持不变。
 
-<details>
-<summary>查看 0.3.0-rc.2 的旧版卸载截图（图中的自动恢复仅适用于旧版）</summary>
-
-| rc.2 卸载选项 | rc.2 卸载完成 |
-| :---: | :---: |
-| ![rc.2 卸载时默认保留个人设置](docs/images/windows-uninstall.png) | ![rc.2 在满足条件时恢复旧版跟随入口](docs/images/windows-restored.png) |
-
-</details>
+[查看卸载选项和旧版行为说明](docs/PREVIEW.md#windows-卸载)
 
 - **Windows 切换副本**　打开脚本版的 `windows-companion/Start.vbs` 或便携版的 `YanXiaoBei.exe`，按需右键开启“跟随 Codex 启动”。试用其他 EXE 会保留原有有效入口。若要切换，0.3.2 起可右键目标 EXE 桌宠，选择“切换到当前副本跟随”。该项只在检测到其他有效跟随入口时显示。脚本版和旧版仍可先关闭跟随，等待至少 3 秒再开启。
 - **macOS 已安装的应用**　在右键菜单或菜单栏选择“卸载燕小北…”。默认保留设置，切回旧版后请重新核对登录项。
@@ -185,8 +152,6 @@ Windows 安装版先右键“关闭桌宠”，再到 **设置 → 应用 → �
 [脚本版、便携版和原生素材的移除方法](docs/BEGINNER.md) · [升级与故障排查](docs/FAQ.md)
 
 ---
-
-界面图用项目的 Windows 控件和 Mac 界面代码渲染，任务、额度、用户目录及诊断状态均为示例。更新摘要取自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。
 
 燕小北由个人制作、维护，与 OpenAI、北京工业大学及角色权利方无官方关联。代码采用 [MIT](LICENSE.md)，角色图片不适用 MIT，使用限制见[常见问题](docs/FAQ.md)。
 
