@@ -106,18 +106,60 @@ $identity = (Get-FileHash -LiteralPath $marker).Hash
 [IO.File]::WriteAllText("$data\badge-position.json",'{"left":40,"top":36}')
 [IO.File]::WriteAllText("$data\update-preferences.json",'{"ignoredVersion":"0.3.1"}')
 Test-Preferences
+# Have the published watcher start the app as it does at logon. Forcing SW_HIDE
+# on the WPF entry point may prevent ContentRendered from scheduling updates.
+$shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+$watcher = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WorkingDirectory $install -WindowStyle Hidden -PassThru
 $window = Start-Fixture
-$pet = Start-Process -FilePath $exe -WorkingDirectory $install -WindowStyle Hidden -PassThru
+$pet = Wait-Until 'original watcher launched --follow' 40 {
+    $items = @(Get-Pets | Where-Object { $_.CommandLine -match '--follow\b' })
+    if ($items.Count -eq 1) { return Get-Process -Id $items[0].ProcessId }
+}
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class PetWindows {
+    private delegate bool Callback(IntPtr window, IntPtr data);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Callback callback, IntPtr param);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder value, int capacity);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    public static IntPtr Find(int target, string name, bool trace) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows(delegate(IntPtr h, IntPtr data) {
+            int id;
+            GetWindowThreadProcessId(h, out id);
+            if (id == target) {
+                StringBuilder title = new StringBuilder(160);
+                GetWindowText(h, title, title.Capacity);
+                if (trace) Console.WriteLine("Owner {0} visible={1} title=[{2}]",id,IsWindowVisible(h),title);
+                if (title.ToString() == name && IsWindowVisible(h)) found=h;
+            }
+            return true;
+        },IntPtr.Zero);
+        return found;
+    }
+}
+"@
 $uiRoot = [System.Windows.Automation.AutomationElement]::RootElement
 $children = [System.Windows.Automation.TreeScope]::Children
 $descendants = [System.Windows.Automation.TreeScope]::Descendants
 function Find-Name([string]$name) {
     return [System.Windows.Automation.PropertyCondition]::new([System.Windows.Automation.AutomationElement]::NameProperty,$name)
 }
+$tick = [Diagnostics.Stopwatch]::StartNew()
 $dialog = Wait-Until 'unmodified app auto-detected the release' 70 {
     if ($pet.HasExited) { throw "Original app exited $($pet.ExitCode)" }
-    $found = $uiRoot.FindFirst($children,(Find-Name '燕小北发现新版本'))
-    if ($found -and $found.Current.ProcessId -eq $pet.Id) { return $found }
+    $trace = $tick.Elapsed.TotalSeconds -gt 12
+    $handle = [PetWindows]::Find($pet.Id,'燕小北发现新版本',$trace)
+    if ($handle -ne [IntPtr]::Zero) {
+        return [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+    }
+    if ($trace) {
+        $tick.Restart()
+        curl.exe -sSL -o NUL --connect-timeout 4 --max-time 8 -w "Latest HTTP %{http_code}" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/latest" | Out-Host
+    }
 }
 $button = Wait-Until 'update enabled for 0.3.2 to 0.3.3' 15 {
     $labels = $dialog.FindAll($descendants,[System.Windows.Automation.Condition]::TrueCondition) |
