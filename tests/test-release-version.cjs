@@ -81,7 +81,7 @@ test('stable rehearsal updates every channel together, preserves layout and hist
     for (const guide of ['START-HERE.html', 'windows-exe/START-HERE.html', 'macos-companion/START-HERE.html']) {
       assert(read(guide).includes('href="#english"') && read(guide).includes('id="english"'), guide);
     }
-    for (const file of ['README.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/MACOS.md']) {
+    for (const file of ['README.md', 'docs/README.en.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/MACOS.md']) {
       const current = read(file);
       assert.doesNotMatch(current, /尚未发布|（开发中）|下载链接指向/);
       assert(current.includes('/releases/download/v' + version + '/'), file);
@@ -93,4 +93,23 @@ test('stable rehearsal updates every channel together, preserves layout and hist
   }
   change('README.md', '正式版 ' + next + '**', '候选版 ' + next + '**');
   assert.equal(inspect(copy).errors.filter(e => e.file === 'README.md').length, 2);
+});
+
+test('each README links to its translation and opens the three matching Windows screenshots', () => {
+  for (const [file, language, translation] of [
+    ['README.md', 'zh', 'docs/README.en.md'],
+    ['docs/README.en.md', 'en', '../README.md'],
+  ]) {
+    const page = fs.readFileSync(path.join(root, file), 'utf8');
+    assert(page.includes('](' + translation + ')'), file);
+    const screenshots = [...page.matchAll(/<a href="([^"]+)"><img src="([^"]*windows-(?:panel|context|language)-(?:zh|en)\.png)"[^>]*alt="([^"]+)"/g)];
+    const expected = ['context', 'language', 'panel'].map(name => 'windows-' + name + '-' + language + '.png');
+    const actual = screenshots.map(([, href, src]) => {
+      assert.equal(href, src, file);
+      assert(fs.existsSync(path.resolve(root, path.dirname(file), src)), src);
+      return path.basename(src);
+    });
+    assert.deepEqual(actual.sort(), expected, file);
+    assert(!page.includes(language === 'zh' ? '-en.png' : '-zh.png'), file);
+  }
 });

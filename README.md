@@ -132,7 +132,7 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 | Windows beta.3、已安装的 Mac beta.4 | 先检查正式版更新。若未提供更新，按上方步骤手动升级 |
 | Windows beta.1、beta.2 | 右键关闭桌宠，运行新版 Setup 或解压新版便携包到新目录 |
 
-更新时请保持 Codex 运行。下载期间可以取消，校验通过后会自动重启。0.3.3 起，Windows 和 Mac 的更新弹窗会去掉重复条目，优先列出修复、新增和优化内容，最多显示五条。[查看检查更新和下载进度](docs/PREVIEW.md#检查更新与下载)
+更新时请保持 Codex 运行。下载期间可以取消，校验通过后会自动重启。0.3.3 起，Windows 和 Mac 的更新弹窗会去掉重复条目，优先列出修复、新增和优化内容，最多显示五条。[查看检查更新和下载进度](docs/PREVIEW.md#检查更新与下载)。图解中的更新摘要取自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。
 
 **候选版**会检查更高的候选版和正式版，**正式版**只接收更高的正式版。Windows 便携版原地更新后，文件夹名称可能保留旧版本号，请在“运行诊断”中核实实际版本。
 
