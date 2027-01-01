@@ -1,14 +1,12 @@
 # macOS 安装与使用
 
-本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
-
 [返回首页](../README.md) · [常见问题](FAQ.md) · [隐私](PRIVACY.md)
 
-当前源码 0.3.3。首次安装推荐下载与你的芯片匹配的正式版 DMG。已安装 0.3.0、0.3.1、beta.4、rc.1、rc.2 或 rc.3 时，可直接在桌宠中检查更新。
+当前源码 0.3.3。首次安装推荐下载与你的芯片匹配的正式版 DMG。已安装 0.3.0、0.3.1、0.3.2、beta.4、rc.1、rc.2 或 rc.3 时，可直接在桌宠中检查更新。
 
 开发分支的测试包不会推送给正式版用户。本地构建的文件名见[源码构建](#3-从源码构建)。
 
-[v0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 的 `bjut-yanxiaobei-macos.zip` 是源码包，已安装应用的用户无需下载源码。首次运行源码可看 [零基础安装步骤](BEGINNER.md) 的 C 部分。正式版不会自动切换到候选版。
+[v0.3.3 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) 的 `bjut-yanxiaobei-macos.zip` 是源码包，已安装应用的用户无需下载源码。首次运行源码可看 [零基础安装步骤](BEGINNER.md) 的 C 部分。正式版不会自动切换到候选版。
 
 ## 1. 确认系统与芯片
 
@@ -28,8 +26,8 @@
 
 | 芯片 | 安装包 | 便携包 | DMG 校验文件 |
 | --- | --- | --- | --- |
-| Apple Silicon | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.zip) | [arm64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg.sha256) |
-| Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.zip) | [x64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg.sha256) |
+| Apple Silicon | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.zip) | [arm64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg.sha256) |
+| Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.zip) | [x64 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg.sha256) |
 
 ### 核对下载文件
 
@@ -37,12 +35,12 @@
 
 ```sh
 # Apple Silicon
-shasum -a 256 -c bjut-yanxiaobei-macos-0.3.2-arm64.dmg.sha256
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.3-arm64.dmg.sha256
 # Intel
-shasum -a 256 -c bjut-yanxiaobei-macos-0.3.2-x64.dmg.sha256
+shasum -a 256 -c bjut-yanxiaobei-macos-0.3.3-x64.dmg.sha256
 ```
 
-使用 ZIP 时，在终端输入 `shasum -a 256 `（末尾留一个空格），将 ZIP 拖入终端后回车。与 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) 中同名文件的校验值逐位比对，字母大小写不影响结果。
+使用 ZIP 时，在终端输入 `shasum -a 256 `（末尾留一个空格），将 ZIP 拖入终端后回车。与 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt) 中同名文件的校验值逐位比对，字母大小写不影响结果。
 
 ### 签名与系统安全
 
@@ -60,14 +58,14 @@ shasum -a 256 -c bjut-yanxiaobei-macos-0.3.2-x64.dmg.sha256
 
 | 正在使用 | 操作 |
 | --- | --- |
-| 已安装 0.3.0、0.3.1、rc.1、rc.2 或 rc.3 | 右键选择“检查更新”，核对目标是 0.3.2 正式版，点“立即更新”。等待校验、替换和重启，无需先卸载。 |
-| 已安装 beta.4 | 可直接检查 0.3.2 正式版，无需经过候选版。没有“立即更新”按钮或更新失败时，按下方步骤手动升级。 |
+| 已安装 0.3.0、0.3.1、0.3.2、rc.1、rc.2 或 rc.3 | 右键选择“检查更新”，核对目标是 0.3.3 正式版，点“立即更新”。等待校验、替换和重启，无需先卸载。 |
+| 已安装 beta.4 | 可直接检查 0.3.3 正式版，无需经过候选版。没有“立即更新”按钮或更新失败时，按下方步骤手动升级。 |
 | 自行构建的 0.2.12 应用 | 先关闭旧登录项并退出桌宠，将原应用完整移到上述两个目录之外备份，再按首次安装步骤操作。 |
 | 仅运行过源码或选择了“仅本次运行” | 更新提示只打开发布页。退出旧桌宠，保留设置目录，再按首次安装步骤操作。 |
 
 **手动升级已安装的应用**
 
-1. 退出旧桌宠，保留原应用和设置目录。下载并校验 0.3.2 的 DMG 或应用 ZIP。
+1. 退出旧桌宠，保留原应用和设置目录。下载并校验 0.3.3 的 DMG 或应用 ZIP。
 2. 双击映像或解压目录里的 `BJUT YanXiaoBei.app`。确认提示的旧版本、安装路径和目标版本，选择“升级并启动”。
 3. 新版启动后核对位置、面板和连接设置，再到系统设置中核实登录项。
 

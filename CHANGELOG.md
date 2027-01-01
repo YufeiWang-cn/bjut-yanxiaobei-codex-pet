@@ -1,11 +1,11 @@
 # 更新记录
 
-## 0.3.3（开发中）
+## 0.3.3
 
-- Windows EXE、兼容脚本和 macOS 新增“语言 / Language”菜单，可在简体中文和英文之间切换。沿用原有界面设置，任务和额度继续刷新。
+- 修复旧版更新提醒。Windows 0.2.6、0.2.7 请点“暂时忽略”，不要点“立即更新”。将[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip)完整解压到旧目录外，保留内层 ZIP，关闭桌宠后运行 Repair.cmd。
+- Windows EXE、兼容脚本、macOS 和 Linux 增强版新增“语言 / Language”菜单，可在简体中文和英文之间切换。沿用原有界面设置，任务和额度继续刷新。
 - Windows 新增 ARM64 构建目标，安装、便携和更新按架构区分。旧版修复工具可选择英文。
 - Linux 新增 x64 和 ARM64 桌面构建、便携入口、用户级安装、卸载与手动升级说明。补充各系统的 Codex 宿主要求。
-
 - Windows EXE、Windows 脚本和 macOS 统一按错误类型区分会话列表、额度查询和数据服务异常。会话列表超时时仍显示已取得的额度，兼容旧版错误信息。
 - 三端使用相同的更新摘要规则，保留升级注意事项，减少重复内容。
 - 拆分共享数据桥的额度解析、任务面板、日志读取和消息处理，保持原有安装包的运行文件布局。日志轮换或分段写入时保留完整事件。
@@ -14,6 +14,7 @@
 
 ### English
 
+- Windows 0.2.6 and 0.2.7 users should choose “暂时忽略” (Not now), close the pet and run Repair.cmd from the extracted repair kit. Keep the inner ZIP intact.
 - Switch between Simplified Chinese and English from the pet menu. Your position, display options and active tasks stay in place.
 - Windows packages now target x64 and ARM64. The legacy Windows repair tool also offers English.
 - Linux builds target x64 and ARM64. Use the portable launcher or per-user installer. The guide covers manual upgrades and removal.

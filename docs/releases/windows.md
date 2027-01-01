@@ -4,7 +4,7 @@
 
 当前源码 **0.3.3**。第一次安装请先双击本包根目录 **START-HERE.html**；它会用浏览器打开逐步说明，无需开发工具。也可查看 docs/BEGINNER.md。版本号见 VERSION.txt。
 
-本包为 Windows 脚本版。`Update.vbs` 只更新脚本版。想改用 EXE，请先从 [0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 下载安装包或便携包。右键关闭桌宠，保留旧目录和设置，运行 Setup 或将便携版 ZIP 解压到新目录。从 rc.3 起，试用其他 EXE 会保留原来有效的跟随入口。从 0.3.1 起，卸载安装版时默认保留个人设置，关闭该安装版的跟随，不会自动切回脚本版。已切换到其他副本的跟随入口保持不变。要改回脚本版，请手动启动 `windows-companion/Start.vbs` 并按需开启跟随。
+本包为 Windows 脚本版。`Update.vbs` 只更新脚本版。想改用 EXE，请先从 [0.3.3 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) 下载安装包或便携包。右键关闭桌宠，保留旧目录和设置，运行 Setup 或将便携版 ZIP 解压到新目录。从 rc.3 起，试用其他 EXE 会保留原来有效的跟随入口。从 0.3.1 起，卸载安装版时默认保留个人设置，关闭该安装版的跟随，不会自动切回脚本版。已切换到其他副本的跟随入口保持不变。要改回脚本版，请手动启动 `windows-companion/Start.vbs` 并按需开启跟随。
 
 一个带额度气泡和任务活动面板的独立桌宠。无需安装原生素材版；需要 Windows、已登录的 Codex 桌面客户端和 Node.js。
 
@@ -14,7 +14,7 @@
 
 桌宠会清理已删除或归档的会话，右键“运行诊断”可检查任务和额度来源。检查更新时先查询最新正式版，2.5 秒没有结果就提前尝试备用查询。发起更新时，下载会自动重试，安装后会等待新版桌宠启动确认。若提示未确认启动，请保留备份，打开 Codex 后再双击 `windows-companion/Start.vbs`。
 
-仍在使用 Windows 0.2.6 / 0.2.7 时，请在旧版弹窗点“暂时忽略”，不要点“立即更新”。从 [v0.3.2 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 下载文件名含 `repair` 的修复包。将它解压到旧安装目录之外，保留内层 ZIP，双击 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。若已解压本 Windows 包到新目录，也可关闭旧版跟随并退出旧桌宠，再启动本包。详见 docs/FAQ.md。
+仍在使用 Windows 0.2.6 / 0.2.7 时，请在旧版弹窗点“暂时忽略”，不要点“立即更新”。从 [v0.3.3 发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) 下载文件名含 `repair` 的修复包。将它解压到旧安装目录之外，保留内层 ZIP，双击 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。若已解压本 Windows 包到新目录，也可关闭旧版跟随并退出旧桌宠，再启动本包。详见 docs/FAQ.md。
 
 ## 快速开始
 

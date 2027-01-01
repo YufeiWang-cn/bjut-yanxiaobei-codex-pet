@@ -8,13 +8,13 @@
 
 ## 兼容旧版
 
-已发布的 0.3.2 修复包为 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip`。本次构建请核对 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip`，检查内层 ZIP 与同一批 Windows 脚本包的校验值一致。测试时将修复包完整解压到旧桌宠目录外，保留内层 ZIP。退出旧桌宠，运行 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。
+本次构建请核对 `bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip`，检查内层 ZIP 与同一批 Windows 脚本包的校验值一致。测试时将修复包完整解压到旧桌宠目录外，保留内层 ZIP。退出旧桌宠，运行 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧目录。
 
 0.2.8 至 0.2.12、0.3.0、0.3.1 和 0.3.2 的 Windows 脚本包通过原菜单更新后仍运行脚本版。切换 EXE 时退出旧桌宠，手动运行 Setup，核对迁移和跟随选项。从 0.3.1 起，卸载只移除登记的安装版及其快捷方式。默认保留个人设置，关闭安装版跟随，不自动启动旧版。要切回旧版，请手动打开原程序并按需开启跟随。旧 Mac 的源码下载和完整应用分别提供。自行构建过的用户先关闭登录项并备份旧应用与设置，按 [Mac 指南](MACOS.md) 操作。
 
 ## 核对源码和演练版本
 
-Windows EXE、Mac 应用和兼容脚本均为 `0.3.3`。改动 `shared/bridge/` 时，在项目根目录先运行 `node scripts/Sync-Bridge.cjs`，再运行 `node macos-companion/scripts/prepare-assets.cjs`。修改入门指南后运行 `node scripts/Render-StartHere.cjs` 重新生成离线指南。随后执行以下只读检查。开发期间，下载链接指向上一正式版。发布时核对 CHANGELOG.md 的首个版本条目，确认已移除“开发中”，下载链接和离线指南均指向本次正式版。
+Windows EXE、Mac 应用、Linux 桌面包和兼容脚本均为 `0.3.3`。改动 `shared/bridge/` 时，在项目根目录先运行 `node scripts/Sync-Bridge.cjs`，再运行 `node macos-companion/scripts/prepare-assets.cjs`。修改入门指南后运行 `node scripts/Render-StartHere.cjs` 重新生成离线指南。随后执行以下只读检查。开发期间，下载链接指向上一正式版。发布时核对 CHANGELOG.md 的首个版本条目，确认已移除“开发中”，下载链接和离线指南均指向本次正式版。
 
 ```sh
 node scripts/Set-ReleaseVersion.cjs 0.3.3
@@ -67,7 +67,7 @@ for arch in x64 arm64; do
 done
 ```
 
-新增的 `--windows-arm64` 以及配对的 `--linux-x64`、`--linux-arm64` 为汇总脚本的可选输入，便于核验原有发布目录。新版本全平台演练需传入三项，核对下表总数。验证时会检查 Linux 包内架构、启动和维护入口、版本与独立校验文件，以及 Windows ARM64 安装包的 PE 架构和嵌入 ZIP。
+从 0.3.3 正式版起，汇总时请同时传入 `--windows-arm64`、`--linux-x64` 和 `--linux-arm64`。正式版缺少整组平台文件也会校验失败。旧版发布目录仍按原有架构校验。验证时会检查 Linux 包内架构、启动和维护入口、版本与独立校验文件，以及 Windows ARM64 安装包的 PE 架构和嵌入 ZIP。
 
 ## 汇总同一提交的附件
 

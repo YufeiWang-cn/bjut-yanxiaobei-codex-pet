@@ -1,16 +1,16 @@
 # BJUT 燕小北 · Codex Pet
 
-**简体中文** · [English](docs/README.en.md)　｜　[下载正式版 v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) · [安装指南](docs/BEGINNER.md) · [常见问题](docs/FAQ.md)
+**简体中文** · [English](docs/README.en.md)　｜　[下载正式版 v0.3.3](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [安装指南](docs/BEGINNER.md) · [常见问题](docs/FAQ.md)
 
 写代码时看一眼桌角，就知道哪个任务在跑、哪个在等你确认，还剩多少额度。
 
-**v0.3.3 开发版支持简体中文和英文。** 右键角色 → [语言 / Language](#切换语言) → **简体中文** 或 **English**。切换立即生效，下次启动会记住选择。v0.3.2 正式版和原生素材包没有语言菜单。
+**从 v0.3.3 起，增强版支持简体中文和英文。** 右键角色 → [语言 / Language](#切换语言) → **简体中文** 或 **English**。切换立即生效，下次启动会记住选择。原生素材包没有独立菜单。
 
 <p align="center">
   <a href="docs/images/windows-panel-zh.png"><img src="docs/images/windows-panel-zh.png" width="488" alt="燕小北正在思考，Windows ARM64 任务执行中，README 任务已完成，5H 剩余 72%，7D 剩余 56%"></a>
 </p>
 
-<p align="center">Windows EXE 开发版 · 任务与额度为示例 · 点击截图可查看原图</p>
+<p align="center">Windows EXE · 任务与额度为示例 · 点击截图可查看原图</p>
 
 [选择下载包](#选择下载包) · [桌面效果](#桌面上的燕小北) · [切换语言](#切换语言) · [运行诊断](#右键菜单与运行诊断) · [安装](#安装和迁移) · [更新](#检查更新) · [卸载](#卸载和切换版本)
 
@@ -20,23 +20,26 @@
 
 ### 正式版
 
-当前版本 **0.3.3**（开发中）。下载链接指向 **0.3.2 正式版**。首次安装推荐 Windows Setup 或 Mac DMG。已在使用旧版的用户请先看[升级步骤](#检查更新)。
+当前版本 **0.3.3**。首次安装推荐 Windows Setup 或 Mac DMG。Linux 安装和便携运行共用一个压缩包。已在使用旧版的用户请先看[升级步骤](#检查更新)。
 
 安装包和便携包都自带运行环境，无需另外安装 Node.js。Mac 可在苹果菜单 → 关于本机查看芯片。
 
 | 系统 | 安装包 | 便携包 | 校验 |
 | --- | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) | [Windows ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip) | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) |
-| macOS 13+ · Apple M 系列 | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.zip) | [DMG 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg.sha256) |
-| macOS 13+ · Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.zip) | [DMG 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg.sha256) |
+| Windows 10 / 11 x64 | [Setup.exe](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64-Setup.exe) | [Windows ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64.zip) | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt) |
+| Windows 11 ARM64 | [Setup.exe](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64-Setup.exe) | [Windows ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64.zip) | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt) |
+| macOS 13+ · Apple M 系列 | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.zip) | [DMG 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg.sha256) |
+| macOS 13+ · Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.zip) | [DMG 校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg.sha256) |
+| Linux x64 | [x64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz) · 运行 `./install.sh` | 同一包 · `./yanxiaobei` | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz.sha256) |
+| Linux ARM64 | [arm64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz) · 运行 `./install.sh` | 同一包 · `./yanxiaobei` | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz.sha256) |
 
-Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer ID 签名和 Apple 公证。下载后核对来源及对应版本的校验清单（[SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt)）。遇到系统拦截，请保留系统安全保护。
+Windows EXE 尚未签名，Mac 应用使用临时签名，尚未完成 Developer ID 签名和 Apple 公证。下载后核对来源及对应版本的校验清单（[SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt)）。遇到系统拦截，请保留系统安全保护。
 
-> **Windows 0.2.6 / 0.2.7 用户请点“暂时忽略”，不要点旧弹窗的“立即更新”。** 升到正式版请把[离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)解压到旧目录外，保留内层 ZIP。关闭旧桌宠，运行 `Repair.cmd` 并选中含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。要切换到 EXE，请保留设置并手动运行 Setup。脚本版原地更新后仍使用 Start.vbs。
+> **Windows 0.2.6 / 0.2.7 用户请点“暂时忽略”，不要点旧弹窗的“立即更新”。** 升到正式版请把[离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip)解压到旧目录外，保留内层 ZIP。关闭旧桌宠，运行 `Repair.cmd` 并选中含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。要切换到 EXE，请保留设置并手动运行 Setup。脚本版原地更新后仍使用 Start.vbs。
 
 ### 语言和桌面环境
 
-v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版都能切换语言。会话标题、系统消息和只有一种语言的发布说明保留原文。Windows 安装与卸载向导、Mac 安装窗口也可以切换语言。
+Windows EXE、Windows 脚本版、macOS 和 Linux 增强版都能切换语言。会话标题、系统消息和只有一种语言的发布说明保留原文。Windows 安装与卸载向导、Mac 安装窗口也可以切换语言。
 
 | 平台 | 选择和使用 |
 | --- | --- |
@@ -44,17 +47,17 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 | macOS 13+ Intel、Apple Silicon | 按芯片选择 x64 或 arm64。客户端和 CLI 的支持范围见 [Mac 指南](docs/MACOS.md)。 |
 | Ubuntu 22.04 / 24.04、Debian x64 与 ARM64 | 在 X11 或 XWayland 下使用已登录的 CLI，解压后运行 `./yanxiaobei` 或 [安装到个人目录](docs/INSTALL.md#linux)。 |
 
-请核对所选发布页的附件。上表列出本分支的目标环境，测试构建不通过正式版自动更新分发。
+Windows 的更新沿用当前程序架构。在 Windows 11 ARM64 上从 x64 换到原生版，请先退出桌宠，保留个人设置，手动运行 ARM64 Setup。
 
 ### 脚本、源码和原生素材
 
 | 下载 | 怎样启动 |
 | --- | --- |
-| [Windows 脚本包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-windows.zip) | 安装 Node.js 22+，完整解压后双击 `windows-companion/Start.vbs` |
-| [macOS 源码包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos.zip) | 在 Mac 上按[分步指南](docs/BEGINNER.md)构建应用，需要 Node.js 22.12+ 和 npm |
-| [原生素材包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-native.zip) | 将内层 `bjut-yanxiaobei` 放入 Codex 的 `pets` 目录，在客户端刷新并选择燕小北 |
+| [Windows 脚本包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-windows.zip) | 安装 Node.js 22+，完整解压后双击 `windows-companion/Start.vbs` |
+| [macOS 源码包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos.zip) | 在 Mac 上按[分步指南](docs/BEGINNER.md)构建应用，需要 Node.js 22.12+ 和 npm |
+| [原生素材包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-native.zip) | 将内层 `bjut-yanxiaobei` 放入 Codex 的 `pets` 目录，在客户端刷新并选择燕小北 |
 
-原生素材默认放在 Windows 的 `%USERPROFILE%\.codex\pets\` 或 Mac 的 `~/.codex/pets/`。设置过 `CODEX_HOME` 时，使用该目录下的 `pets`。需要所有源码可下载[完整项目包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-codex-pet.zip)。
+原生素材默认放在 Windows 的 `%USERPROFILE%\.codex\pets\` 或 Mac 的 `~/.codex/pets/`。设置过 `CODEX_HOME` 时，使用该目录下的 `pets`。需要所有源码可下载[完整项目包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-codex-pet.zip)。
 
 ## 桌面上的燕小北
 
@@ -102,7 +105,7 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 
 ## 安装和迁移
 
-**Windows EXE 开发版 0.3.3** · [Windows 安装指南](docs/INSTALL.md)
+**Windows EXE 正式版 0.3.3** · [Windows 安装指南](docs/INSTALL.md)
 
 1. 让 Codex 保持运行，右键旧版燕小北选择“关闭桌宠”。保留原目录和个人设置。
 2. 运行 Setup。向导会识别原来的跟随选择。希望安装版接管时，保持勾选“由安装版跟随 Codex 启动”，点击“安装”。
@@ -114,7 +117,7 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 
 **自选安装目录**　可在 Setup 中浏览或输入本机固定盘上的安装路径（最长 172 个字符）。选 `D:\` 时，向导会自动填入 `D:\BJUT-YanXiaoBei`。选独立空文件夹时直接使用该文件夹。更换位置推荐用 Setup 迁移，保留个人设置，其他文件留在原处。0.3.0 安装版请保留在原位置，只用新版 Setup 迁移。0.3.1 及以上安装版如需手动移动，请先关闭跟随，等待至少 3 秒再退出桌宠，移动整个安装目录。从新位置打开 `YanXiaoBei.exe` 后按需恢复跟随。
 
-**macOS 开发版 0.3.3** · [Mac 安装指南](docs/MACOS.md)
+**macOS 正式版 0.3.3** · [Mac 安装指南](docs/MACOS.md)
 
 - **首次安装**，打开对应芯片的 DMG 或解压 ZIP，把整个 `BJUT YanXiaoBei.app` 拖到 `/Applications` 或 `~/Applications`，再从安装位置打开。可用菜单栏图标找回桌宠。
 - **自选安装目录**　打开 DMG 或解压后的应用，点“选择文件夹…”指定安装位置。以后在同一卷内移动整个应用，先退出桌宠，移动后从新位置打开。跨卷迁移请按 [Mac 指南](docs/MACOS.md)核对位置。
@@ -123,15 +126,16 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 
 ## 检查更新
 
-| 正在使用的版本 | 如何升级到 0.3.2 |
+| 正在使用的版本 | 如何升级到 0.3.3 |
 | --- | --- |
 | Windows 脚本版 0.2.6、0.2.7 | **点“暂时忽略”，不要点“立即更新”。** 按[旧版修复步骤](docs/BEGINNER.md)运行 `Repair.cmd` |
-| Windows 脚本独立包 0.2.8 至 0.2.12、0.3.0、0.3.1 | 右键“检查更新”或运行 `Update.vbs`，升级后仍是脚本版。要改用 EXE，按上方步骤手动安装 |
-| Windows EXE 或已安装的 Mac 应用（0.3.0、0.3.1、0.3.0-rc.1 至 rc.3） | 右键“检查更新”，核对目标为 0.3.2 后点“立即更新”。无需卸载或清除设置 |
+| Windows 脚本独立包 0.2.8 至 0.2.12、0.3.0、0.3.1、0.3.2 | 右键“检查更新”或运行 `Update.vbs`，升级后仍是脚本版。要改用 EXE，按上方步骤手动安装 |
+| Windows EXE 或已安装的 Mac 应用（0.3.0、0.3.1、0.3.2、0.3.0-rc.1 至 rc.3） | 右键“检查更新”，核对目标为 0.3.3 后点“立即更新”。无需卸载或清除设置 |
 | Windows beta.3、已安装的 Mac beta.4 | 先检查正式版更新。若未提供更新，按上方步骤手动升级 |
 | Windows beta.1、beta.2 | 右键关闭桌宠，运行新版 Setup 或解压新版便携包到新目录 |
+| Linux | “检查更新”会引导至发布页。退出桌宠，下载同架构的新包，校验后解压到新目录，运行 `./install.sh` 或从新目录启动便携版 |
 
-更新时请保持 Codex 运行。下载期间可以取消，校验通过后会自动重启。0.3.3 起，Windows 和 Mac 的更新弹窗会去掉重复条目，优先列出修复、新增和优化内容，最多显示五条。[查看检查更新和下载进度](docs/PREVIEW.md#检查更新与下载)。图解中的更新摘要取自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。
+升级后，右键角色选择 **语言 / Language** 即可切换界面语言。Windows 和已安装的 Mac 应用更新时请保持 Codex 运行。下载期间可以取消，校验通过后会自动重启。0.3.3 起，Windows 和 Mac 的更新弹窗会去掉重复条目，优先列出修复、新增和优化内容，最多显示五条。[查看检查更新和下载进度](docs/PREVIEW.md#检查更新与下载)。图解中的更新摘要取自 [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)。
 
 **候选版**会检查更高的候选版和正式版，**正式版**只接收更高的正式版。Windows 便携版原地更新后，文件夹名称可能保留旧版本号，请在“运行诊断”中核实实际版本。
 

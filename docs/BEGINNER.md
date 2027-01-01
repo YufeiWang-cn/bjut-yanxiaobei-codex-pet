@@ -1,22 +1,20 @@
 # 燕小北桌宠：第一次安装，从这里开始
 
-本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
+燕小北是个人制作的非官方桌宠。[0.3.3 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) 提供 Windows EXE、Mac 应用、Linux 桌面包、兼容脚本和原生素材。
 
-燕小北是个人制作的非官方桌宠。[0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Windows EXE、Mac 应用、兼容脚本和原生素材。
-
-解压脚本、源码或原生素材包后，双击根目录的 START-HERE.html 可离线阅读本指南。VERSION.txt 记录共享脚本版本。想先看看安装向导、任务面板和诊断窗口，请打开[界面图解](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/PREVIEW.md#language)。
+解压脚本、源码或原生素材包后，双击根目录的 START-HERE.html 可离线阅读本指南。VERSION.txt 记录共享脚本版本。想先看看安装向导、任务面板和诊断窗口，请打开[界面图解](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/v0.3.3/docs/PREVIEW.md#language)。
 
 ## 第一步：只选一个适合你的包
 
-v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版提供双语菜单。v0.3.2 正式版和原生素材包没有这个菜单。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。
+Windows EXE、Windows 脚本版、macOS 和 Linux 增强版提供双语菜单。原生素材包没有独立菜单。右键角色，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文。切换立即生效并记住选择，保留位置、面板和当前任务。会话标题、只有一种语言的发布原文和系统返回的消息会保留原文。
 
-Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
+Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。原有 x64 版检查更新时仍会选择 x64。若要在 Windows 11 ARM64 上改用原生版，请退出桌宠并手动运行 ARM64 Setup，保留个人设置。
 
 - Windows x64 可在 A1 选择安装版或便携版，两者都自带 Node.js。想用脚本版，请下载 bjut-yanxiaobei-windows.zip，按 A 部分运行。
 - 只想给 Codex 自带桌宠换成燕小北，不要额外额度面板：下载 bjut-yanxiaobei-native.zip。Windows / 兼容的 Mac 宿主使用同一份素材。
 - Mac 用户按 C1 选择适合自己芯片的 DMG 或应用 ZIP。想从源码构建，请下载 bjut-yanxiaobei-macos.zip，按 C2 从源码构建。
 - 想改代码时，下载 bjut-yanxiaobei-codex-pet.zip。
-- Windows 0.2.6 和 0.2.7 的用户请点“暂时忽略”，不要点“立即更新”。升级到正式版请下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)，按第四步修复。新安装不需要这个包。
+- Windows 0.2.6 和 0.2.7 的用户请点“暂时忽略”，不要点“立即更新”。升级到正式版请下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip)，按第四步修复。新安装不需要这个包。
 
 这些包互不依赖。不要把旧的 CodexQuotaPet.zip、YanXiaoBeiPrivatePet.zip 当成最新版，也不要混合不同版本中的文件。
 
@@ -42,12 +40,12 @@ Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名�
 
 ### 安装 Windows EXE
 
-Windows x64 请选择 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) 或 [便携版 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip)。程序尚未签名，请先确认来源，并对照 [SHA256 校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) 核对下载文件。安装、更新和卸载需要 .NET Framework 4.8。
+Windows 11 ARM64 请选择 [ARM64 Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64-Setup.exe) 或 [ARM64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64.zip)。Windows x64 请选择 [Setup 安装包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64-Setup.exe) 或 [便携版 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64.zip)。程序尚未签名，请先确认来源，并对照 [SHA256 校验清单](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt) 核对下载文件。安装、更新和卸载需要 .NET Framework 4.8。
 
 已在使用 EXE 的用户可以右键选择“检查更新”，若有更高的兼容版本，请确认目标后点“立即更新”。便携版更新后仍可免安装使用。
 
 1. 正在使用脚本版或 beta 版时，请右键关闭旧桌宠，无需退出 Codex 或清除设置。脚本版原地升级只更新脚本。切换为 EXE 需要手动运行安装程序或打开便携版。想让安装版跟随 Codex 启动，请在向导中勾选“由安装版跟随 Codex 启动”。
-2. 以 x64 为例。双击 YanXiaoBei-0.3.2-win-x64-Setup.exe，核对跟随和快捷方式选项后安装。希望免安装时，将 YanXiaoBei-0.3.2-win-x64.zip 完整解压到独立目录，双击 YanXiaoBei.exe。两种方式任选一种。
+2. 以 x64 为例。双击 YanXiaoBei-0.3.3-win-x64-Setup.exe，核对跟随和快捷方式选项后安装。希望免安装时，将 YanXiaoBei-0.3.3-win-x64.zip 完整解压到独立目录，双击 YanXiaoBei.exe。两种方式任选一种。
 3. 启动后核对位置、面板开关和跟随选择。已有设置会自动沿用。接下来直接看第三步，跳过下面的脚本版操作。
 
 从 rc.3 起，试用其他 EXE 时会保留原来有效的跟随入口。若要切换，0.3.2 起可右键目标 EXE 桌宠，选择“切换到当前副本跟随”。该项只在检测到其他有效跟随入口时显示。脚本版和旧版仍可先关闭跟随，等待至少 3 秒再开启。
@@ -149,8 +147,8 @@ Mac 原生宿主未在本次发布中实测。如果客户端没有 Pets / 桌�
 
 点屏幕左上角苹果菜单 → 关于本机。需要 macOS 13 或更新版本。Apple M 系列芯片选 arm64，Intel 处理器选 x64。先安装并登录 Codex。
 
-- Apple M 系列选 [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg)，Intel 选 [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg)。也可在发布页下载同架构的应用 ZIP，解压后复制完整应用。应用自带运行环境。正式版源码 ZIP 请看 C2。
-- 已安装 0.3.0、0.3.1、rc.1、rc.2、rc.3 或 beta.4 时，右键选择“检查更新”，确认目标为 0.3.2 后点“立即更新”。
+- Apple M 系列选 [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg)，Intel 选 [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg)。也可在发布页下载同架构的应用 ZIP，解压后复制完整应用。应用自带运行环境。正式版源码 ZIP 请看 C2。
+- 已安装 0.3.0、0.3.1、0.3.2、rc.1、rc.2、rc.3 或 beta.4 时，右键选择“检查更新”，确认目标为 0.3.3 后点“立即更新”。
 - 若需要手动升级，先关闭旧桌宠，保留旧应用和个人设置。双击新 DMG 内的应用，核对原安装位置和版本，选择“升级并启动”。如果两个应用程序目录都有桌宠或同名应用不匹配，请先备份并核实，避免直接覆盖。
 - 首次安装时，双击 DMG，将完整的 BJUT YanXiaoBei.app 拖到 /Applications 或个人目录 ~/Applications。也可以在映像内双击应用，按提示复制到个人目录。启动安装好的应用后，请检查位置、面板和登录项，再推出磁盘映像。
 - 从 0.3.1 起，还可打开映像或解压目录中的应用，点“选择文件夹…”指定本机可写目录。需要移动时，先退出桌宠，用访达移动整个应用，再从新位置打开。跨卷迁移时核实原位置已没有旧副本，再确认“使用当前位置”。移动后请核对登录项。
@@ -231,6 +229,8 @@ npm start 只是开发调试入口，会依附终端；日常不要用它代替�
 
 解压后运行 `./yanxiaobei`，或安装到个人目录。完整仓库可用 `python3 scripts/Build-Linux.py --arch x64 --out <新目录>` 构建，ARM64 请将 x64 替换为 arm64。文件名为 bjut-yanxiaobei-linux-版本号-架构.tar.gz，校验文件在原名后加 .sha256。
 
+下载 [x64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz)（[校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz.sha256)） 或 [arm64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz)（[校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz.sha256)）。安装与便携运行共用同一个包。
+
 目标系统为 Ubuntu 22.04、24.04 和 Debian，架构为 x64、ARM64。需要 Python 3、X11 或 XWayland 图形会话、允许用户命名空间的 Electron 沙箱环境及能正常登录的 Codex CLI。无图形界面的服务器不能显示桌宠。不要为了启动桌宠关闭沙箱。
 
 [ChatGPT Linux 桌面版支持列表](https://learn.chatgpt.com/docs/linux/linux-app)包含 Ubuntu 24.04、Debian 13 等。Ubuntu 22.04 或没有兼容桌面客户端时可使用已登录的 CLI。在终端运行 `uname -m`，x86_64 选 x64，aarch64 选 arm64。
@@ -268,17 +268,17 @@ Windows 和 Mac 增强版启动时检查 GitHub Release，可右键选择“检�
 
 Windows EXE 和安装好的 Mac 应用发现新版后，点“立即更新”才开始下载，下载期间可取消。Windows EXE 使用新版 Setup 和 SHA256SUMS.txt，Mac 使用匹配芯片的 DMG 和同名 .dmg.sha256。校验通过后原地替换并重启，保留设置。替换或启动失败会尝试回滚。Mac 源码运行和 0.2.12 应用只会打开发布页。
 
-### Windows 旧版怎么升到 0.3.2？
+### Windows 旧版怎么升到 0.3.3？
 
-Windows EXE 0.3.0、0.3.1、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查更新”，核实目标为 0.3.2 再点“立即更新”。beta.1、beta.2 或需要手动升级时，请右键关闭桌宠，运行新版 Setup 或解压便携包到新目录。请保留原来的设置。
+Windows EXE 0.3.0、0.3.1、0.3.2、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查更新”，核实目标为 0.3.3 再点“立即更新”。beta.1、beta.2 或需要手动升级时，请右键关闭桌宠，运行新版 Setup 或解压便携包到新目录。请保留原来的设置。
 
-使用 Windows 脚本独立包时，先看原安装目录里的 VERSION.txt。0.2.8 至 0.2.12、0.3.0、0.3.1 用户可以右键“检查更新”并点“立即更新”，或双击根目录 Update.vbs。更新完成后请确认 VERSION.txt 为 0.3.2。脚本版更新后仍使用 Start.vbs，改用 EXE 需手动运行 Setup。从 0.2.11 起，桌宠会等到新版下载完并通过校验后才退出。
+使用 Windows 脚本独立包时，先看原安装目录里的 VERSION.txt。0.2.8 至 0.2.12、0.3.0、0.3.1、0.3.2 用户可以右键“检查更新”并点“立即更新”，或双击根目录 Update.vbs。更新完成后请确认 VERSION.txt 为 0.3.3。脚本版更新后仍使用 Start.vbs，改用 EXE 需手动运行 Setup。从 0.2.11 起，桌宠会等到新版下载完并通过校验后才退出。
 
 从 0.2.12 发起更新时，窗口会提示下载、校验、安装和启动进度。如果下载中断后提示选择 ZIP，可以选同一版本的 bjut-yanxiaobei-windows.zip。若提示未确认启动，先保留提示中的备份，打开 Codex，再双击 windows-companion/Start.vbs。
 
 如果是 0.2.6 或 0.2.7，请不要点“立即更新”。旧更新器可能会遇到“目录正在使用”或“找不到 Get-FileHash”。请按以下步骤操作。
 
-- 在旧版提示中点“暂时忽略”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)，完整解压到旧安装目录之外的新文件夹。保留里面的 ZIP，不用再次解压。
+- 在旧版提示中点“暂时忽略”。下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip)，完整解压到旧安装目录之外的新文件夹。保留里面的 ZIP，不用再次解压。
 - 右键关闭旧桌宠，保留 Codex 运行。若自行修改过同名程序或文档，请先备份。双击 `Repair.cmd`，选择包含 `VERSION.txt`、`Update.vbs` 和 `Uninstall.vbs` 的旧版根目录。
 - 核对路径和版本后点“是”。无需退出 Codex，个人设置会保留。成功后仍从原来的位置启动。
 
@@ -312,7 +312,7 @@ Windows EXE 0.3.0、0.3.1、rc.1、rc.2、rc.3 及 beta.3 可先右键“检查�
 
 ## English
 
-[Project overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/README.en.md) · [Language menu](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/README.en.md#switch-languages) · [简体中文](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/BEGINNER.md)
+[Project overview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/v0.3.3/docs/README.en.md) · [Language menu](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/v0.3.3/docs/README.en.md#switch-languages) · [简体中文](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/v0.3.3/docs/BEGINNER.md)
 
 YanXiaoBei is an independent desktop pet. The enhanced app shows Codex activity and quota from the signed-in user on this computer. The native pet is artwork for compatible Codex clients and has no separate dashboard.
 
@@ -320,16 +320,16 @@ YanXiaoBei is an independent desktop pet. The enhanced app shows Codex activity 
 
 Use the [official project releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). Choose an asset listed for your operating system and processor. Verify it against the checksums from the same release. A checksum detects changes to the file but does not identify the publisher. Keep system security protections on.
 
-The v0.3.3 development build supports Simplified Chinese and English on Windows (EXE and scripts), macOS and Linux. Right-click the pet, open 语言 / Language and choose English or 简体中文. The change is immediate and saved for the next launch. Your tasks, open panels and position stay the same. This setting does not translate your session titles, third-party errors or release notes supplied in only one language. The v0.3.2 release and native artwork pack do not have this menu.
+YanXiaoBei supports Simplified Chinese and English on Windows (EXE and scripts), macOS and Linux. Right-click the pet, open 语言 / Language and choose English or 简体中文. The change is immediate and saved for the next launch. Your tasks, open panels and position stay the same. This setting does not translate your session titles, third-party errors or release notes supplied in only one language. This menu is available in the enhanced editions from v0.3.3 onward.
 
 ### Windows
 
-Use x64 on Windows 10 or 11 with an Intel or AMD processor. For Windows 11 on Arm choose the ARM64 package when available. Setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. Open the signed-in Codex desktop client and close any existing pet first.
+Use x64 on Windows 10 or 11 with an Intel or AMD processor. For Windows 11 on Arm choose the ARM64 package. Setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. Open the signed-in Codex desktop client and close any existing pet first.
 
 - For an installed copy, open Setup.exe. Use the language button, pick a separate writable folder on a local fixed drive and choose whether to start with Codex. Selecting a drive root adds BJUT-YanXiaoBei. Setup can move the registered installation later.
 - For a portable copy, extract the full ZIP into its own folder, keep the runtime directory and open YanXiaoBei.exe. Keep it separate from installed copies. Opening another copy alone does not transfer startup ownership. To switch, disable Start with Codex, wait three seconds and enable it in the preferred copy.
 - For the Windows script ZIP, install Node.js 22 or later, extract everything and open windows-companion/Start.vbs. This edition remains a script after an in-place update. To switch to EXE, close the pet and run Setup without clearing personal data.
-- Use Check for updates. Installed and portable copies keep their format and CPU architecture. Windows script versions 0.2.6 and 0.2.7 must select 暂时忽略 (Not now). Do not click 立即更新 (Update now). Extract the matching repair tool outside the old folder. Keep the inner ZIP intact, close the pet and run Repair.cmd. Kits with language selection accept `Repair.cmd en`. Select the old folder containing VERSION.txt, Update.vbs and Uninstall.vbs, confirm the path and check VERSION.txt afterwards.
+- Use Check for updates. Installed and portable copies keep their format and CPU architecture. Windows script versions 0.2.6 and 0.2.7 must select 暂时忽略 (Not now). Do not click 立即更新 (Update now). Extract the matching repair tool outside the old folder. Keep the inner ZIP intact, close the pet and run Repair.cmd. To use English, run `Repair.cmd en`. Select the old folder containing VERSION.txt, Update.vbs and Uninstall.vbs, confirm the path and check VERSION.txt afterwards.
 - To remove an installed copy, close the pet and use Settings → Apps → Installed apps → YanXiaoBei or Uninstall.exe. Keep settings if another copy needs them. To remove the script package, run Uninstall.vbs. Before removing a portable copy, disable its startup option, wait three seconds, close it and delete only its own folder.
 
 ### macOS

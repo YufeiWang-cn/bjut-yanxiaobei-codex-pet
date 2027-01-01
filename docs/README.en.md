@@ -1,38 +1,41 @@
 # BJUT YanXiaoBei · Codex Pet
 
-[简体中文](../README.md) · **English**　|　[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) · [Getting started](BEGINNER.md#english) · [Troubleshooting](#troubleshooting)
+[简体中文](../README.md) · **English**　|　[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [Getting started](BEGINNER.md#english) · [Troubleshooting](#troubleshooting)
 
 See which Codex tasks are running, which need your approval and how much quota you have left, all from a corner of your desktop.
 
-**The v0.3.3 development build supports English and Simplified Chinese.** Right-click the pet → [语言 / Language](#switch-languages) → **English** or **简体中文**. The change takes effect immediately and is saved for your next launch. The v0.3.2 release and the native artwork pack have no language menu.
+**YanXiaoBei supports English and Simplified Chinese.** Right-click the pet → [语言 / Language](#switch-languages) → **English** or **简体中文**. The change takes effect immediately and is saved for your next launch. The native artwork pack has no language menu.
 
 <p align="center">
   <a href="images/windows-panel-en.png"><img src="images/windows-panel-en.png" width="488" alt="YanXiaoBei is thinking. Windows ARM64 is running and README is done. The five-hour quota has 72% left and the weekly quota has 56% left."></a>
 </p>
 
-<p align="center">Windows EXE development build with sample tasks and quota. Select a screenshot to view it at full size.</p>
+<p align="center">Windows EXE with sample tasks and quota. Select a screenshot to view it at full size.</p>
 
 [Downloads](#downloads) · [Switch languages](#switch-languages) · [Tasks and quota](#tasks-and-quota) · [Installation](#installation) · [Updates](#updates) · [Removal](#removal)
 
 ## Downloads
 
-The **enhanced app** reads activity and quota from Codex on this computer. Choose an installer for daily use or extract the entire portable ZIP to a new folder. Both include their runtime. To use the character alone in a compatible Codex client, choose the [native artwork pack](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-native.zip).
+The **enhanced app** reads activity and quota from Codex on this computer. Choose an installer for daily use or extract the entire portable ZIP to a new folder. Both include their runtime. To use the character alone in a compatible Codex client, choose the [native artwork pack](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-native.zip).
 
-The links below point to [v0.3.2](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2), the current stable release. Language switching, Windows ARM64 packages and Linux builds are in development on this branch. Stable installations do not receive development builds through automatic updates.
+Download [v0.3.3](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) for your operating system and processor. Each Linux archive includes both the installer and the portable app.
 
 | Platform | Installer | Portable | Verification |
 | --- | --- | --- | --- |
-| Windows x64 | [Setup.exe](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) | [Windows ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip) | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) |
-| macOS 13+ · Apple silicon | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.zip) | [DMG checksum](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-arm64.dmg.sha256) |
-| macOS 13+ · Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.zip) | [DMG checksum](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos-0.3.2-x64.dmg.sha256) |
+| Windows 10 / 11 x64 | [Setup.exe](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64-Setup.exe) | [Windows ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64.zip) | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt) |
+| Windows 11 ARM64 | [Setup.exe](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64-Setup.exe) | [Windows ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64.zip) | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt) |
+| macOS 13+ · Apple silicon | [arm64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg) | [arm64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.zip) | [DMG checksum](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-arm64.dmg.sha256) |
+| macOS 13+ · Intel | [x64 DMG](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg) | [x64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.zip) | [DMG checksum](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos-0.3.3-x64.dmg.sha256) |
+| Linux x64 | [x64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz) · run `./install.sh` | Same archive · `./yanxiaobei` | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz.sha256) |
+| Linux ARM64 | [arm64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz) · run `./install.sh` | Same archive · `./yanxiaobei` | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz.sha256) |
 
-Verify your download against [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt). The Windows binaries are unsigned. The macOS app has an ad hoc signature and has not been notarized by Apple. Keep your system protections enabled.
+Verify your download against [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt). The Windows binaries are unsigned. The macOS app has an ad hoc signature and has not been notarized by Apple. Keep your system protections enabled.
 
-Other downloads include the [Windows script edition](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-windows.zip), [macOS source](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-macos.zip) and [full source archive](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-codex-pet.zip).
+Other downloads include the [Windows script edition](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-windows.zip), [macOS source](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos.zip) and [full source archive](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-codex-pet.zip).
 
 ## Switch languages
 
-In the v0.3.3 development build, right-click the pet and open **语言 / Language**. The menu label stays in both languages so you can always find it.
+Right-click the pet and open **语言 / Language**. The menu label stays in both languages so you can always find it.
 
 <p align="center">
   <a href="images/windows-context-en.png"><img src="images/windows-context-en.png" width="424" alt="Windows context menu with the language option between Display and User guide"></a>
@@ -68,9 +71,11 @@ Sign in to Codex first. Close the old pet and keep its settings before installin
 
 ## Updates
 
-> **Windows script users on 0.2.6 or 0.2.7** — Select **暂时忽略** (Not now). Do not click **立即更新** (Update now). Extract the [offline repair kit](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip) outside the old folder. Keep the inner ZIP intact. Close the pet, run `Repair.cmd` and select the old folder containing `VERSION.txt`, `Update.vbs` and `Uninstall.vbs`.
+> **Windows script users on 0.2.6 or 0.2.7** — Select **暂时忽略** (Not now). Do not click **立即更新** (Update now). Extract the [offline repair kit](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip) outside the old folder. Keep the inner ZIP intact. Close the pet, run `Repair.cmd en` for English and select the old folder containing `VERSION.txt`, `Update.vbs` and `Uninstall.vbs`.
 
-For newer Windows editions and installed Mac apps, choose **Check for updates** and confirm the target version. A script update keeps the script edition. To switch to EXE, keep your settings and run Setup. For Linux, check the release page, quit the pet, verify and extract the matching archive in a fresh directory, then run `./install.sh` again or launch the new portable copy.
+On Windows 0.3.0–0.3.2, script editions 0.2.8–0.2.12 and installed Mac apps, choose **检查更新** (Check for updates). Confirm the target and select **立即更新** (Update now). Keep your settings. Once the app restarts, right-click the pet and choose **语言 / Language** → **English**. To switch from scripts to EXE or from x64 to native ARM64 on Windows 11 on Arm, quit the pet and run the matching Setup manually.
+
+For Linux, check the release page, quit the pet, verify and extract the matching archive in a fresh directory, then run `./install.sh` again or launch the new portable copy.
 
 ## Removal
 

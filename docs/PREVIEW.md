@@ -6,7 +6,7 @@
 
 ## 切换语言
 
-v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版支持简体中文和英文。右键角色，选择 **语言 / Language**，再选择想用的语言。切换立即生效并记住选择，保留面板、任务和位置。v0.3.2 正式版及原生素材包没有这个菜单。
+Windows EXE、Windows 脚本版、macOS 和 Linux 增强版支持简体中文和英文。右键角色，选择 **语言 / Language**，再选择想用的语言。切换立即生效并记住选择，保留面板、任务和位置。原生素材包没有独立菜单。
 
 [English screenshots](README.en.md#switch-languages) · [中文使用指南](BEGINNER.md)
 

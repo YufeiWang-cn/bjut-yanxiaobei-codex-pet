@@ -43,14 +43,14 @@ footer a{display:inline-block;margin-top:.7rem}
 <header>
 <div class="brand">BJUT 燕小北 · macOS · 0.3.3</div>
 <h1>桌宠使用说明</h1>
-<p>v0.3.3 开发版新增语言菜单。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。v0.3.2 和原生素材包没有此菜单。</p>
-<p lang="en">Starting with the v0.3.3 development build, right-click the pet → <strong>语言 / Language</strong> → English or 简体中文. Changes apply immediately and are saved for next time. The menu is absent in v0.3.2 and the native artwork pack.</p>
+<p>从 v0.3.3 起，增强版可切换语言。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。原生素材包没有独立菜单。</p>
+<p lang="en">Starting with v0.3.3, right-click the pet → <strong>语言 / Language</strong> → English or 简体中文. Changes apply immediately and are saved for next time. The native artwork pack has no separate menu.</p>
 <p>也可以在安装窗口或菜单栏图标中选择语言。没有所选桌面应用时，可跟随独立 CLI 运行。该 CLI 退出后桌宠隐藏，等待下一次启动。</p>
 <p>找不到桌宠时，点屏幕顶部菜单栏里的图标，选择“显示桌宠 / 找回位置”。</p>
 </header>
 <nav aria-label="页内导航">
 <a href="#english" lang="en">English guide</a>
-<a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/README.md" rel="noreferrer">中文界面 ↗</a>
+<a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/v0.3.3/README.md" rel="noreferrer">中文界面 ↗</a>
 <a href="#daily">日常操作</a><a href="#install">安装</a><a href="#update">更新</a><a href="#help">排查</a><a href="#remove">卸载</a>
 </nav>
 <section id="daily">
@@ -69,7 +69,7 @@ footer a{display:inline-block;margin-top:.7rem}
 <p>需要 <strong>macOS 13 或更高版本</strong>和已登录的 Codex。桌面宿主另有系统要求，例如当前 ChatGPT 应用需要 macOS 14+。可使用已登录的兼容 CLI。打开苹果菜单 → 关于本机。Apple M 系列芯片选 <code>arm64</code>，Intel 处理器选 <code>x64</code>。DMG 与按芯片区分的 ZIP 提供完整应用。bjut-yanxiaobei-macos.zip 提供源码。</p>
 <ol>
 <li><strong>首次安装</strong>时，双击 DMG 或完整解压 ZIP，打开 <strong>BJUT YanXiaoBei.app</strong>。选择“安装并启动”可安装到 <code>~/Applications</code>，或点“选择文件夹…”指定本机可写目录。选中普通文件夹或可写卷的根目录时，安装程序会在其中直接放置一个 <code>BJUT YanXiaoBei.app</code> 应用包。不能安装到系统根目录 <code>/</code>。试用可选“仅本次运行”。</li>
-<li><strong>已安装 0.3.0、0.3.1、beta.4、rc.1、rc.2 或 rc.3</strong>时，右键选“检查更新”，核对目标版本后点“立即更新”，无需先卸载。</li>
+<li><strong>已安装 0.3.0、0.3.1、0.3.2、beta.4、rc.1、rc.2 或 rc.3</strong>时，右键选“检查更新”，核对目标版本后点“立即更新”，无需先卸载。</li>
 <li><strong>没有“立即更新”或更新失败</strong>时，先关闭旧桌宠，保留原应用和设置目录。双击新 DMG 或解压目录中的应用，核对位置与版本后选“升级并启动”。如果两处都有应用或同名应用不匹配，请先核对并备份，避免直接拖放覆盖。</li>
 <li>确认桌宠或菜单栏图标出现，检查面板、位置、连接设置和系统登录项。开始使用已安装的应用后，再推出磁盘映像。</li>
 </ol>
@@ -100,7 +100,7 @@ footer a{display:inline-block;margin-top:.7rem}
 <p>若要清理旧源码包，请先退出桌宠，再双击解压目录里的 <code>Uninstall.command</code>。它只处理源码包。源码与应用共用设置，继续使用应用时请选择保留数据。</p>
 </section>
 <section id="english" lang="en">
-<p><a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/develop/v0.3.3/docs/README.en.md#switch-languages" rel="noreferrer">English screenshots and language menu ↗</a></p>
+<p><a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/v0.3.3/docs/README.en.md#switch-languages" rel="noreferrer">English screenshots and language menu ↗</a></p>
 <h2>YanXiaoBei for macOS</h2>
 <p>Open the menu bar icon to show the pet if it is hidden. Choose the installed Codex.app or ChatGPT.app and a trusted CLI executable. If no desktop client is selected, following an independent CLI shows the pet while that CLI runs and hides it on exit. The installed app can launch at login. Local settings are in mac-settings.json under ~/Library/Application Support/BJUT-YanXiaoBei. Quit before moving the complete app and reopen it in its new location to confirm the registration. Do not disable Gatekeeper.</p>
 <p>The pet targets macOS 13 or later. Check About This Mac and choose arm64 for Apple silicon or x64 for Intel. Check <a href="https://help.openai.com/en/articles/9275200-downloading-the-chatgpt-macos-app" rel="noreferrer">current ChatGPT requirements</a> separately. If no compatible desktop app is available, choose a working signed-in Codex CLI. Desktop links and app following require a compatible client. <a href="https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex" rel="noreferrer">Intel support dates</a> apply to the host and CLI.</p>

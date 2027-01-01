@@ -2,11 +2,9 @@
 
 [English guide](BEGINNER.md#english) · [中文界面](../README.md#切换语言) · [English screenshots](README.en.md#switch-languages)
 
-v0.3.3 开发版新增语言菜单。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。v0.3.2 和原生素材包没有此菜单。
+从 v0.3.3 起，增强版可切换语言。右键燕小北，选择“语言 / Language” → “简体中文”或“English”。默认使用简体中文，切换立即生效，下次启动会记住选择。原生素材包没有独立菜单。
 
-Starting with the v0.3.3 development build, right-click the pet → **语言 / Language** → English or 简体中文. Changes apply immediately and are saved for next time. The menu is absent in v0.3.2 and the native artwork pack.
-
-本分支的 0.3.3 尚未发布。下载链接指向 0.3.2 正式版。
+Starting with v0.3.3, right-click the pet → **语言 / Language** → English or 简体中文. Changes apply immediately and are saved for next time. The native artwork pack has no separate menu.
 
 [返回首页](../README.md)
 
@@ -18,11 +16,11 @@ Starting with the v0.3.3 development build, right-click the pet → **语言 / L
 
 切换语言时，位置、面板和当前任务都会保留。会话标题、仅有一种语言的发布说明和系统消息会保留原文。
 
-Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
+Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。原有 x64 版检查更新时仍会选择 x64。若要在 Windows 11 ARM64 上改用原生版，请退出桌宠并手动运行 ARM64 Setup，保留个人设置。
 
 只想更换 Codex 自带桌宠的外观，可以选原生素材包。要查看额度和任务，按系统选 Windows、macOS 或 [Linux](#linux) 增强版即可。
 
-[0.3.2 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.2) 提供 Windows x64、Apple Silicon 和 Intel 的安装包、便携包及校验文件，同时保留 Windows 脚本包和 Mac 源码包。正在使用 Windows EXE 或已安装的 Mac 应用（0.3.0、0.3.1、0.3.0-rc.1 至 rc.3）时，右键“检查更新”，核实目标为 0.3.2 后点“立即更新”。无需先卸载。
+[0.3.3 正式版](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) 提供 Windows、macOS 和 Linux 的 x64、ARM64 安装包、便携包及校验文件，同时保留 Windows 脚本包和 Mac 源码包。正在使用 Windows EXE 或已安装的 Mac 应用（0.3.0、0.3.1、0.3.2、0.3.0-rc.1 至 rc.3）时，右键“检查更新”，核实目标为 0.3.3 后点“立即更新”。无需先卸载。
 
 [查看安装和卸载界面](PREVIEW.md) · [Mac 安装、升级与构建](MACOS.md)。下面的 PowerShell 和 VBS 命令仅用于 Windows。
 
@@ -72,10 +70,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-CodexPet.p
 
 ## Windows EXE
 
-下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/YanXiaoBei-0.3.2-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/SHA256SUMS.txt) 校验。此处下载的是 x64 版，内置 .NET 10 和 Node.js。安装、更新和卸载需系统提供 .NET Framework 4.8，更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
+Windows 11 ARM64 下载 [ARM64 Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64-Setup.exe) 或 [ARM64 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-arm64.zip)。Windows x64 下载 [Setup](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64-Setup.exe) 或 [便携 ZIP](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/YanXiaoBei-0.3.3-win-x64.zip)。当前 EXE 尚未签名，请核对来源并对照 [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt) 校验。两种架构均内置 .NET 10 和 Node.js。更新和卸载还会用 Windows PowerShell 5.1 清理临时文件。
 
 1. 保持 Codex 运行，右键关闭旧桌宠。脚本版自动更新仅替换脚本，切换到 EXE 时需要手动安装一次。
-2. 以 x64 为例。**安装版**运行 `YanXiaoBei-0.3.2-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
+2. 以 x64 为例。**安装版**运行 `YanXiaoBei-0.3.3-win-x64-Setup.exe`，核对跟随和快捷方式选项。**便携版**将同版 ZIP 完整解压到独立目录，双击 `YanXiaoBei.exe`。这两种方式任选一种。
 3. 位置、面板开关和跟随选择沿用同一用户的 `%LOCALAPPDATA%\BJUT-YanXiaoBei`。不必删除旧程序或清除设置。升级后请从右键菜单核实跟随选择和诊断中的版本号。
 4. 以后从右键选择“检查更新”，发现更高正式版后点“立即更新”。安装版和便携版都使用同一份 Setup 和 `SHA256SUMS.txt`，只更新各自的程序文件。不要用 `Update.vbs` 更新 EXE。
 5. 卸载安装版时，关闭桌宠后从 Windows“设置 → 应用 → 已安装的应用”中选择燕小北。默认保留个人设置。移走便携版前，若它正在跟随，请先取消跟随，等待至少 3 秒再关闭桌宠。
@@ -152,13 +150,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\windows-companion\Configur
 | `autostart-configured.flag` | 记住已做过跟随开关选择，避免关闭后被下次启动重置 |
 | `update-preferences.json` | 被忽略的 GitHub Release 版本号 |
 
-使用 Windows 0.2.8 至 0.2.12、0.3.0、0.3.1 脚本独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 起，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
+使用 Windows 0.2.8 至 0.2.12、0.3.0、0.3.1、0.3.2 脚本独立包时，右键“检查更新”并点击“立即更新”，也可以双击根目录的 `Update.vbs`。从 0.2.11 起，桌宠在后台下载并校验版本、SHA256 和启动文件，准备就绪才退出。下载或校验失败时，旧桌宠继续运行。根目录的 `Update.vbs` 仍会单独询问是否更新。
 
 从 0.2.12 发起的更新会显示各阶段进度。网络短暂中断时会自动重试。已拿到官方校验文件但 ZIP 下载失败时，可以选择同版本的本地 Windows ZIP。校验未通过请重新下载。更新程序会等待新版窗口启动确认，超时会提示旧文件备份位置。若没有看到桌宠，请打开 Codex，再双击 `windows-companion/Start.vbs`。保留备份直到确认运行正常。
 
 遇到持续离线或任务不刷新时，右键“运行诊断”，根据提示检查环境后点“重新检测”。Windows 会请求 GitHub 的公开发布列表。只在主动点击“复制诊断报告”时写入剪贴板。
 
-**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”，不要点“立即更新”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.2/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.2.zip)并完整解压到旧目录之外。保留内层 ZIP。关闭旧桌宠，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.3.2。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
+**Windows 0.2.6 / 0.2.7 独立包用户请点“暂时忽略”，不要点“立即更新”。** 下载[旧版离线修复包](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip)并完整解压到旧目录之外。保留内层 ZIP。关闭旧桌宠，双击 `Repair.cmd`，选择含有旧版 `VERSION.txt`、`Update.vbs`、`Uninstall.vbs` 的根目录并核对路径。确认后直接修复至 0.3.3。即使核心目录已缺失，仍可通过两个原版入口和版本号识别。自行修改过的同名程序和文档请提前备份。详见[更新排错](FAQ.md)。
 
 0.2.9 起，只有独立的 Windows 安装目录可以原地安装 Windows 更新。若从 Git 仓库或完整多平台源码包运行，桌宠仍会检查更新，点击“立即更新”会提示并打开发布页。请通过 Git 更新源码，或把 Windows ZIP 解压到独立目录。
 
@@ -184,6 +182,8 @@ Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`。未�
 以上操作不需要删除 `.codex` 目录，不应触碰其中的登录信息、任务或其他宠物。
 
 ## Linux
+
+下载 [x64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz)（[校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz.sha256)） 或 [arm64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz)（[校验](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz.sha256)）。安装与便携运行共用同一个包。
 
 目标系统为 Ubuntu 22.04、24.04 和 Debian，架构为 x64、ARM64。需要 Python 3、X11 或 XWayland 图形会话、允许用户命名空间的 Electron 沙箱环境及能正常登录的 Codex CLI。无图形界面的服务器不能显示桌宠。不要为了启动桌宠关闭沙箱。
 
