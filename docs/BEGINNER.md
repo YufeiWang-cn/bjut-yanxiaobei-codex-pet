@@ -12,8 +12,6 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 
 Windows 10 / 11 的 Intel 或 AMD 电脑选 x64。Windows 11 ARM64 选文件名中带 win-arm64 的 Setup 或 ZIP。安装、更新和卸载在 x64 上需要 .NET Framework 4.8，在 ARM64 上需要 4.8.1。已有 x64 版检查更新时仍会选择 x64。
 
-Windows 7 SP1 的 x86 和 x64 均无本地增强版。[Windows 7 已结束支持](https://learn.microsoft.com/lifecycle/products/windows-7)，[Node.js 22 的 Windows 运行条件](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)也不包含 Windows 7。若已有受管理的远程桌面环境，可以连接到兼容主机，在远端同一账户中登录 Codex 并启动燕小北。跟随、拖动、额度、任务和设置均在远端会话内生效。请勿把登录文件复制到旧电脑。
-
 - Windows x64 可在 A1 选择安装版或便携版，两者都自带 Node.js。想用脚本版，请下载 bjut-yanxiaobei-windows.zip，按 A 部分运行。
 - 只想给 Codex 自带桌宠换成燕小北，不要额外额度面板：下载 bjut-yanxiaobei-native.zip。Windows / 兼容的 Mac 宿主使用同一份素材。
 - Mac 用户按 C1 选择适合自己芯片的 DMG 或应用 ZIP。想从源码构建，请下载 bjut-yanxiaobei-macos.zip，按 C2 从源码构建。
@@ -333,8 +331,6 @@ Use x64 on Windows 10 or 11 with an Intel or AMD processor. For Windows 11 on Ar
 - For the Windows script ZIP, install Node.js 22 or later, extract everything and open windows-companion/Start.vbs. This edition remains a script after an in-place update. To switch to EXE, close the pet and run Setup without clearing personal data.
 - Use Check for updates. Installed and portable copies keep their format and CPU architecture. Windows script versions 0.2.6 and 0.2.7 must select 暂时忽略 (Not now). Do not click 立即更新 (Update now). Extract the matching repair tool outside the old folder. Keep the inner ZIP intact, close the pet and run Repair.cmd. Kits with language selection accept `Repair.cmd en`. Select the old folder containing VERSION.txt, Update.vbs and Uninstall.vbs, confirm the path and check VERSION.txt afterwards.
 - To remove an installed copy, close the pet and use Settings → Apps → Installed apps → YanXiaoBei or Uninstall.exe. Keep settings if another copy needs them. To remove the script package, run Uninstall.vbs. Before removing a portable copy, disable its startup option, wait three seconds, close it and delete only its own folder.
-
-Windows 7 SP1 (32-bit and 64-bit) cannot run this build locally. Use an existing approved remote desktop session to a supported host. Install both Codex and the pet there under the same account. The pet is visible inside that session and reads only that host’s tasks. Do not copy login data onto the older machine.
 
 ### macOS
 

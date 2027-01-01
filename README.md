@@ -43,7 +43,6 @@ v0.3.3 开发版的 Windows EXE、Windows 脚本版、macOS 和 Linux 增强版�
 | Windows 10 / 11 x64、Windows 11 ARM64 | 根据系统架构选择 Setup 或 ZIP，参阅[安装与迁移](docs/INSTALL.md)。 |
 | macOS 13+ Intel、Apple Silicon | 按芯片选择 x64 或 arm64。客户端和 CLI 的支持范围见 [Mac 指南](docs/MACOS.md)。 |
 | Ubuntu 22.04 / 24.04、Debian x64 与 ARM64 | 在 X11 或 XWayland 下使用已登录的 CLI，解压后运行 `./yanxiaobei` 或 [安装到个人目录](docs/INSTALL.md#linux)。 |
-| Windows 7 SP1 x86 / x64 | 仅提供[远程桌面使用说明](docs/INSTALL.md#windows-7-sp1)，无本地增强版。 |
 
 请核对所选发布页的附件。上表列出本分支的目标环境，测试构建不通过正式版自动更新分发。
 

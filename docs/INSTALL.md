@@ -193,7 +193,3 @@ Windows 查询和更新下载使用系统代理，也支持 `HTTPS_PROXY`。未�
 - 在右键或托盘菜单中选择“选择 Codex CLI…”指定路径。安装版可勾选“登录时启动”。“跟随 Codex 显示”会观察桌面客户端或独立 CLI 进程。双击打开和跳转到具体会话需要桌面客户端支持。
 - 右键“检查更新”，有新版时点“前往更新”打开发布页。先退出桌宠，校验同架构新包，解压到新目录，再运行 `./install.sh`。便携版改从新目录启动。
 - 退出后运行 `~/.local/share/BJUT-YanXiaoBei/uninstall.sh` 卸载安装版。保留 `$XDG_CONFIG_HOME/BJUT-YanXiaoBei/linux.json`，默认在 `~/.config/BJUT-YanXiaoBei/linux.json`。便携版只需移除自己解压的目录。
-
-## Windows 7 SP1
-
-Windows 7 SP1 的 x86 和 x64 均无本地增强版。[Windows 7 已结束支持](https://learn.microsoft.com/lifecycle/products/windows-7)，[Node.js 22 的 Windows 运行条件](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)也不包含 Windows 7。若已有受管理的远程桌面环境，可以连接到兼容主机，在远端同一账户中登录 Codex 并启动燕小北。跟随、拖动、额度、任务和设置均在远端会话内生效。请勿把登录文件复制到旧电脑。

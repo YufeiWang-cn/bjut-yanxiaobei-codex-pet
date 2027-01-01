@@ -14,10 +14,6 @@
 
 先在图形会话中启动，确认 X11 或 XWayland 可用。右键或从托盘找回角色，检查“跟随 Codex 显示”。确认本机 CLI 已登录且可运行，再选择“选择 Codex CLI…”指定路径。CLI 可提供任务和额度，打开会话仍需兼容的桌面应用。参见 [Linux 安装与卸载](INSTALL.md#linux)。
 
-### Windows 7 能安装吗？
-
-Windows 7 SP1 的 x86 和 x64 均无本地增强版。[Windows 7 已结束支持](https://learn.microsoft.com/lifecycle/products/windows-7)，[Node.js 22 的 Windows 运行条件](https://github.com/nodejs/node/blob/v22.x/BUILDING.md)也不包含 Windows 7。若已有受管理的远程桌面环境，可以连接到兼容主机，在远端同一账户中登录 Codex 并启动燕小北。跟随、拖动、额度、任务和设置均在远端会话内生效。请勿把登录文件复制到旧电脑。
-
 ### 原生版和增强版都要安装吗？
 
 不用。原生版是宿主加载的皮肤，增强版自带播放帧和窗口。增强版并不是向官方桌宠添加额度气泡；两个窗口是独立程序。

@@ -65,7 +65,6 @@ Sign in to Codex first. Close the old pet and keep its settings before installin
 - **Windows 10 or 11 x64 and Windows 11 ARM64** — Match the package to your processor. Setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. Choose a dedicated folder on a fixed drive. Selecting a drive root adds `BJUT-YanXiaoBei`. Rerun Setup to move an installation. For portable use, extract the ZIP, keep the `runtime` folder and open `YanXiaoBei.exe`. The script edition needs Node.js 22 or later and starts from `windows-companion/Start.vbs`.
 - **macOS 13 or later** — In About This Mac, check whether you have Apple silicon or Intel. Open the matching DMG or app ZIP and install the whole app in a writable folder. Launch at login and visibility while Codex runs are separate settings. Check the [host and CLI support dates for Intel Macs](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex).
 - **Ubuntu 22.04, Ubuntu 24.04 and Debian on x64 or ARM64** — Use X11 or XWayland, Python 3 and a session that permits Electron’s sandbox. If the desktop client is unavailable, use a compatible signed-in Codex CLI. Verify the archive with its matching checksum, extract it, then run `./yanxiaobei` or install for your account with `./install.sh --lang en`.
-- **Windows 7 SP1, 32-bit or 64-bit** — Use a remote desktop session to a supported host. Run both Codex and the pet under the same account there. This build cannot run locally on Windows 7.
 
 ## Updates
 
