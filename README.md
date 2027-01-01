@@ -7,10 +7,8 @@
 **从 v0.3.3 起，增强版支持简体中文和英文。** 右键角色 → [语言 / Language](#切换语言) → **简体中文** 或 **English**。切换立即生效，下次启动会记住选择。原生素材包没有独立菜单。
 
 <p align="center">
-  <a href="docs/images/windows-panel-zh.png"><img src="docs/images/windows-panel-zh.png" width="488" alt="燕小北正在思考，Windows ARM64 任务执行中，README 任务已完成，5H 剩余 72%，7D 剩余 56%"></a>
+  <a href="docs/images/hero.png"><img src="docs/images/hero.png" alt="燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度"></a>
 </p>
-
-<p align="center">Windows EXE · 任务与额度为示例 · 点击截图可查看原图</p>
 
 [选择下载包](#选择下载包) · [桌面效果](#桌面上的燕小北) · [切换语言](#切换语言) · [运行诊断](#右键菜单与运行诊断) · [安装](#安装和迁移) · [更新](#检查更新) · [卸载](#卸载和切换版本)
 
@@ -66,6 +64,12 @@ Windows 的更新沿用当前程序架构。在 Windows 11 ARM64 上从 x64 换�
 | 空闲 | 思考中 | 需要确认 | 已完成 | 出错 |
 | :---: | :---: | :---: | :---: | :---: |
 | ![空闲](docs/animations/idle.gif) | ![思考](docs/animations/running.gif) | ![等待确认](docs/animations/waiting.gif) | ![完成](docs/animations/review.gif) | ![出错](docs/animations/failed.gif) |
+
+<p align="center">
+  <a href="docs/images/windows-panel-zh.png"><img src="docs/images/windows-panel-zh.png" width="488" alt="燕小北正在思考，Windows ARM64 任务执行中，README 任务已完成，5H 剩余 72%，7D 剩余 56%"></a>
+</p>
+
+<p align="center">Windows EXE · 任务与额度为示例 · 点击截图可查看原图</p>
 
 [Windows 显示模式](docs/PREVIEW.md#windows-独立增强版) · [Mac 任务面板](docs/PREVIEW.md#macos-任务活动)
 
