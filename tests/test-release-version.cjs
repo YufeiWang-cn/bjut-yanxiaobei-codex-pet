@@ -105,7 +105,7 @@ test('stable rehearsal updates every channel together, preserves layout and hist
 test('both READMEs show the same localized scenes, in the right sections, with full-size links', () => {
   const sections = [
     ['', '', ['desktop-banner']],
-    ['桌面上的燕小北', 'Tasks and quota', ['hero', 'windows-pro']],
+    ['桌面上的燕小北', 'Tasks and quota', ['windows-pro']],
     ['切换语言', 'Switch languages', ['windows-context', 'windows-language']],
     ['右键菜单与运行诊断', 'Troubleshooting', ['windows-diagnostics']],
     ['安装和迁移', 'Installation', ['windows-install', 'windows-migrate', 'windows-installed']],
@@ -138,6 +138,7 @@ test('both READMEs show the same localized scenes, in the right sections, with f
     const png = fs.readFileSync(path.resolve(root, path.dirname(file), cover));
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [2080, 1052], cover);
     assert(!page.includes(language === 'zh' ? '-en.png' : '-zh.png'), file);
+    assert.doesNotMatch(page, /images\/hero(?:-en)?\.png|旧版封面|Earlier cover art/i, file);
     const blocks = page.split(/^## /m);
     const expected = [];
     for (const [chinese, english, scenes] of sections) {
@@ -145,13 +146,12 @@ test('both READMEs show the same localized scenes, in the right sections, with f
       const section = title ? blocks.find(block => block.startsWith(title + '\n')) : blocks[0];
       assert(section, file + ' missing ' + title);
       const visible = section.replace(/<!--[\s\S]*?-->|<details\b[^>]*>[\s\S]*?<\/details>/gi, '');
-      if (scenes.length > 1 && chinese !== '桌面上的燕小北') {
+      if (scenes.length > 1) {
         const row = visible.split('\n').find(line => line.startsWith('| ') && line.includes('<img '));
         assert.equal(row?.match(/<img /g)?.length, scenes.length, file + ' expected a single row in ' + title);
       }
       const pictures = [...visible.matchAll(/<a href="([^"]+)"><img src="([^"]+)"[^>]*alt="([^"]+)"><\/a>/g)];
-      const sources = scenes.map(scene => prefix + 'images/' + scene +
-        (scene === 'hero' && language === 'zh' ? '' : '-' + language) + '.png');
+      const sources = scenes.map(scene => prefix + 'images/' + scene + '-' + language + '.png');
       assert.deepEqual(pictures.map(([, , src]) => src), sources, file + ' ' + title);
       for (const [, href, src, alt] of pictures) {
         assert.equal(href, src, file);

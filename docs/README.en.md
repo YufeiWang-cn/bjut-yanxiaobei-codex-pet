@@ -8,19 +8,15 @@
 
 # BJUT YanXiaoBei · Codex Pet
 
-[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [Getting started](BEGINNER.md#english) · [Troubleshooting](#troubleshooting)
+Track Codex tasks and remaining quota on your desktop. Right-click the pet and choose [语言 / Language](#switch-languages) to switch between English and Simplified Chinese. The app remembers your choice.
 
-See which Codex tasks are running, which need your approval and how much quota you have left, all from a corner of your desktop.
-
-**Since v0.3.3, the enhanced editions support English and Simplified Chinese.** Right-click the pet → [语言 / Language](#switch-languages) → **English** or **简体中文**. The change takes effect immediately and is saved for your next launch. The native artwork pack has no language menu.
-
-[Downloads](#downloads) · [Tasks and quota](#tasks-and-quota) · [Switch languages](#switch-languages) · [Diagnostics](#troubleshooting) · [Installation](#installation) · [Updates](#updates) · [Removal](#removal)
+[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [Diagnostics](#troubleshooting) · [Installation](#installation) · [Updates](#updates) · [Removal](#removal) · [FAQ (Chinese)](FAQ.md)
 
 ## Downloads
 
-The **enhanced app** reads activity and quota from Codex on this computer. Choose an installer for daily use or extract the entire portable ZIP to a new folder. Both include their runtime. To use the character alone in a compatible Codex client, choose the [native artwork pack](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-native.zip).
+Choose the **enhanced app** for tasks and quota from Codex on this computer, or the [native artwork pack](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-native.zip) for the character alone. You can use either independently.
 
-Download [v0.3.3](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) for your operating system and processor. Each Linux archive includes both the installer and the portable app.
+Download [v0.3.3](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) for your operating system and processor. For a first install, use Windows Setup or the Mac DMG. Each Linux archive supports both installation and portable use.
 
 | Platform | Installer | Portable | Verification |
 | --- | --- | --- | --- |
@@ -31,17 +27,17 @@ Download [v0.3.3](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/rele
 | Linux x64 | [x64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz) · run `./install.sh` | Same archive · `./yanxiaobei` | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-x64.tar.gz.sha256) |
 | Linux ARM64 | [arm64 TAR.GZ](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz) · run `./install.sh` | Same archive · `./yanxiaobei` | [SHA256](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-linux-0.3.3-arm64.tar.gz.sha256) |
 
-Verify your download against [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt). The Windows binaries are unsigned. The macOS app has an ad hoc signature and has not been notarized by Apple. Keep your system protections enabled.
+Check your download against [SHA256SUMS.txt](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/SHA256SUMS.txt). Windows binaries are unsigned. The Mac app uses an ad hoc signature and has not been notarized by Apple. Keep system protections enabled.
 
-Other downloads include the [Windows script edition](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-windows.zip), [macOS source](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos.zip) and [full source archive](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-codex-pet.zip).
+Other downloads include the [Windows script edition](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-windows.zip) (Node.js 22+), [macOS source](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-macos.zip) (Node.js 22.12+ and npm) and the [full source archive](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-codex-pet.zip).
 
-The prebuilt apps include Node.js. The Windows script edition needs Node.js 22 or later. Building the Mac app from source requires Node.js 22.12 or later and npm. For the native artwork, place the inner `bjut-yanxiaobei` folder in `%USERPROFILE%\.codex\pets` on Windows or `~/.codex/pets` on macOS, or under `pets` in your custom `CODEX_HOME`. Refresh the pet list in Codex and select YanXiaoBei.
+Prebuilt apps include their runtime. For native artwork, copy the inner `bjut-yanxiaobei` folder to `%USERPROFILE%\.codex\pets` on Windows or `~/.codex/pets` on Mac. If you set `CODEX_HOME`, use its `pets` folder. Refresh the pet list in Codex and select YanXiaoBei.
 
-**Upgrading an older version?** [Find your upgrade path](#updates). On Windows script versions 0.2.6 and 0.2.7, choose **暂时忽略** (Not now) and use the offline repair kit. Avoid **立即更新** (Update now) on those versions.
+[Upgrading from an older version?](#updates) On Windows script versions 0.2.6 and 0.2.7, choose **暂时忽略** (Not now) and use the offline repair kit. Do not select **立即更新** (Update now).
 
 ## Tasks and quota
 
-Drag the pet to move it. Right-click to show or hide either panel, adjust the scale or hide task titles. Select a task to open its conversation in a compatible desktop client. A task waiting for your approval takes priority over a running task. Deleted or archived sessions disappear once Codex confirms the change.
+Tasks awaiting approval come first. In a compatible Codex desktop client, select a task to open its conversation or double-click the pet to bring Codex to the front. CLI users can open conversations in the terminal. The pet removes tasks and alerts when Codex confirms deletion or archiving.
 
 | Idle | Thinking | Waiting for approval | Done | Error |
 | :---: | :---: | :---: | :---: | :---: |
@@ -49,21 +45,13 @@ Drag the pet to move it. Right-click to show or hide either panel, adjust the sc
 
 macOS and Linux share the same task panel. [Windows layouts](images/windows-panel-en.png) · [Mac and Linux panel](images/macos-electron-en.png)
 
-The screenshots show the actual interface rendered off screen with sample tasks, quota, paths and diagnostic results. Select any image to open it at full size.
+Screenshots use sample data. Select an image to enlarge it.
 
-**Earlier cover art** lists Windows and macOS and shows the Windows interface on the right. The enhanced edition has also supported Linux since v0.3.3.
+Drag the pet or the quota panel header to move it. Select the triangle next to the task count to expand or collapse the list. **×** hides the quota panel. Right-click the pet to show it again.
 
-<p align="center">
-  <a href="images/hero-en.png"><img src="images/hero-en.png" alt="YanXiaoBei with one Codex task awaiting approval, one running, 82% left for 5H and 64% left for 7D"></a>
-</p>
-
-Select the triangle next to the task count to collapse or expand the list. Drag the character or the quota panel header to move it. **×** hides the panel. With a compatible desktop client, double-click the character to bring Codex to the front. If you only use the CLI, open the conversation in your terminal.
-
-- **5H and 7D** show remaining quota and time to reset. For a weekly-only plan, usage still counts toward the weekly limit even though there is no separate five-hour limit.
-- **Reset ×N** shows how many resets are available. It cannot redeem one. `--` means the value is unknown. `×0` means none remain.
-- The task panel shows recent local Codex activity. Ordinary ChatGPT conversations and tasks on other devices are outside its scope.
-
-Pro 100, 200 and 500 show the quota windows returned for your account. Since 0.3.3, the app reuses task sorting and counts while the list is unchanged. Approval and completion alerts still refresh.
+- **5H / 7D** show remaining quota and time to reset. Pro 100, 200 and 500 use the limits reported for your account.
+- **Reset ×N** shows available resets. It cannot redeem one. `--` means unknown. `×0` means none remain.
+- **Task activity** shows recent Codex tasks on this computer. It excludes other devices and ordinary ChatGPT chats. Approval and completion alerts refresh even when the list stays the same.
 
 ### Choose what stays on the desktop
 
@@ -79,41 +67,41 @@ Pro 100, 200 and 500 show the quota windows returned for your account. Since 0.3
 
 ## Switch languages
 
-Right-click the pet and open **语言 / Language**. The menu label stays in both languages so you can always find it. Select **English** or **简体中文**. The check mark shows your current choice.
+Right-click the pet and choose **语言 / Language** → **English** or **简体中文**. The check mark shows the current language. Switching takes effect immediately and preserves your position, panels and running tasks.
 
 | Right-click menu | Language selection |
 | :---: | :---: |
 | <a href="images/windows-context-en.png"><img src="images/windows-context-en.png" width="320" alt="Windows context menu with the language option between Display and User guide"></a> | <a href="images/windows-language-en.png"><img src="images/windows-language-en.png" width="205" alt="Language submenu with English selected"></a> |
 
-The Windows EXE and script editions, macOS and Linux remember your choice. The Windows installation and removal wizards and the Mac installer have their own language buttons. Switching keeps your window position, open panels and running tasks. Session titles, system messages and release notes available in just one language stay in their original language.
+Since v0.3.3, the Windows EXE and script editions, macOS and Linux support both languages. The Windows setup and removal wizards have a language switch at the top. The Mac installer also lets you switch languages. The native artwork pack has no menu. Session titles, system messages and single-language release notes keep their original wording.
 
 ## Troubleshooting
 
-If tasks stay idle or quota stops refreshing, choose **Run diagnostics**. Check your Codex sign-in, data service and task activity, then reconnect and refresh. Check GitHub access for update timeouts. Review the report before sharing. Keep login files, raw logs and task caches private.
+If tasks stay idle or quota stops refreshing, right-click the pet and select **Run diagnostics**. Check your Codex sign-in, data service, task activity and quota. For update timeouts, check GitHub access. Mac diagnostics also show the last update check. After a fix, select **Check again**.
 
-In the Windows EXE, open **Display** to hide titles, select 80%, 100% or 120% scale, or enable completion notifications. The script edition offers title privacy and scaling. On Mac, use the corresponding menu items.
+In the Windows EXE, use **Display** to hide titles, set the scale to 80%, 100% or 120%, or enable completion notifications. The script edition supports title privacy and scaling. On Mac, use the matching menu items.
 
-Tasks and quota refresh independently. If the task list times out, the pet retries while keeping your last quota reading. Choose **Reconnect data service** to retry without quitting Codex. On Mac, reconnect the data bridge. Diagnostics also shows the most recent Mac update check.
+Tasks and quota refresh independently. If a task query times out, the app retries and keeps the last quota reading. Use **Reconnect data service** (the data bridge on Mac) to retry without quitting Codex.
 
 <p align="center">
   <a href="images/windows-diagnostics-en.png"><img src="images/windows-diagnostics-en.png" width="740" alt="Ten diagnostic checks including the Codex desktop app, tasks, quota and GitHub"></a>
 </p>
 
-After making changes, select **Check again**. **Copy report** excludes conversation titles, account identifiers, personal paths and quota values. Review the report before sharing. The app does not send it for you. [Privacy and local data](PRIVACY.md#english)
+**Copy report** excludes conversation titles, account identifiers, personal paths and quota values. Review it before sharing. The app never sends it automatically. Keep login files, raw logs and task caches private. [Privacy and local data](PRIVACY.md#english)
 
 ## Installation
 
-Sign in to Codex first. Close the old pet and keep its settings before installing another copy. Read the [step-by-step guide](BEGINNER.md#english) for platform requirements.
+Keep Codex running and signed in. Choose **Close pet** on the old copy and keep its folder and settings. Windows copies share settings and only one can run at a time. [Setup guide](BEGINNER.md#english)
 
-- **Windows 10 or 11 x64 and Windows 11 ARM64** — Match the package to your processor. Setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. Choose a dedicated folder on a fixed drive. Selecting a drive root adds `BJUT-YanXiaoBei`. Rerun Setup to move an installation. For portable use, extract the ZIP, keep the `runtime` folder and open `YanXiaoBei.exe`. The script edition needs Node.js 22 or later and starts from `windows-companion/Start.vbs`.
+Windows setup, updates and removal need .NET Framework 4.8 on x64 or 4.8.1 on ARM64. For portable use, extract the ZIP into a new folder, keep `runtime` and open `YanXiaoBei.exe`. For scripts, run `windows-companion/Start.vbs`.
 
 ### First Windows installation
 
-Keep Codex running and close the old pet with **Close pet**. Use the button at the top of Setup to change languages. Select **Browse** to choose a folder, then choose whether to start with Codex and create a desktop shortcut. Confirm the location and select **Install**.
+Select **Browse** to choose a folder. Choose whether to start with Codex and create a desktop shortcut, then select **Install**.
 
 ### Bring your Windows settings over
 
-If Setup detects your existing settings, it shows whether startup with Codex is enabled. In this example it is on. Leave **Start this copy with Codex** checked to hand startup over to the installed app. Select **Install**. When setup finishes, select **Launch now** or open the app later from the Start menu. Check the position and both panels after launch.
+When Setup finds previous settings, it shows whether startup with Codex is enabled. Select **Start this copy with Codex** to use the installed app for automatic startup. After installation, select **Launch now** or open the app from the Start menu. Check the position and both panels.
 
 | First installation | Existing settings | Installation complete |
 | :---: | :---: | :---: |
@@ -121,44 +109,47 @@ If Setup detects your existing settings, it shows whether startup with Codex is 
 
 ### Moving a Windows installation
 
-Setup accepts a dedicated folder on a local fixed drive, up to 172 characters. Pick a drive root like `D:\` to use `D:\BJUT-YanXiaoBei`. Rerun Setup to move the app and leave unrelated files in place. For 0.3.0, use Setup and keep the original folder in place until the move. For 0.3.1 or later, you can also turn off startup with Codex, wait three seconds, close the pet and move the entire folder. Open `YanXiaoBei.exe` at its new location and turn startup back on. Only one enhanced copy can run at a time. Windows copies share your settings.
+Use Setup to choose an empty folder on a local fixed drive (up to 172 characters). Selecting `D:\` fills in `D:\BJUT-YanXiaoBei`. Rerun Setup to move the app, keeping settings and leaving unrelated files in place. For 0.3.0, use Setup only and leave the old folder in place until the move.
+
+From 0.3.1, you can also turn off startup with Codex, wait at least three seconds, close the pet and move the entire folder. Open `YanXiaoBei.exe` at its new location and restore startup if needed.
 
 ### macOS and Linux
 
-- **macOS 13 or later** — In About This Mac, check whether you have Apple silicon or Intel. Open the matching DMG or app ZIP and install the whole app in a writable folder. Launch at login and visibility while Codex runs are separate settings. Check the [host and CLI support dates for Intel Macs](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex).
-- **Ubuntu 22.04, Ubuntu 24.04 and Debian on x64 or ARM64** — Use X11 or XWayland, Python 3 and a session that permits Electron’s sandbox. If the desktop client is unavailable, use a compatible signed-in Codex CLI. Verify the archive with its matching checksum, extract it, then run `./yanxiaobei` or install for your account with `./install.sh --lang en`.
-
-On Mac, drag the entire app to `/Applications` or `~/Applications`, or use the folder chooser in the installer. To move it on the same volume, quit, move the whole app and reopen it there. For another volume, follow the [Mac migration guide](MACOS.md#english). For a manual upgrade, quit the old app and use the upgrade option in the new DMG. Back up home-built 0.2.12 apps first. The menu bar icon brings the pet back.
+- **macOS 13+** — Check your chip in About This Mac. Open the matching DMG or ZIP. Drag `BJUT YanXiaoBei.app` to `/Applications` or `~/Applications`, or choose a writable folder in the installer. Launch at login and visibility while Codex runs are separate settings. The menu bar icon brings the pet back. [Intel Mac support dates](https://help.openai.com/en/articles/20001756-end-of-intel-mac-support-for-chatgpt-and-codex)
+- **Moving or upgrading on Mac** — Quit the app, move the whole app on the same volume and reopen it. For another volume, follow the [Mac migration guide](MACOS.md#english). To upgrade manually, quit the old app, keep it in place and use the upgrade option in the new DMG. Back up home-built 0.2.12 apps first.
+- **Ubuntu 22.04 / 24.04 and Debian (x64 or ARM64)** — Use X11 or XWayland, Python 3 and a session that permits Electron’s sandbox. Without a desktop client, use a compatible signed-in Codex CLI. Verify and extract the archive. Run `./yanxiaobei` or install for your account with `./install.sh --lang en`.
 
 ## Updates
 
 > **Windows script users on 0.2.6 or 0.2.7** — Select **暂时忽略** (Not now). Do not click **立即更新** (Update now). Extract the [offline repair kit](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v0.3.3/bjut-yanxiaobei-repair-0.2.6-0.2.7-to-0.3.3.zip) outside the old folder. Keep the inner ZIP intact. Close the pet, run `Repair.cmd en` for English and select the old folder containing `VERSION.txt`, `Update.vbs` and `Uninstall.vbs`.
 
-On Windows 0.3.0–0.3.2, script editions 0.2.8–0.2.12 and installed Mac apps, choose **检查更新** (Check for updates). Confirm the target and select **立即更新** (Update now). Keep your settings. Once the app restarts, right-click the pet and choose **语言 / Language** → **English**. To switch from scripts to EXE or from x64 to native ARM64 on Windows 11 on Arm, quit the pet and run the matching Setup manually.
+| Current edition | How to upgrade |
+| --- | --- |
+| Windows scripts 0.2.8–0.2.12 or 0.3.0–0.3.2 | Choose **检查更新** (Check for updates) or run `Update.vbs`. Keep using `Start.vbs` after the update. To switch to EXE, keep your settings and run Setup. |
+| Windows EXE or installed Mac app, 0.3.0–0.3.2 or 0.3.0-rc.1 to rc.3 | Choose **检查更新** (Check for updates), confirm the version and select **立即更新** (Update now). Keep the app and its settings in place. |
+| Windows beta.3 or installed Mac beta.4 | Check for updates first. Upgrade manually if none is offered. |
+| Windows beta.1 or beta.2 | Close the pet and run Setup or extract the new portable ZIP into a fresh folder. |
+| Linux | Check the release page, quit the pet, verify the matching archive and extract it into a fresh folder. Run `./install.sh` or launch the new portable copy. |
 
-For Linux, check the release page, quit the pet, verify and extract the matching archive in a fresh directory, then run `./install.sh` again or launch the new portable copy.
+Windows updates keep the current architecture. To switch from x64 to native ARM64 on Windows 11 on Arm, quit the pet, keep your settings and run ARM64 Setup.
 
-Windows EXE and installed Mac release candidates rc.1–rc.3 can also check for the stable release. For Windows beta.3 and installed Mac beta.4, try checking first and upgrade manually if there is no offer. Windows beta.1 and beta.2 need a fresh Setup or a newly extracted portable ZIP. Windows updates keep your current architecture. To open the script updater directly, run `Update.vbs`. Updating in place keeps the script edition and its `Start.vbs` launcher.
+Windows and Mac show up to five distinct highlights, starting with fixes, additions and improvements. Stable builds offer newer stable releases only. Release candidates can also offer later candidates. If a portable folder still shows an old version, check **Run diagnostics**.
 
-Windows and Mac show up to five distinct highlights, starting with fixes, additions and improvements. Stable builds offer newer stable releases only. Release candidates can also offer later candidates. If a portable folder still has the old version in its name, use **Run diagnostics** to confirm the installed version.
+Review the version and summary before updating. Version 0.3.4 and 64% progress are examples. See the [latest stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest) for the available version.
 
-**Update prompt.** Review the new version and summary before choosing **Update now**. Version 0.3.4 and the 64% download progress below are examples. Check the [latest stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest) for the available version.
-
-**Download and verification.** Keep Codex running. You can cancel during the download. After verification, the pet restarts automatically. A portable copy stays portable.
+Keep Codex running. You can cancel the download. After verification, the pet restarts automatically. Portable copies stay portable.
 
 | Review the update | Download and verify |
 | :---: | :---: |
 | <a href="images/windows-update-en.png"><img src="images/windows-update-en.png" width="446" alt="Example update prompt showing the version, summary and Update now button"></a> | <a href="images/windows-download-en.png"><img src="images/windows-download-en.png" width="380" alt="Example download at 64% with a cancel button"></a> |
 
-Since 0.3.1, Windows and Mac try a second query if GitHub has not responded after 2.5 seconds. For failures, check diagnostics or visit [Releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). [Earlier update flow (in Chinese)](PREVIEW.md#检查更新与下载) · [rc.2 release notes](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)
+Windows and Mac try a second query if GitHub has not responded after 2.5 seconds. For failures, check diagnostics or visit [Releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). [Earlier update flow (in Chinese)](PREVIEW.md#检查更新与下载) · [rc.2 release notes](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)
 
 ## Removal
 
-- **Windows** — Close the pet and uninstall it through Settings → Apps. Keep personal settings if you still use another copy. Since 0.3.1, uninstalling the registered copy leaves other copies in place and does not restart an old pet. For portable use, turn off **Start with Codex**, wait three seconds and quit before removing the portable folder. For scripts, run `Uninstall.vbs`.
+**Windows** — Close the pet and go to **Settings → Apps → Installed apps → YanXiaoBei → Uninstall**. To remove a portable copy, turn off startup with Codex, wait three seconds and quit before deleting its folder. For scripts, run `Uninstall.vbs`.
 
-**Check the removal location.** The language switch is at the top of the uninstaller. Leave **Also delete settings shared with older copies** unchecked to keep your preferences.
-
-**Uninstall complete.** Check the message about your personal settings before you select **Finish**.
+Check the uninstall path. Settings are kept by default. Leave **Also delete settings shared with older copies** unchecked if you use another copy. Review the result and select **Finish**.
 
 | Review uninstall options | Settings retained |
 | :---: | :---: |
@@ -166,9 +157,11 @@ Since 0.3.1, Windows and Mac try a second query if GitHub has not responded afte
 
 ### Switching copies
 
-Uninstalling the registered Windows app removes its shortcuts and turns off its own startup entry. An entry that already points to a different copy stays in place. Launching another copy leaves the existing entry alone. From 0.3.2, right-click the target EXE and select **Start this copy with Codex** if a different copy owns startup. For scripts and older builds, turn startup off, wait at least three seconds and turn it on again from the desired copy.
+Since 0.3.1, uninstalling a Windows app removes only the registered copy, its shortcuts and its own startup entry. It leaves other startup entries alone and never restarts the old pet.
 
-- **macOS** — Use the uninstall action from the pet or the menu bar. You can keep your settings. Check your login items after switching back to an older copy.
+Opening another copy preserves the current startup entry. From 0.3.2, right-click the target EXE and select **Start this copy with Codex** when another copy owns startup. For scripts and older builds, turn startup off, wait at least three seconds and turn it on again on the desired copy.
+
+- **macOS** — Use the uninstall action from the pet or the menu bar. Settings are kept by default. Check your login items after switching back to an older copy.
 - **Linux** — Quit the pet and run `~/.local/share/BJUT-YanXiaoBei/uninstall.sh`. Personal settings are kept by default.
 - **Native artwork** — Switch pets in the host, then remove only `bjut-yanxiaobei` from its pets folder.
 
