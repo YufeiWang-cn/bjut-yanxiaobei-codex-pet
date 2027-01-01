@@ -1,14 +1,18 @@
+<p align="center">
+  <a href="../README.md">简体中文</a> · <strong>English</strong> ｜ <a href="#downloads"><strong>Download</strong></a> · <a href="BEGINNER.md#english">Setup</a> · <a href="#tasks-and-quota">Preview</a> · <a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/issues">Feedback</a>
+</p>
+
+<p align="center">
+  <a href="images/desktop-banner-en.png"><img src="images/desktop-banner-en.png" width="100%" alt="BJUT YanXiaoBei for Windows, macOS and Linux, with a separate native artwork pack. The Windows panel shows one running task, one completed task and remaining quota."></a>
+</p>
+
 # BJUT YanXiaoBei · Codex Pet
 
-[简体中文](../README.md) · **English**　|　[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [Getting started](BEGINNER.md#english) · [Troubleshooting](#troubleshooting)
+[Stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [Getting started](BEGINNER.md#english) · [Troubleshooting](#troubleshooting)
 
 See which Codex tasks are running, which need your approval and how much quota you have left, all from a corner of your desktop.
 
 **Since v0.3.3, the enhanced editions support English and Simplified Chinese.** Right-click the pet → [语言 / Language](#switch-languages) → **English** or **简体中文**. The change takes effect immediately and is saved for your next launch. The native artwork pack has no language menu.
-
-<p align="center">
-  <a href="images/hero-en.png"><img src="images/hero-en.png" alt="YanXiaoBei with one Codex task awaiting approval, one running, 82% left for 5H and 64% left for 7D"></a>
-</p>
 
 [Downloads](#downloads) · [Tasks and quota](#tasks-and-quota) · [Switch languages](#switch-languages) · [Diagnostics](#troubleshooting) · [Installation](#installation) · [Updates](#updates) · [Removal](#removal)
 
@@ -46,6 +50,12 @@ Drag the pet to move it. Right-click to show or hide either panel, adjust the sc
 macOS and Linux share the same task panel. [Windows layouts](images/windows-panel-en.png) · [Mac and Linux panel](images/macos-electron-en.png)
 
 The screenshots show the actual interface rendered off screen with sample tasks, quota, paths and diagnostic results. Select any image to open it at full size.
+
+**Earlier cover art** lists Windows and macOS and shows the Windows interface on the right. The enhanced edition has also supported Linux since v0.3.3.
+
+<p align="center">
+  <a href="images/hero-en.png"><img src="images/hero-en.png" alt="YanXiaoBei with one Codex task awaiting approval, one running, 82% left for 5H and 64% left for 7D"></a>
+</p>
 
 Select the triangle next to the task count to collapse or expand the list. Drag the character or the quota panel header to move it. **×** hides the panel. With a compatible desktop client, double-click the character to bring Codex to the front. If you only use the CLI, open the conversation in your terminal.
 

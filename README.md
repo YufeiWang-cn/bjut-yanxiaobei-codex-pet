@@ -1,14 +1,18 @@
+<p align="center">
+  <strong>简体中文</strong> · <a href="docs/README.en.md">English</a> ｜ <a href="#选择下载包"><strong>下&NoBreak;载&NoBreak;桌&NoBreak;宠</strong></a> · <a href="docs/BEGINNER.md">安&NoBreak;装&NoBreak;指&NoBreak;南</a> · <a href="#桌面上的燕小北">界&NoBreak;面&NoBreak;展&NoBreak;示</a> · <a href="https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/issues">问&NoBreak;题&NoBreak;反&NoBreak;馈</a>
+</p>
+
+<p align="center">
+  <a href="docs/images/desktop-banner-zh.png"><img src="docs/images/desktop-banner-zh.png" width="100%" alt="BJUT 燕小北支持 Windows、macOS 和 Linux，另有原生素材包。右侧 Windows 界面显示一项执行中任务、一项已完成任务和剩余额度。"></a>
+</p>
+
 # BJUT 燕小北 · Codex Pet
 
-**简体中文** · [English](docs/README.en.md)　｜　[下载正式版 v0.3.3](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [安装指南](docs/BEGINNER.md) · [常见问题](docs/FAQ.md)
+[下载正式版 v0.3.3](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.3) · [安装指南](docs/BEGINNER.md) · [常见问题](docs/FAQ.md)
 
 写代码时看一眼桌角，就知道哪个任务在跑、哪个在等你确认，还剩多少额度。
 
 **从 v0.3.3 起，增强版支持简体中文和英文。** 右键角色 → [语言 / Language](#切换语言) → **简体中文** 或 **English**。切换立即生效，下次启动会记住选择。原生素材包没有独立菜单。
-
-<p align="center">
-  <a href="docs/images/hero.png"><img src="docs/images/hero.png" alt="燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度"></a>
-</p>
 
 [选择下载包](#选择下载包) · [桌面效果](#桌面上的燕小北) · [切换语言](#切换语言) · [运行诊断](#右键菜单与运行诊断) · [安装](#安装和迁移) · [更新](#检查更新) · [卸载](#卸载和切换版本)
 
@@ -68,6 +72,12 @@ Windows 的更新沿用当前程序架构。在 Windows 11 ARM64 上从 x64 换�
 macOS 和 Linux 共用同一套任务面板。[Windows 显示模式](docs/PREVIEW.md#windows-独立增强版) · [Mac 任务面板](docs/PREVIEW.md#macos-任务活动)
 
 本页截图由实际界面离屏渲染，任务、额度、路径和检测结果均为示例。点击图片可查看原图。
+
+**旧版封面**列出了 Windows 和 macOS，右侧展示的是 Windows 界面。自 v0.3.3 起，增强版也支持 Linux。
+
+<p align="center">
+  <a href="docs/images/hero.png"><img src="docs/images/hero.png" alt="燕小北在桌面显示 Codex 的待确认任务、执行中任务和两行剩余额度"></a>
+</p>
 
 点任务摘要右侧的小三角可展开或收起列表。拖动角色或额度气泡标题就能换位置。点额度气泡右上角的 **×** 只会隐藏气泡，右键可以再打开。想让桌面更清爽，可以把两块面板都隐藏。
 

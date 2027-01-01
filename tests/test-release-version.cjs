@@ -104,8 +104,8 @@ test('stable rehearsal updates every channel together, preserves layout and hist
 
 test('both READMEs show the same localized scenes, in the right sections, with full-size links', () => {
   const sections = [
-    ['', '', ['hero']],
-    ['桌面上的燕小北', 'Tasks and quota', ['windows-pro']],
+    ['', '', ['desktop-banner']],
+    ['桌面上的燕小北', 'Tasks and quota', ['hero', 'windows-pro']],
     ['切换语言', 'Switch languages', ['windows-context', 'windows-language']],
     ['右键菜单与运行诊断', 'Troubleshooting', ['windows-diagnostics']],
     ['安装和迁移', 'Installation', ['windows-install', 'windows-migrate', 'windows-installed']],
@@ -118,7 +118,25 @@ test('both READMEs show the same localized scenes, in the right sections, with f
   ]) {
     const page = fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
     const prefix = language === 'zh' ? 'docs/' : '';
-    assert(page.includes('](' + translation + ')'), file);
+    const zh = language === 'zh';
+    const [nav, banner, heading] = page.split('\n\n');
+    assert(nav.startsWith('<p align="center">') && nav.endsWith('</p>'), file);
+    const languages = zh
+      ? '<strong>简体中文</strong> · <a href="' + translation + '">English</a>'
+      : '<a href="' + translation + '">简体中文</a> · <strong>English</strong>';
+    assert(nav.includes(languages + ' ｜ '), file);
+    // Word joiners keep each Chinese action together on narrow screens.
+    const actions = [...nav.replaceAll('&NoBreak;', '').matchAll(/<a href="([^"]+)">(.+?)<\/a>/g)].slice(1).map(m => m.slice(1));
+    assert.deepEqual(actions, [
+      zh ? ['#选择下载包', '<strong>下载桌宠</strong>'] : ['#downloads', '<strong>Download</strong>'],
+      zh ? ['docs/BEGINNER.md', '安装指南'] : ['BEGINNER.md#english', 'Setup'],
+      zh ? ['#桌面上的燕小北', '界面展示'] : ['#tasks-and-quota', 'Preview'],
+      ['https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/issues', zh ? '问题反馈' : 'Feedback'],
+    ], file);
+    const cover = prefix + 'images/desktop-banner-' + language + '.png';
+    assert(banner.includes('<img src="' + cover + '" width="100%"') && heading.startsWith('# BJUT '), file);
+    const png = fs.readFileSync(path.resolve(root, path.dirname(file), cover));
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [2080, 1052], cover);
     assert(!page.includes(language === 'zh' ? '-en.png' : '-zh.png'), file);
     const blocks = page.split(/^## /m);
     const expected = [];
@@ -127,7 +145,7 @@ test('both READMEs show the same localized scenes, in the right sections, with f
       const section = title ? blocks.find(block => block.startsWith(title + '\n')) : blocks[0];
       assert(section, file + ' missing ' + title);
       const visible = section.replace(/<!--[\s\S]*?-->|<details\b[^>]*>[\s\S]*?<\/details>/gi, '');
-      if (scenes.length > 1) {
+      if (scenes.length > 1 && chinese !== '桌面上的燕小北') {
         const row = visible.split('\n').find(line => line.startsWith('| ') && line.includes('<img '));
         assert.equal(row?.match(/<img /g)?.length, scenes.length, file + ' expected a single row in ' + title);
       }
