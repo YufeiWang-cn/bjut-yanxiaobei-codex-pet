@@ -166,7 +166,7 @@ Finder 启动不会完整继承终端 PATH，程序会尝试常见 Homebrew / �
 
 ## 6. 日常操作
 
-<img src="images/macos-electron-preview.png" width="410" alt="Mac 任务活动、额度和重置时间示例">
+<a href="images/macos-electron-zh.png"><img src="images/macos-electron-zh.png" width="410" alt="Mac 任务活动、额度和重置时间示例"></a>
 
 图中使用 Mac 界面代码和示例数据渲染。更多示例见[界面图解](PREVIEW.md)。
 
@@ -237,6 +237,8 @@ Mac 只识别 Codex 桌面日志，并从 app-server 返回的近期本机根任
 反馈提供系统、芯片、Codex 版本、复现步骤和脱敏错误，不要上传原始会话、任务缓存、私人路径或令牌。维护检查方法见 [架构说明](ARCHITECTURE.md) 的“测试与预览”部分。
 
 ## English
+
+<a href="images/macos-electron-en.png"><img src="images/macos-electron-en.png" width="410" alt="Mac task activity, remaining quota and reset timers with sample data"></a>
 
 Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Open the menu bar icon to show the pet if it is hidden. Choose the installed Codex.app or ChatGPT.app and a trusted CLI executable. If no desktop client is selected, following an independent CLI shows the pet while that CLI runs and hides it on exit. The installed app can launch at login. Local settings are in mac-settings.json under ~/Library/Application Support/BJUT-YanXiaoBei. Quit before moving the complete app and reopen it in its new location to confirm the registration. Do not disable Gatekeeper.
 

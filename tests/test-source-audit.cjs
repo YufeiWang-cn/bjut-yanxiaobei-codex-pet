@@ -17,7 +17,7 @@ test('credential pattern findings do not depend on real credentials', () => {
   assert.equal(secretLike('auth.json contains account data; do not upload it.'),false);
 });
 test('local link checks include Markdown links and HTML assets', () => {
-  assert.deepEqual(localTargets('[guide](docs/BEGINNER.md) ![pet](docs/images/hero.png) <img src="image.png"> <link href="style.css">'),['docs/BEGINNER.md','docs/images/hero.png','image.png','style.css']);
+  assert.deepEqual(localTargets('[guide](docs/BEGINNER.md) ![pet](docs/images/desktop-banner-zh.png) <img src="image.png"> <link href="style.css">'),['docs/BEGINNER.md','docs/images/desktop-banner-zh.png','image.png','style.css']);
 });
 test('local link checks skip external links, fragments and code samples', () => {
   assert.deepEqual(localTargets('[web](https://example.com) [part](#part) `[code](missing.md)`\n```md\n[example](also-missing.md)\n```\n'),[]);

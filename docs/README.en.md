@@ -47,7 +47,7 @@ macOS and Linux share the same task panel. [Windows layouts](images/windows-pane
 
 Screenshots use sample data. Select an image to enlarge it.
 
-Drag the pet or the quota panel header to move it. Select the triangle next to the task count to expand or collapse the list. **×** hides the quota panel. Right-click the pet to show it again.
+Drag the pet or the quota panel header to move it. Select the triangle next to the task count to [expand the task list](images/windows-expanded-en.png) or collapse it. **×** hides the quota panel. Right-click the pet to show it again.
 
 - **5H / 7D** show remaining quota and time to reset. Pro 100, 200 and 500 use the limits reported for your account.
 - **Reset ×N** shows available resets. It cannot redeem one. `--` means unknown. `×0` means none remain.
@@ -55,8 +55,8 @@ Drag the pet or the quota panel header to move it. Select the triangle next to t
 
 ### Choose what stays on the desktop
 
-- **Quota only.** Collapse the task list to keep the task count, quota and reset times in view.
-- **Pet only.** Hide both panels to keep just the animated character. Right-click the pet to show either panel again.
+- **[Quota only](images/windows-compact-en.png).** Collapse the task list to keep the task count, quota and reset times in view.
+- **[Pet only](images/windows-pet-only-en.png).** Hide both panels to keep just the animated character. Right-click the pet to show either panel again.
 - **Weekly-only Pro plans.** The 5H row explains that usage counts toward the weekly limit. In this example, 23% of the weekly quota remains.
 
 <p align="center">

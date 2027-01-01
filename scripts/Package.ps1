@@ -82,7 +82,7 @@ Invoke-YxbBuild $repoRoot $version 'legacy' $OutputDirectory {
     $repository = Get-SourceFiles @('codex-native','windows-companion','windows-exe','macos-companion','shared','.github','docs','scripts','tests') @('README.md','CHANGELOG.md','LICENSE.md','.gitignore','.gitattributes','VERSION.txt','START-HERE.html')
     Write-ReleaseZip 'bjut-yanxiaobei-codex-pet' $repository
 
-    $native = @(Get-SourceFiles @('codex-native','docs') @('LICENSE.md','scripts/Install-CodexPet.ps1','scripts/Uninstall-CodexPet.ps1','scripts/Uninstall-CodexPet.command','VERSION.txt','START-HERE.html')) | Where-Object { $_.Relative -notlike 'docs/releases/*' }
+    $native = @(Get-SourceFiles @('codex-native','docs') @('LICENSE.md','CHANGELOG.md','scripts/Install-CodexPet.ps1','scripts/Uninstall-CodexPet.ps1','scripts/Uninstall-CodexPet.command','VERSION.txt','START-HERE.html')) | Where-Object { $_.Relative -notlike 'docs/releases/*' }
     $native += [pscustomobject]@{ Source=(Join-Path $repoRoot 'docs\releases\native.md'); Relative='README.md' }
     Write-ReleaseZip 'bjut-yanxiaobei-native' $native
 

@@ -30,26 +30,26 @@ Windows 面板和菜单由实际 WPF 控件离屏渲染，任务、额度和重�
 
 | 紧凑模式 | 展开任务活动 | 纯桌宠 |
 | --- | --- | --- |
-| ![紧凑模式](images/windows-compact.png) | ![任务活动](images/windows-expanded.png) | ![纯桌宠](images/windows-pet-only.png) |
+| ![紧凑模式](images/windows-compact-zh.png) | ![任务活动](images/windows-expanded-zh.png) | ![纯桌宠](images/windows-pet-only-zh.png) |
 
-两块面板可分别收起；完整窗口逻辑尺寸为 344 × 344，紧凑模式为 344 × 180，纯桌宠模式为 128 × 180。图像以 2 倍像素密度渲染，实际屏幕大小取决于 Windows 缩放设置。
+两块面板可分别收起；完整窗口逻辑尺寸为 344 × 344，紧凑模式为 344 × 180，纯桌宠模式为 128 × 180。上表以 3 倍像素密度渲染，实际屏幕大小取决于 Windows 缩放设置。
 
 ### Pro 仅有周额度时
 
-![Pro 100 单周额度提示卡，示例数据](images/windows-pro.png)
+![Pro 100 单周额度提示卡，示例数据](images/windows-pro-zh.png)
 
 从 0.2.10 起，Windows 和 macOS 在确认 Pro 账号只有周额度时显示这条提示。∞ 只对应 5H，用量仍计入 7D。周额度用完后，7D 会显示 0% 剩余。
 
 ## macOS 任务活动
 
-<img src="images/macos-electron-preview.png" width="410" alt="Mac 界面示例，两项 Codex 任务并行执行">
+<a href="images/macos-electron-zh.png"><img src="images/macos-electron-zh.png" width="410" alt="Mac 界面示例，两项 Codex 任务并行执行"></a>
 
 这里用 Mac 应用的界面代码在本地浏览器中渲染示例任务。菜单栏图标可找回桌宠。登录启动控制登录系统时是否运行，跟随 Codex 显示控制它何时可见。[Mac 安装与使用](MACOS.md)
 
 ## 右键菜单与运行诊断
 
 <p align="center">
-  <a href="images/windows-diagnostics.png"><img src="images/windows-diagnostics.png" width="640" alt="运行诊断列出八项运行状态，底部可以重新检测"></a>
+  <a href="images/windows-diagnostics-zh.png"><img src="images/windows-diagnostics-zh.png" width="640" alt="运行诊断列出各项检查结果，底部可以重新检测"></a>
 </p>
 
 - **一直空闲**时，先确认 Codex 正在运行，再核对数据桥和任务信号。可在 Codex 开一个新任务，点“重新检测”观察变化。
@@ -119,6 +119,6 @@ Windows 面板和菜单由实际 WPF 控件离屏渲染，任务、额度和重�
 
 ## 生成基础预览
 
-在 Windows 仓库根目录运行 `.\scripts\Render-Previews.ps1 -OutputDirectory .test-output/preview`，可用示例数据生成基础封面和四种桌宠布局。这里的封面文案与示例任务另有调整。菜单、诊断、安装、更新、卸载和 Mac 界面图需要分别渲染。
+在 Windows 仓库根目录运行 `.\scripts\Render-Previews.ps1 -OutputDirectory .test-output/preview`，用示例数据离屏渲染紧凑、展开、仅角色和 Pro 周额度四种布局。加 `-Language en` 可生成英文预览。默认输出到 `.test-output/preview`，不会覆盖文档配图。宣传图、菜单、诊断、安装、更新、卸载和 Mac 界面图单独制作。
 
 维护者重建动图时，可在安装 Pillow 的 Python 环境运行 `python scripts/Render-Animations.py`；它会生成增强版与原生版两套时序预览。

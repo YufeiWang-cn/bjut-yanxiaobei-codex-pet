@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { audit } = require('../scripts/Audit-Source.cjs');
+const { audit, localTargets } = require('../scripts/Audit-Source.cjs');
 const { prepare } = require('../scripts/Set-ReleaseVersion.cjs');
 const root = path.resolve(__dirname, '..');
 const inspect = dir => audit(dir, { syntax: false });
@@ -168,5 +168,33 @@ test('both READMEs show the same localized scenes, in the right sections, with f
     }
     const shown = [...page.matchAll(/<img\b[^>]*\bsrc="([^"]+)"|!\[[^\]]*\]\(([^)]+)\)/g)].map(m => m[1] || m[2]);
     assert.deepEqual(shown, expected, file + ' has unmatched or duplicated images');
+  }
+});
+
+test('the Windows package guide and gallery resolve to current localized assets', () => {
+  const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+  const [chinese, english] = read('docs/releases/windows.md').split(/^## English\s*$/m);
+  for (const [guide, language, file] of [[chinese, 'zh', 'README.md'], [english, 'en', 'docs/README.en.md']]) {
+    const asset = 'docs/images/desktop-banner-' + language + '.png';
+    assert(guide.includes('/blob/main/' + asset + ')'), asset);
+    assert(guide.includes('`' + asset + '`'), 'offline path in packaged README: ' + asset);
+    assert(fs.existsSync(path.join(root, asset)), asset);
+    const page = read(file);
+    for (const layout of ['compact', 'expanded', 'pet-only']) {
+      assert(page.includes('images/windows-' + layout + '-' + language + '.png)'), layout);
+    }
+  }
+
+  const links = new Set();
+  const guides = fs.readdirSync(path.join(root, 'docs'), { recursive: true })
+    .filter(name => name.endsWith('.md')).map(name => path.join('docs', name));
+  for (const file of ['README.md', ...guides]) {
+    for (const target of localTargets(read(file))) {
+      links.add(path.resolve(root, path.dirname(file), target.split('#')[0]));
+    }
+  }
+  const images = path.join(root, 'docs/images');
+  for (const name of fs.readdirSync(images).filter(name => name.endsWith('.png'))) {
+    assert(links.has(path.join(images, name)), 'unused gallery image: ' + name);
   }
 });

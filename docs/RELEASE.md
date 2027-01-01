@@ -42,7 +42,7 @@ node scripts/Set-ReleaseVersion.cjs 0.3.4 --next-patch # 只在正式版副本�
 
 ### Windows 本地构建
 
-在项目根目录执行。前两条命令分别生成 x64 和 ARM64 的 Windows 安装包、便携包、解包目录和独立校验清单。每种架构都要在对应 Windows 上验证，跨架构构建只验证文件，详见 [Windows 构建指南](../windows-exe/README.md#构建和验证)。第三条生成兼容包、源码包、旧版修复包和对应的校验清单。
+在项目根目录执行。前两条命令分别生成 x64 和 ARM64 的 Windows 安装包、便携包、解包目录和独立校验清单。每种架构都要在对应 Windows 上验证，跨架构构建只验证文件，详见 [Windows 构建指南](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/windows-exe/README.md#构建和验证)。第三条生成兼容包、源码包、旧版修复包和对应的校验清单。
 
 ```powershell
 pwsh -NoProfile -STA -File scripts/Build-WindowsExe.ps1

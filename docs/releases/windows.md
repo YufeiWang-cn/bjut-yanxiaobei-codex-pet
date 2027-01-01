@@ -31,7 +31,7 @@
 
 双击燕小北恢复已有 Codex 窗口；点击具体活动跳到对应任务。“重置 ×N”只是次数显示，不会消耗重置。数据由本机 app-server 和日志提供，客户端更新可能影响兼容性，数据以官方客户端为准。
 
-界面效果见 `docs/images/hero.png`（示例数据）。
+[查看中文宣传图](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/images/desktop-banner-zh.png) · 离线打开 `docs/images/desktop-banner-zh.png`。任务和额度为示例数据。
 
 新安装首次启动会注册当前用户的 Windows 跟随观察器；右键可关闭或重新开启，手动关闭后不会被下次启动重置。移动目录或卸载前先关闭该选项。
 
@@ -42,3 +42,5 @@
 ## English
 
 Right-click the pet → 语言 / Language → English. Your selection is saved. To switch back, choose 简体中文. Open Codex, install Node.js 22 or later, extract everything and start windows-companion/Start.vbs. Use Update.vbs for script updates or Uninstall.vbs to remove this copy. Keep settings when switching to the Windows EXE. See START-HERE.html for diagnostics, safe upgrades from 0.2.6 or 0.2.7 and removal.
+
+[View the English preview](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/blob/main/docs/images/desktop-banner-en.png) or open `docs/images/desktop-banner-en.png` offline. Tasks and quota use sample data.
