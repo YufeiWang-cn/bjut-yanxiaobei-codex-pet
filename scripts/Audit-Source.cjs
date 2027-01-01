@@ -125,7 +125,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
     for (const file of ['scripts/Sync-Bridge.cjs','scripts/Build-Output.ps1','tests/test-build-output.ps1','scripts/Assemble-Release.cjs','scripts/Set-ReleaseVersion.cjs','scripts/Render-ReleaseDocs.cjs',
       'tests/test-release-version.cjs','tests/test-release-assets.cjs','tests/Test-LegacyUpgrade.ps1',
       'tests/test-windows-signing.ps1','docs/RELEASE.md',
-      '.github/workflows/windows-build.yml','.github/workflows/macos-build.yml']) {
+      '.github/workflows/windows-build.yml','.github/workflows/macos-build.yml','.github/workflows/linux-build.yml']) {
       if (!texts.has(file)) fail(file, 'missing release tool, documentation or test');
     }
     for (const file of ['scripts/Build-WindowsSetup.ps1', 'scripts/WindowsExeVersion.ps1', 'tests/Test-WindowsSetup.ps1', 'tests/Test-ExeMigration.ps1',
@@ -157,7 +157,7 @@ function audit(root, { syntax = true, complete = true } = {}) {
     const repairLink = releases+'download/v'+published+'/'+repairName;
     const downloads = new Set();
     try {
-      for (const asset of require('./Assemble-Release.cjs').names(published).all) {
+      for (const asset of require('./Assemble-Release.cjs').releasePlan(published).all) {
         downloads.add('download/v'+published+'/'+asset);
         if (development) downloads.add('latest/download/'+asset);
       }

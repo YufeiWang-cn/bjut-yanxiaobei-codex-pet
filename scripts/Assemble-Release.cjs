@@ -1,14 +1,14 @@
 'use strict';
 // Assemble only existing build products. No git, network or signing side effects.
 // --version X.Y.Z[-rc.N] --windows DIR --arm64 DIR --x64 DIR [--legacy DIR] --out NEW_DIR
-// Optional: --windows-arm64 DIR and/or both --linux-arm64 DIR --linux-x64 DIR
+// For v0.3.3 and later, also supply: --windows-arm64 DIR and/or both --linux-arm64 DIR --linux-x64 DIR
 // --version X.Y.Z[-rc.N] --verify DIR
 const fs = require('node:fs');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 const { createHash } = require('node:crypto');
 const { crc32, inflateRawSync } = require('node:zlib');
-const { parse } = require('../macos-companion/lib/version.cjs');
+const { parse, compare } = require('../macos-companion/lib/version.cjs');
 
 const sums = 'SHA256SUMS.txt';
 const architectures = ['arm64', 'x64'];
@@ -230,9 +230,18 @@ function inspectPackages(dir, version, plan, hashes) {
   });
 }
 
+// Historical builds may predate native Windows ARM64 and Linux artifacts.
+function releasePlan(version, files = []) {
+  const full = compare(version, '0.3.3') >= 0;
+  return names(version, {
+    arm: full || files.some(n => n.includes('-win-arm64')),
+    linux: full || files.some(n => n.startsWith('bjut-yanxiaobei-linux-'))
+  });
+}
+
 async function verify(version, dir) {
   const files = fs.readdirSync(dir);
-  const plan = names(version,{arm:files.some(n=>n.includes('-win-arm64')),linux:files.some(n=>n.startsWith('bjut-yanxiaobei-linux-'))});
+  const plan = releasePlan(version, files);
   check(files.length === plan.all.length && plan.all.every(f => files.includes(f)),
     'Expected exactly ' + plan.all.length + ' release files for ' + version);
   const hashes = manifest(dir, plan.payloads);
@@ -304,4 +313,4 @@ if (require.main === module) {
     console.log('PASS ' + values.version + ': ' + count + ' release files and all checksums verified.');
   })().catch(error => { console.error(error.message); process.exitCode = 1; });
 }
-module.exports = { verify, assemble, names, inspectLinux };
+module.exports = { verify, assemble, names, releasePlan, inspectLinux };

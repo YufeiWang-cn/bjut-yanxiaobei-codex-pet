@@ -88,6 +88,17 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bjut-yanxiaobei-legacy-${{ env.VERSION }}
+          path: |
+            .test-output/archives/*.zip
+            .test-output/archives/SHA256SUMS.txt
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   windows-arm64:
     # Historical EXE and script migrations stay on the x64 job with the published packages.
     runs-on: windows-11-arm

@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { crc32, deflateRawSync } = require('node:zlib');
+const { crc32, deflateRawSync, gzipSync } = require('node:zlib');
 const { verify, assemble, names } = require('../scripts/Assemble-Release.cjs');
 
 const stable = fs.readFileSync(path.resolve(__dirname, '../VERSION.txt'), 'utf8').trim();
@@ -48,6 +48,35 @@ function zip(files) {
   return Buffer.concat([...members, directory, end]);
 }
 
+// Minimal USTAR members with executable modes and the same paths used by the Linux build.
+function linuxArchive(root, version, arch, bridge) {
+  const elf = Buffer.alloc(64);
+  elf.writeUInt32LE(0x464c457f);
+  elf.set([2, 1, 1], 4);
+  elf.writeUInt16LE(arch === 'arm64' ? 183 : 62, 18);
+  const blocks = [];
+  for (const [member, content] of Object.entries({
+    'yanxiaobei': elf,
+    'resources/app/package.json': JSON.stringify({ name: 'bjut-yanxiaobei-linux', version }),
+    'resources/runtime/quota-bridge.js': bridge,
+    'install.sh': '#!/bin/sh\n', 'uninstall.sh': '#!/bin/sh\n', 'manage.py': 'pass\n'
+  })) {
+    const data = Buffer.from(content);
+    const header = Buffer.alloc(512);
+    header.write(root + '/' + member);
+    header.write('0000755\0' + '0000000\0' + '0000000\0', 100);
+    header.write(data.length.toString(8).padStart(11, '0'), 124);
+    header.write('00000000000', 136);
+    header.fill(32, 148, 156);
+    header.write('0', 156);
+    header.write('ustar\0' + '00', 257);
+    const checksum = header.reduce((sum, byte) => sum + byte, 0);
+    header.write(checksum.toString(8).padStart(6, '0') + '\0 ', 148);
+    blocks.push(header, data, Buffer.alloc((512 - data.length % 512) % 512));
+  }
+  return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
 function example(t, version = '0.3.0-rc.3', broken = {}) {
   const parent = path.resolve(__dirname, '../.test-output');
   fs.mkdirSync(parent, { recursive: true });
@@ -56,21 +85,38 @@ function example(t, version = '0.3.0-rc.3', broken = {}) {
   const files = { version, out: path.join(dir, 'release') };
   const make = key => { files[key] = path.join(dir, key); fs.mkdirSync(files[key]); };
   const bridge = "const BRIDGE_VERSION = '" + version + "';";
-  make('windows');
-  const win = 'YanXiaoBei-' + version + '-win-x64';
-  const portable = zip({
-    [win + '/VERSION.txt']: broken.portable || version,
-    [win + '/runtime/quota-bridge.js']: bridge,
-    [win + '/runtime/node.exe']: 'node',
-    [win + '/YanXiaoBei.exe']: 'app'
-  });
-  const length = Buffer.alloc(4);
-  length.writeUInt32LE(portable.length);
-  const installer = Buffer.concat([Buffer.from('MZ'), Buffer.from(sha(broken.setup || portable), 'utf16le'), length, portable]);
-  if (broken.payload) installer[installer.length - 1] ^= 1;
-  put(files.windows, win + '.zip', portable);
-  put(files.windows, win + '-Setup.exe', installer);
-  setSums(files.windows, [win + '.zip', win + '-Setup.exe']);
+  for (const arch of version === stable ? ['x64', 'arm64'] : ['x64']) {
+    const key = arch === 'arm64' ? 'windows-arm64' : 'windows';
+    make(key);
+    const win = 'YanXiaoBei-' + version + '-win-' + arch;
+    const portable = zip({
+      [win + '/VERSION.txt']: broken.portable || version,
+      [win + '/runtime/quota-bridge.js']: bridge,
+      [win + '/runtime/node.exe']: 'node',
+      [win + '/YanXiaoBei.exe']: 'app'
+    });
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(portable.length);
+    const pe = Buffer.alloc(70);
+    pe.write('MZ');
+    pe.writeUInt32LE(64, 60);
+    pe.write('PE', 64);
+    pe.writeUInt16LE(arch === 'arm64' ? 0xaa64 : 0x8664, 68);
+    const installer = Buffer.concat([pe, Buffer.from(sha(broken.setup || portable), 'utf16le'), length, portable]);
+    if (broken.payload) installer[installer.length - 1] ^= 1;
+    put(files[key], win + '.zip', portable);
+    put(files[key], win + '-Setup.exe', installer);
+    setSums(files[key], [win + '.zip', win + '-Setup.exe']);
+  }
+  if (version === stable) {
+    for (const arch of ['x64', 'arm64']) {
+      const key = 'linux-' + arch, root = 'bjut-yanxiaobei-linux-' + version + '-' + arch;
+      const name = root + '.tar.gz';
+      make(key);
+      put(files[key], name, linuxArchive(root, version, broken.linuxArch || arch, bridge));
+      setSums(files[key], [name], name + '.sha256');
+    }
+  }
   for (const arch of ['x64', 'arm64']) {
     make(arch);
     const dir = files[arch], name = 'bjut-yanxiaobei-macos-' + version + '-' + arch;
@@ -115,7 +161,7 @@ function example(t, version = '0.3.0-rc.3', broken = {}) {
   return files;
 }
 
-for (const [version, count] of [['0.3.0-rc.3', 9], [stable, 14]]) {
+for (const [version, count, sidecars] of [['0.3.0-rc.3', 9, 2], ['0.3.2', 14, 2], [stable, 20, 4]]) {
   test(version + ' produces the exact release, verifies all hashes and leaves original builds intact', async t => {
     const opts = example(t, version);
     const original = read(opts.windows, sums);
@@ -123,9 +169,9 @@ for (const [version, count] of [['0.3.0-rc.3', 9], [stable, 14]]) {
     assert.deepEqual(read(opts.windows, sums), original);
     const names = fs.readdirSync(opts.out);
     assert.equal(names.length, count);
-    assert.equal(names.filter(n => n.endsWith('.sha256')).length, 2);
+    assert.equal(names.filter(n => n.endsWith('.sha256')).length, sidecars);
     const manifest = read(opts.out, sums).toString().trimEnd().split('\n');
-    assert.equal(manifest.length, count - 3);
+    assert.equal(manifest.length, count - sidecars - 1);
     for (const row of manifest) {
       const [, digest, name] = /^([0-9A-F]{64})  ([\w.-]+)$/.exec(row);
       assert.equal(sha(read(opts.out, name)), digest);
@@ -178,17 +224,29 @@ test('reject changes to Mac ZIPs, sidecar contents and the final manifest', asyn
 for (const [issue, expected] of [
   ['setup', /Setup was not built/], ['portable', /Windows application/],
   ['payload', /Setup was not built/], ['dmg', /Invalid DMG trailer/],
-  ['arch', /Mac ZIP architecture/], ['mac', /Mac ZIP version/],
+  ['linuxArch', /Wrong Linux architecture/], ['arch', /Mac ZIP architecture/], ['mac', /Mac ZIP version/],
   ['legacy', /Stale package/], ['target', /Wrong repair target/],
   ['guide', /Wrong repair target/], ['url', /Wrong repair target/], ['updater', /Wrong repair target/],
   ['pin', /Repair payload/], ['inner', /Repair payload/]
 ]) {
   test('a fresh outer checksum cannot hide mismatched ' + issue, async t => {
-    const opts = example(t, stable, { [issue]: issue === 'arch' ? 'x64' : '0.2.12' });
+    const opts = example(t, stable, { [issue]: ['arch', 'linuxArch'].includes(issue) ? 'x64' : '0.2.12' });
     await assert.rejects(assemble(opts), expected);
     assert(!fs.existsSync(opts.out));
   });
 }
+
+test('a current stable release cannot lose a complete platform group',async t=>{
+  const opts = example(t, stable);
+  await assert.rejects(assemble({ ...opts, 'windows-arm64': undefined }), /exactly 20/);
+  await assert.rejects(assemble({ ...opts, 'linux-x64': undefined, 'linux-arm64': undefined }), /exactly 20/);
+  assert(!fs.existsSync(opts.out));
+  for (const extra of [{arm:true},{linux:true},{}]) {
+    const dir=fs.mkdtempSync(path.join(path.dirname(opts.windows),'partial-'));
+    for (const name of names(stable,extra).all) put(dir,name,'');
+    await assert.rejects(verify(stable,dir), /exactly 20/);
+  }
+});
 
 test('Windows ARM64 and Linux artifacts are distinct and never replace the stable compatibility set',async t=>{
   const plan=names(stable,{arm:true,linux:true});
@@ -197,7 +255,7 @@ test('Windows ARM64 and Linux artifacts are distinct and never replace the stabl
   assert.deepEqual(plan.legacy,names(stable).legacy);
   assert.equal(names('0.3.3-rc.1',{arm:true,linux:true}).all.length,15);
   const options=example(t,stable);
-  await assert.rejects(assemble({...options,'linux-x64':options.x64}),/both Linux/);
+  await assert.rejects(assemble({...options,'linux-arm64':undefined}),/both Linux/);
   const arm=path.join(path.dirname(options.windows),'win-arm');
   fs.mkdirSync(arm);
   for(const name of plan.armWindows)put(arm,name,read(options.windows,name.replace('-arm64','-x64')));

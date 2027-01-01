@@ -83,10 +83,17 @@ test('stable rehearsal updates every channel together, preserves layout and hist
     }
     for (const file of ['README.md', 'docs/README.en.md', 'START-HERE.html', 'docs/INSTALL.md', 'docs/MACOS.md']) {
       const current = read(file);
-      assert.doesNotMatch(current, /尚未发布|（开发中）|下载链接指向/);
+      assert.doesNotMatch(current, /尚未发布|（开发中）|下载链接指向|development build|开发版|blob\/develop\/v/);
       assert(current.includes('/releases/download/v' + version + '/'), file);
       assert(current.includes('bjut-yanxiaobei-macos-' + version + '-arm64.dmg') ||
         current.includes('YanXiaoBei-' + version + '-win-x64-Setup.exe'), file);
+    }
+    const plan = require('../scripts/Assemble-Release.cjs').releasePlan(version);
+    for (const file of ['README.md', 'docs/README.en.md']) {
+      const current = read(file);
+      for (const asset of [...plan.windows, ...plan.armWindows, ...plan.linux, ...plan.linux.map(f => f+'.sha256')]) {
+        assert(current.includes('/releases/download/v' + version + '/' + asset + ')'), file + ': ' + asset);
+      }
     }
     prepare(copy, version, '--release');
     assert.deepEqual(inspect(copy).files, staged.files);

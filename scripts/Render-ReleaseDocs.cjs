@@ -29,7 +29,7 @@ function renderReleaseDocs(root, from, to) {
       .replace(/https:\/\/github\.com\/YufeiWang-cn\/bjut-yanxiaobei-codex-pet\/releases\/latest\/download\//g,
         'https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/download/v' + published + '/');
     // Match complete tag URLs, never a prefix of e.g. v0.3.0-rc.2.
-    for (const prefix of ['/releases/tag/v', '/releases/download/v']) {
+    for (const prefix of ['/releases/tag/v', '/releases/download/v', '/blob/v']) {
       const suffix = prefix.endsWith('tag/v') ? ')' : '/';
       text = text.replaceAll(prefix + published + suffix, prefix + to + suffix);
     }
@@ -39,7 +39,7 @@ function renderReleaseDocs(root, from, to) {
       text = text.replaceAll(prefix + published, prefix + to);
     }
     for (const version of new Set([published, from])) {
-      for (const prefix of ['YanXiaoBei-', 'bjut-yanxiaobei-macos-', 'bjut-yanxiaobei-repair-0.2.6-0.2.7-to-']) {
+      for (const prefix of ['YanXiaoBei-', 'bjut-yanxiaobei-macos-', 'bjut-yanxiaobei-linux-', 'bjut-yanxiaobei-repair-0.2.6-0.2.7-to-']) {
         for (const suffix of ['-win-x64', '-win-arm64', '-arm64', '-x64', '.zip']) {
           text = text.replaceAll(prefix + version + suffix, prefix + to + suffix);
         }
