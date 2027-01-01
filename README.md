@@ -65,15 +65,9 @@ Windows 的更新沿用当前程序架构。在 Windows 11 ARM64 上从 x64 换�
 | :---: | :---: | :---: | :---: | :---: |
 | ![空闲](docs/animations/idle.gif) | ![思考](docs/animations/running.gif) | ![等待确认](docs/animations/waiting.gif) | ![完成](docs/animations/review.gif) | ![出错](docs/animations/failed.gif) |
 
-<p align="center">
-  <a href="docs/images/windows-panel-zh.png"><img src="docs/images/windows-panel-zh.png" width="488" alt="燕小北正在思考，Windows ARM64 任务执行中，README 任务已完成，5H 剩余 72%，7D 剩余 56%"></a>
-</p>
+macOS 和 Linux 共用同一套任务面板。[Windows 显示模式](docs/PREVIEW.md#windows-独立增强版) · [Mac 任务面板](docs/PREVIEW.md#macos-任务活动)
 
-<p align="center">Windows EXE · 任务与额度为示例 · 点击截图可查看原图</p>
-
-[Windows 显示模式](docs/PREVIEW.md#windows-独立增强版) · [Mac 任务面板](docs/PREVIEW.md#macos-任务活动)
-
-本页使用实际界面离屏渲染，任务、额度、路径和检测结果均为示例。
+本页截图由实际界面离屏渲染，任务、额度、路径和检测结果均为示例。点击图片可查看原图。
 
 点任务摘要右侧的小三角可展开或收起列表。拖动角色或额度气泡标题就能换位置。点额度气泡右上角的 **×** 只会隐藏气泡，右键可以再打开。想让桌面更清爽，可以把两块面板都隐藏。
 
@@ -81,53 +75,25 @@ Windows 的更新沿用当前程序架构。在 Windows 11 ARM64 上从 x64 换�
 - **重置 ×N** 只显示可用次数，不执行兑换。`--` 表示暂时没有数据，`×0` 表示已知剩余次数为零。
 - 任务活动展示本机检测到的近期 Codex 任务，不覆盖全部历史会话或其他设备。普通 ChatGPT 聊天不会出现在这里。0.3.3 起，任务列表未变化时会复用上次的排序和统计结果，等待确认和完成提醒仍会按时刷新。
 
-**需要确认时**，任务列表会把等待你操作的会话放在前面。点“审核改动”就能回到相应会话，另一项测试可以继续运行。
-
-<p align="center">
-  <a href="docs/images/windows-expanded-zh.png"><img src="docs/images/windows-expanded-zh.png" width="488" alt="任务活动中，审核改动需要确认，运行测试仍在执行"></a>
-</p>
-
-**macOS 和 Linux** 共用同一套任务面板。下面用两项并行任务演示如何查看当前进度。
-
-<p align="center">
-  <a href="docs/images/macos-electron-zh.png"><img src="docs/images/macos-electron-zh.png" width="500" alt="macOS 和 Linux 共用面板，两项任务同时执行，5H 剩余 77%，7D 剩余 50%"></a>
-</p>
-
 ### 选择桌面显示模式
 
-**只看额度**　收起任务列表，保留任务总数、剩余额度和重置时间。
-
-<p align="center">
-  <a href="docs/images/windows-compact-zh.png"><img src="docs/images/windows-compact-zh.png" width="488" alt="收起任务列表后，额度气泡仍显示 5H 和 7D 的剩余比例及重置倒计时"></a>
-</p>
-
-**只有周额度的 Pro 账号**　5H 行会说明用量计入周额度。下图中的 23% 是本周剩余量。
+- **只看额度**　收起任务列表，保留任务总数、剩余额度和重置时间。
+- **只留角色**　隐藏两个面板，仍能看到状态动画。右键角色可重新打开面板。
+- **只有周额度的 Pro 账号**　5H 行会说明用量计入周额度。下图中的 23% 是本周剩余量。
 
 <p align="center">
   <a href="docs/images/windows-pro-zh.png"><img src="docs/images/windows-pro-zh.png" width="488" alt="Pro 100 只有周额度时没有独立 5H 限制，7D 剩余 23%"></a>
-</p>
-
-**只留角色**　把两个面板都隐藏，仍能看到状态动画。右键角色可重新打开面板。
-
-<p align="center">
-  <a href="docs/images/windows-pet-only-zh.png"><img src="docs/images/windows-pet-only-zh.png" width="172" alt="隐藏两个面板后，桌面只保留正在思考的燕小北"></a>
 </p>
 
 [查看更多动作、移动动画和原生图集 →](docs/PREVIEW.md)
 
 ## 切换语言
 
-右键燕小北，在“显示与提醒”下方打开 **语言 / Language**。
+右键燕小北，在“显示与提醒”下方打开 **语言 / Language**。选择 **简体中文** 或 **English**，勾号表示当前语言。切换后无需重启，窗口位置、面板开关和正在处理的任务都会保留。
 
-<p align="center">
-  <a href="docs/images/windows-context-zh.png"><img src="docs/images/windows-context-zh.png" width="304" alt="Windows 右键菜单，语言入口位于显示与提醒和使用说明之间"></a>
-</p>
-
-选择 **简体中文** 或 **English**，勾号表示当前语言。切换后无需重启，窗口位置、面板开关和正在处理的任务都会保留。
-
-<p align="center">
-  <a href="docs/images/windows-language-zh.png"><img src="docs/images/windows-language-zh.png" width="210" alt="语言子菜单，简体中文已勾选"></a>
-</p>
+| 右键菜单 | 选择语言 |
+| :---: | :---: |
+| <a href="docs/images/windows-context-zh.png"><img src="docs/images/windows-context-zh.png" width="245" alt="Windows 右键菜单，语言入口位于显示与提醒和使用说明之间"></a> | <a href="docs/images/windows-language-zh.png"><img src="docs/images/windows-language-zh.png" width="205" alt="语言子菜单，简体中文已勾选"></a> |
 
 ## 右键菜单与运行诊断
 
@@ -149,31 +115,19 @@ Windows 的更新沿用当前程序架构。在 Windows 11 ARM64 上从 x64 换�
 
 **Windows EXE 正式版 0.3.3** · [Windows 安装指南](docs/INSTALL.md)
 
-1. 让 Codex 保持运行，右键旧版燕小北选择“关闭桌宠”。保留原目录和个人设置。
-2. 运行 Setup。向导会识别原来的跟随选择。希望安装版接管时，保持勾选“由安装版跟随 Codex 启动”，点击“安装”。
-3. 点“立即启动”，检查角色位置、额度气泡和任务队列。安装版与脚本版、便携版共用当前 Windows 用户的偏好。
+让 Codex 保持运行，右键旧版燕小北选择“关闭桌宠”。保留原目录和个人设置。安装版与脚本版、便携版共用当前 Windows 用户的偏好。
 
 ### Windows 第一次安装
 
-在安装向导顶部可以切换语言。点“浏览”选择安装目录，按需勾选跟随启动和桌面快捷方式。
-
-<p align="center">
-  <a href="docs/images/windows-install-zh.png"><img src="docs/images/windows-install-zh.png" width="502" alt="首次安装可选择路径、跟随 Codex 启动和桌面快捷方式"></a>
-</p>
+在安装向导顶部可以切换语言。点“浏览”选择安装目录，按需勾选跟随启动和桌面快捷方式。确认路径后点“安装”。
 
 ### Windows 从旧版迁移
 
-如果向导识别到了旧设置，会显示原有的跟随状态。下图中跟随已经开启，保留勾选会让安装版接管启动。
+如果向导识别到了旧设置，会显示原有的跟随状态。示例中跟随已经开启，保持勾选“由安装版跟随 Codex 启动”会让安装版接管启动。点击“安装”，完成后点“立即启动”，检查角色位置、额度气泡和任务队列。也可以稍后从开始菜单打开。
 
-<p align="center">
-  <a href="docs/images/windows-migrate-zh.png"><img src="docs/images/windows-migrate-zh.png" width="502" alt="向导检测到旧设置，显示跟随已开启，安装到 D 盘的专用目录"></a>
-</p>
-
-**安装完成**　点“立即启动”，或稍后从开始菜单打开。
-
-<p align="center">
-  <a href="docs/images/windows-installed-zh.png"><img src="docs/images/windows-installed-zh.png" width="502" alt="安装完成，可以立即启动燕小北"></a>
-</p>
+| 首次安装 | 识别旧设置 | 安装完成 |
+| :---: | :---: | :---: |
+| <a href="docs/images/windows-install-zh.png"><img src="docs/images/windows-install-zh.png" width="298" alt="首次安装可选择路径、跟随 Codex 启动和桌面快捷方式"></a> | <a href="docs/images/windows-migrate-zh.png"><img src="docs/images/windows-migrate-zh.png" width="298" alt="向导检测到旧设置，显示跟随已开启，安装到 D 盘的专用目录"></a> | <a href="docs/images/windows-installed-zh.png"><img src="docs/images/windows-installed-zh.png" width="298" alt="安装完成，可以立即启动燕小北"></a> |
 
 [查看安装向导和首次启动步骤](docs/PREVIEW.md#windows-安装与迁移)
 
@@ -211,15 +165,11 @@ Windows 的更新沿用当前程序架构。在 Windows 11 ARM64 上从 x64 换�
 
 **更新提示**　先核对新版本号和更新内容，再决定是否立即更新。下图中的 0.3.4 和 64% 下载进度仅用于演示。实际可用版本请以[正式发布页](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest)为准。
 
-<p align="center">
-  <a href="docs/images/windows-update-zh.png"><img src="docs/images/windows-update-zh.png" width="590" alt="更新提示示例，核对版本和摘要后选择是否立即更新"></a>
-</p>
-
 **下载与校验**　保持 Codex 运行。下载期间可以取消，校验通过后桌宠会自动重启。便携版更新后仍是便携版。
 
-<p align="center">
-  <a href="docs/images/windows-download-zh.png"><img src="docs/images/windows-download-zh.png" width="538" alt="下载进度示例，已完成 64%，可取消下载"></a>
-</p>
+| 核对版本与摘要 | 下载与校验 |
+| :---: | :---: |
+| <a href="docs/images/windows-update-zh.png"><img src="docs/images/windows-update-zh.png" width="446" alt="更新提示示例，核对版本和摘要后选择是否立即更新"></a> | <a href="docs/images/windows-download-zh.png"><img src="docs/images/windows-download-zh.png" width="380" alt="下载进度示例，已完成 64%，可取消下载"></a> |
 
 [查看历史版本的检查更新和下载进度](docs/PREVIEW.md#检查更新与下载) · [rc.2 发布说明](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)
 
@@ -235,15 +185,11 @@ Windows 安装版先右键“关闭桌宠”，再到 **设置 → 应用 → �
 
 **核对卸载位置**　向导顶部可以切换语言。要保留设置，请让下图中的清除选项保持未勾选。
 
-<p align="center">
-  <a href="docs/images/windows-uninstall-zh.png"><img src="docs/images/windows-uninstall-zh.png" width="502" alt="卸载时默认不勾选同时清除个人设置"></a>
-</p>
-
 **卸载完成**　确认提示中的个人设置处理结果，再点“完成”。
 
-<p align="center">
-  <a href="docs/images/windows-removed-zh.png"><img src="docs/images/windows-removed-zh.png" width="502" alt="卸载完成，安装版已移除，个人设置已保留"></a>
-</p>
+| 确认卸载选项 | 已保留个人设置 |
+| :---: | :---: |
+| <a href="docs/images/windows-uninstall-zh.png"><img src="docs/images/windows-uninstall-zh.png" width="384" alt="卸载时默认不勾选同时清除个人设置"></a> | <a href="docs/images/windows-removed-zh.png"><img src="docs/images/windows-removed-zh.png" width="384" alt="卸载完成，安装版已移除，个人设置已保留"></a> |
 
 [查看卸载选项和旧版行为说明](docs/PREVIEW.md#windows-卸载)
 

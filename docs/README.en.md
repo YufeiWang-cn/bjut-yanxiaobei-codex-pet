@@ -43,13 +43,11 @@ Drag the pet to move it. Right-click to show or hide either panel, adjust the sc
 | :---: | :---: | :---: | :---: | :---: |
 | ![Idle](animations/idle.gif) | ![Thinking](animations/running.gif) | ![Waiting for approval](animations/waiting.gif) | ![Done](animations/review.gif) | ![Error](animations/failed.gif) |
 
-<p align="center">
-  <a href="images/windows-panel-en.png"><img src="images/windows-panel-en.png" width="488" alt="YanXiaoBei is thinking. Windows ARM64 is running and README is done. The five-hour quota has 72% left and the weekly quota has 56% left."></a>
-</p>
+macOS and Linux share the same task panel. [Windows layouts](images/windows-panel-en.png) · [Mac and Linux panel](images/macos-electron-en.png)
 
-<p align="center">Windows EXE with sample tasks and quota. Select a screenshot to view it at full size.</p>
+The screenshots show the actual interface rendered off screen with sample tasks, quota, paths and diagnostic results. Select any image to open it at full size.
 
-The panels, wizards, diagnostics and update screens on this page were rendered off screen using the actual interface with sample data. Select the triangle next to the task count to collapse or expand the list. Drag the character or the quota panel header to move it. **×** hides the panel. With a compatible desktop client, double-click the character to bring Codex to the front. If you only use the CLI, open the conversation in your terminal.
+Select the triangle next to the task count to collapse or expand the list. Drag the character or the quota panel header to move it. **×** hides the panel. With a compatible desktop client, double-click the character to bring Codex to the front. If you only use the CLI, open the conversation in your terminal.
 
 - **5H and 7D** show remaining quota and time to reset. For a weekly-only plan, usage still counts toward the weekly limit even though there is no separate five-hour limit.
 - **Reset ×N** shows how many resets are available. It cannot redeem one. `--` means the value is unknown. `×0` means none remain.
@@ -57,53 +55,25 @@ The panels, wizards, diagnostics and update screens on this page were rendered o
 
 Pro 100, 200 and 500 show the quota windows returned for your account. Since 0.3.3, the app reuses task sorting and counts while the list is unchanged. Approval and completion alerts still refresh.
 
-**When a task needs approval**, it appears above running tasks. Select **Review changes** to return to that conversation while the tests keep running.
-
-<p align="center">
-  <a href="images/windows-expanded-en.png"><img src="images/windows-expanded-en.png" width="488" alt="Review changes is waiting for approval while Run tests is running"></a>
-</p>
-
-**macOS and Linux** share the same task panel. Here it shows the package check and the user guide update running together.
-
-<p align="center">
-  <a href="images/macos-electron-en.png"><img src="images/macos-electron-en.png" width="500" alt="The macOS and Linux panel with two tasks running, 77% left for 5H and 50% for 7D"></a>
-</p>
-
 ### Choose what stays on the desktop
 
-**Quota only.** Collapse the task list to keep the task count, quota and reset times in view.
-
-<p align="center">
-  <a href="images/windows-compact-en.png"><img src="images/windows-compact-en.png" width="488" alt="With the task list collapsed, the quota panel still shows 5H and 7D percentages and reset times"></a>
-</p>
-
-**Weekly-only Pro plans.** The 5H row explains that usage counts toward the weekly limit. In this example, 23% of the weekly quota remains.
+- **Quota only.** Collapse the task list to keep the task count, quota and reset times in view.
+- **Pet only.** Hide both panels to keep just the animated character. Right-click the pet to show either panel again.
+- **Weekly-only Pro plans.** The 5H row explains that usage counts toward the weekly limit. In this example, 23% of the weekly quota remains.
 
 <p align="center">
   <a href="images/windows-pro-en.png"><img src="images/windows-pro-en.png" width="488" alt="Pro 100 with a weekly limit only, no separate 5H limit and 23% left for 7D"></a>
-</p>
-
-**Pet only.** Hide both panels to keep just the animated character. Right-click the pet to show either panel again.
-
-<p align="center">
-  <a href="images/windows-pet-only-en.png"><img src="images/windows-pet-only-en.png" width="172" alt="YanXiaoBei thinking with both panels hidden"></a>
 </p>
 
 [More animations and the sprite atlas (Chinese captions)](PREVIEW.md#动画动作)
 
 ## Switch languages
 
-Right-click the pet and open **语言 / Language**. The menu label stays in both languages so you can always find it.
+Right-click the pet and open **语言 / Language**. The menu label stays in both languages so you can always find it. Select **English** or **简体中文**. The check mark shows your current choice.
 
-<p align="center">
-  <a href="images/windows-context-en.png"><img src="images/windows-context-en.png" width="424" alt="Windows context menu with the language option between Display and User guide"></a>
-</p>
-
-Select **English** or **简体中文**. The check mark shows your current choice.
-
-<p align="center">
-  <a href="images/windows-language-en.png"><img src="images/windows-language-en.png" width="210" alt="Language submenu with English selected"></a>
-</p>
+| Right-click menu | Language selection |
+| :---: | :---: |
+| <a href="images/windows-context-en.png"><img src="images/windows-context-en.png" width="320" alt="Windows context menu with the language option between Display and User guide"></a> | <a href="images/windows-language-en.png"><img src="images/windows-language-en.png" width="205" alt="Language submenu with English selected"></a> |
 
 The Windows EXE and script editions, macOS and Linux remember your choice. The Windows installation and removal wizards and the Mac installer have their own language buttons. Switching keeps your window position, open panels and running tasks. Session titles, system messages and release notes available in just one language stay in their original language.
 
@@ -129,25 +99,15 @@ Sign in to Codex first. Close the old pet and keep its settings before installin
 
 ### First Windows installation
 
-Keep Codex running and close the old pet with **Close pet**. Use the button at the top of Setup to change languages. Select **Browse** to choose a folder, then choose whether to start with Codex and create a desktop shortcut.
-
-<p align="center">
-  <a href="images/windows-install-en.png"><img src="images/windows-install-en.png" width="502" alt="First installation with options for location, startup with Codex and a desktop shortcut"></a>
-</p>
+Keep Codex running and close the old pet with **Close pet**. Use the button at the top of Setup to change languages. Select **Browse** to choose a folder, then choose whether to start with Codex and create a desktop shortcut. Confirm the location and select **Install**.
 
 ### Bring your Windows settings over
 
-If Setup detects your existing settings, it shows whether startup with Codex is enabled. In this example it is on. Leave **Start this copy with Codex** checked to hand startup over to the installed app.
+If Setup detects your existing settings, it shows whether startup with Codex is enabled. In this example it is on. Leave **Start this copy with Codex** checked to hand startup over to the installed app. Select **Install**. When setup finishes, select **Launch now** or open the app later from the Start menu. Check the position and both panels after launch.
 
-<p align="center">
-  <a href="images/windows-migrate-en.png"><img src="images/windows-migrate-en.png" width="502" alt="Setup detects existing settings and startup with Codex, with a dedicated folder selected on drive D"></a>
-</p>
-
-**Installation complete.** Select **Launch now**, or open the app later from the Start menu. Check the position and both panels after launch.
-
-<p align="center">
-  <a href="images/windows-installed-en.png"><img src="images/windows-installed-en.png" width="502" alt="Installation complete with the option to launch YanXiaoBei now"></a>
-</p>
+| First installation | Existing settings | Installation complete |
+| :---: | :---: | :---: |
+| <a href="images/windows-install-en.png"><img src="images/windows-install-en.png" width="298" alt="First installation with options for location, startup with Codex and a desktop shortcut"></a> | <a href="images/windows-migrate-en.png"><img src="images/windows-migrate-en.png" width="298" alt="Setup detects existing settings and startup with Codex, with a dedicated folder selected on drive D"></a> | <a href="images/windows-installed-en.png"><img src="images/windows-installed-en.png" width="298" alt="Installation complete with the option to launch YanXiaoBei now"></a> |
 
 ### Moving a Windows installation
 
@@ -174,15 +134,11 @@ Windows and Mac show up to five distinct highlights, starting with fixes, additi
 
 **Update prompt.** Review the new version and summary before choosing **Update now**. Version 0.3.4 and the 64% download progress below are examples. Check the [latest stable release](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/latest) for the available version.
 
-<p align="center">
-  <a href="images/windows-update-en.png"><img src="images/windows-update-en.png" width="590" alt="Example update prompt showing the version, summary and Update now button"></a>
-</p>
-
 **Download and verification.** Keep Codex running. You can cancel during the download. After verification, the pet restarts automatically. A portable copy stays portable.
 
-<p align="center">
-  <a href="images/windows-download-en.png"><img src="images/windows-download-en.png" width="538" alt="Example download at 64% with a cancel button"></a>
-</p>
+| Review the update | Download and verify |
+| :---: | :---: |
+| <a href="images/windows-update-en.png"><img src="images/windows-update-en.png" width="446" alt="Example update prompt showing the version, summary and Update now button"></a> | <a href="images/windows-download-en.png"><img src="images/windows-download-en.png" width="380" alt="Example download at 64% with a cancel button"></a> |
 
 Since 0.3.1, Windows and Mac try a second query if GitHub has not responded after 2.5 seconds. For failures, check diagnostics or visit [Releases](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases). [Earlier update flow (in Chinese)](PREVIEW.md#检查更新与下载) · [rc.2 release notes](https://github.com/YufeiWang-cn/bjut-yanxiaobei-codex-pet/releases/tag/v0.3.0-rc.2)
 
@@ -192,15 +148,11 @@ Since 0.3.1, Windows and Mac try a second query if GitHub has not responded afte
 
 **Check the removal location.** The language switch is at the top of the uninstaller. Leave **Also delete settings shared with older copies** unchecked to keep your preferences.
 
-<p align="center">
-  <a href="images/windows-uninstall-en.png"><img src="images/windows-uninstall-en.png" width="502" alt="Uninstall with the option to delete shared settings left unchecked"></a>
-</p>
-
 **Uninstall complete.** Check the message about your personal settings before you select **Finish**.
 
-<p align="center">
-  <a href="images/windows-removed-en.png"><img src="images/windows-removed-en.png" width="502" alt="Uninstall complete, the installed app was removed and settings were kept"></a>
-</p>
+| Review uninstall options | Settings retained |
+| :---: | :---: |
+| <a href="images/windows-uninstall-en.png"><img src="images/windows-uninstall-en.png" width="384" alt="Uninstall with the option to delete shared settings left unchecked"></a> | <a href="images/windows-removed-en.png"><img src="images/windows-removed-en.png" width="384" alt="Uninstall complete, the installed app was removed and settings were kept"></a> |
 
 ### Switching copies
 

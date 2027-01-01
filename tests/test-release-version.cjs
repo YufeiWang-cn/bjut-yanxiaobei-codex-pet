@@ -105,8 +105,7 @@ test('stable rehearsal updates every channel together, preserves layout and hist
 test('both READMEs show the same localized scenes, in the right sections, with full-size links', () => {
   const sections = [
     ['', '', ['hero']],
-    ['桌面上的燕小北', 'Tasks and quota', ['windows-panel', 'windows-expanded', 'macos-electron',
-      'windows-compact', 'windows-pro', 'windows-pet-only']],
+    ['桌面上的燕小北', 'Tasks and quota', ['windows-pro']],
     ['切换语言', 'Switch languages', ['windows-context', 'windows-language']],
     ['右键菜单与运行诊断', 'Troubleshooting', ['windows-diagnostics']],
     ['安装和迁移', 'Installation', ['windows-install', 'windows-migrate', 'windows-installed']],
@@ -128,6 +127,10 @@ test('both READMEs show the same localized scenes, in the right sections, with f
       const section = title ? blocks.find(block => block.startsWith(title + '\n')) : blocks[0];
       assert(section, file + ' missing ' + title);
       const visible = section.replace(/<!--[\s\S]*?-->|<details\b[^>]*>[\s\S]*?<\/details>/gi, '');
+      if (scenes.length > 1) {
+        const row = visible.split('\n').find(line => line.startsWith('| ') && line.includes('<img '));
+        assert.equal(row?.match(/<img /g)?.length, scenes.length, file + ' expected a single row in ' + title);
+      }
       const pictures = [...visible.matchAll(/<a href="([^"]+)"><img src="([^"]+)"[^>]*alt="([^"]+)"><\/a>/g)];
       const sources = scenes.map(scene => prefix + 'images/' + scene +
         (scene === 'hero' && language === 'zh' ? '' : '-' + language) + '.png');
@@ -137,7 +140,7 @@ test('both READMEs show the same localized scenes, in the right sections, with f
         assert.equal(/[\u4e00-\u9fff]/.test(alt), language === 'zh', alt);
         assert(fs.existsSync(path.resolve(root, path.dirname(file), src)), src);
       }
-      if (scenes.includes('windows-panel')) {
+      if (chinese === '桌面上的燕小北') {
         const gifs = ['idle', 'running', 'waiting', 'review', 'failed'].map(name => prefix + 'animations/' + name + '.gif');
         assert.deepEqual([...visible.matchAll(/!\[[^\]]+\]\(([^)]+\.gif)\)/g)].map(m => m[1]), gifs);
         for (const gif of gifs) assert(fs.existsSync(path.resolve(root, path.dirname(file), gif)), gif);
